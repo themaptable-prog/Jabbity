@@ -210,12 +210,12 @@ function renderPlacePop() {
     add.className = 'btn small primary';
     add.textContent = '+ Record now';
     add.addEventListener('click', () => {
-      const record = addEvent(e);
-      if (!record) return;
+      const group = groupOf(e);
+      const commit = group ? beginMapActivity(group) : save;
+      if (!addEvent(e) || !commit()) return;
       closePlacePop();
-      const saved = save();
       renderAll();
-      if (saved) toastU('Record added to ' + markerName(e));
+      toastU('Record added to ' + markerName(e));
     });
     actions.appendChild(add);
   }

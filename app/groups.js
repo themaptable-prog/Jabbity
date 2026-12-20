@@ -199,6 +199,7 @@ function dropFromRotations(id) {
     const i = g.rotation.order.indexOf(id);
     if (i >= 0) g.rotation.order.splice(i, 1);
     if (g.rotation.lastId === id) g.rotation.lastId = null;
+    if (g.rotation.skipId === id) g.rotation.skipId = null;
   }
 }
 

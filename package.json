@@ -1,12 +1,17 @@
 {
   "name": "jabbity",
-  "version": "2.199.0",
+  "version": "2026.1220.1",
   "private": true,
+  "jabbityRelease": {
+    "version": "2026.12.20.1",
+    "build": 3
+  },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "node tools/build.mjs",
+    "release:next": "node tools/release.mjs next && npm run build",
     "android": "npm run build && node tools/mobile.mjs android",
     "ios": "npm run build && node tools/mobile.mjs ios",
     "test": "node tools/tests.mjs"

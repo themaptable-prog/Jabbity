@@ -2,7 +2,7 @@
    independently and don't rely on this visible-page refresh timer. */
 'use strict';
 
-function ignoreMissed(g, schedule, shown) {
+function ignoreMissed(g, schedule, shown, target) {
   // Two reminders can have the same displayed time after a move. Verify
   // both times and the saved schedule, then answer only the original slot.
   if (liveReminder(g)?.schedule !== schedule ||
@@ -10,7 +10,8 @@ function ignoreMissed(g, schedule, shown) {
     renderSchedBanner();
     return false;
   }
-  return window.answerReminder(g, shown.at, 'ignored');
+  return window.answerReminder(g, shown.at, 'ignored', null,
+    { when:shown.when, sid:schedule.sid, mid:target?.mid, step:target?.step, pos:target?.pos, lap:target?.lap });
 }
 
 let schedRefreshTimer;
@@ -82,8 +83,9 @@ function renderSchedBanner(nowIso) {
     missed.length ? 'is-late' : '', () => review(rows[0]));
   if (missed.length) {
     const schedule = g.schedule, shown = missedInstances[0];
+    const target = isActivityReminder(g) && activityTarget(g, shown.at);
     chip('s' + key(g) + shown.at, 'Skip ' + fmtShort(shown.when), '',
-      () => ignoreMissed(g, schedule, shown));
+      () => ignoreMissed(g, schedule, shown, target));
   } else if (!due && next) {
     say('Next ' + fmtShort(next) + ' · in ' + spanText(Date.parse(next) - nowMs));
   }

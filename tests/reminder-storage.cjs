@@ -20,6 +20,8 @@ const fs = require('node:fs/promises');
       const answer = { oid: 'legacy', gid: g.gid, at: g.schedule.startAt, eid: null, handled: 'ignored' };
       state.occurrences.push(answer);
       const raw = JSON.parse(JSON.stringify(state));
+      raw.schema = 12;
+      delete raw.responses;
       delete raw.groups[0].followUps;
       delete raw.groups[0].schedule.changes;
       raw.settings.privacyScreen = true;
@@ -31,7 +33,7 @@ const fs = require('node:fs/promises');
       const g = state.groups[0];
       return [state.schema, storeRefused(), g.followUps, g.schedule.changes, !!g.schedule.sid,
         !!state.occurrences[0].sid, 'privacyScreen' in state.settings];
-    }), [12, false, [], [], false, false, false]);
+    }), [13, false, [], [], false, false, false]);
 
     // Factories and schema cleaners must create independent arrays and objects.
     assert.equal(await page.evaluate(() => {

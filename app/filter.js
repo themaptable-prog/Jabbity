@@ -143,7 +143,8 @@ function matchesOrphanEvent(v) {
   const f = filter;
   if (!filterIsOn()) return true;
   if (f.q) {
-    const hay = ((v.deadCopy && v.deadCopy.name) || '').toLowerCase();
+    const label = v.pendingLocation ? 'Location needed ' + (groupById(v.gid)?.name || '') : v.deadCopy?.name;
+    const hay = (label || '').toLowerCase();
     if (!hay.includes(f.q.toLowerCase())) return false;
   }
   return filterDateTimePass(v.at);

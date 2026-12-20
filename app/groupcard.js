@@ -45,7 +45,8 @@ function repaintGroupCards() {
       ? focused.selectionStart : null;
     /* the rebuild must not steal the scroll: emptying the host collapses its scroller and the
        browser clamps scrollTop to 0 - a body tap with the sheet open scrolled it to the top */
-    const scroller = host.parentElement;
+    const scroller = host.closest('#app-main') || host.parentElement;
+    const expanded = host.dataset.group === gid && host.querySelector('details.field-extra[open]');
     const keepScroll = scroller && scroller.scrollTop !== undefined ? scroller.scrollTop : null;
     host.textContent = '';
     if (!g) continue;                 // deleted-while-open: the host empties, chrome decides
@@ -61,7 +62,9 @@ function repaintGroupCards() {
       }
     };
     stamp(card);
+    host.dataset.group = g.gid;
     host.appendChild(card);
+    if (expanded) host.querySelector('details.field-extra').open = true;
     if (keepScroll !== null && scroller) scroller.scrollTop = keepScroll;
     if (fKey && host.querySelector) {
       const again = [...host.querySelectorAll('[data-f]')].find(el => el.dataset.f === fKey);
@@ -75,6 +78,8 @@ function repaintGroupCards() {
 
 function groupScheduleStatus(g, nowIso) {
   if (g.schedule?.pausedAt) return 'Schedule paused';
+  const issue = reminderProblems(g);
+  if (issue) return issue;
   if (scheduleStopped(g)) return 'Group complete';
   const due = currentDue(g, nowIso);
   if (due) return 'Due now · ' + fmtShort(due);
@@ -95,252 +100,100 @@ function refreshGroupScheduleStatus() {
   }
 }
 
-/* A schedule can be attached to an existing log. Changes only affect the
-   schedule. The old event log and answered slot identities are never rewritten. */
+// The same schedule editor is used here and in Reminders.
 function drawGroupSchedule(card, g) {
   const sc = g.schedule;
   const make = (tag, cls, text) => {
     const el = document.createElement(tag);
-    if (cls) el.className = cls;
+    el.className = cls;
     if (text) el.textContent = text;
     return el;
   };
-  const button = (name, cls, act) => {
-    const el = make('button', 'btn small ' + cls, name);
+  const button = (label, cls, action) => {
+    const el = make('button', 'btn small ' + cls, label);
     el.type = 'button';
-    el.addEventListener('click', act);
+    el.addEventListener('click', () => {
+      if (cls !== 'sch-finish') rememberGroupControl(g.gid, cls);
+      action();
+    });
     return el;
   };
-  const field = (text, el) => {
-    const wrapper = make('label', 'grp-field');
-    wrapper.append(make('span', '', text), el);
-    card.appendChild(wrapper);
-  };
-  const choices = (cls, name, pairs, value) => {
-    const select = make('select', cls);
-    select.setAttribute('aria-label', name);
-    for (const [key, label] of pairs) select.add(new Option(label, key));
-    select.value = value;
-    return select;
-  };
-  const number = (cls, name, value, min, max) => {
-    const el = make('input', cls);
-    el.type = 'number'; el.inputMode = 'numeric';
-    el.min = String(min); el.max = String(max); el.step = '1';
-    el.value = value == null ? '' : String(value);
-    el.required = true;
-    el.setAttribute('aria-label', name);
-    return el;
-  };
-  const invalid = msg => { toast(msg); repaintGroupCards(); };
-  const commit = async (changes, shift = false) => {
-    const next = Jab.clean('schedule', { ...sc, ...changes });
-    if (shift && next.anchor === 'grid' && next.endsOn &&
-        Date.parse(next.startAt) > Date.parse(next.endsOn)) {
-      invalid('The start is after the end. Change the end first.');
-      return;
+  const edit = () => window.editGroupSchedule(g.gid);
+  const extras = g.followUps?.length || 0;
+  const summary = sc ? reminderInterval(sc) + (sc.anchor === 'rolling' ? ' after completion' : '') : 'No main schedule';
+  card.appendChild(make('strong', 'sch-label', summary + (extras ? ' · ' + extras + ' extra' : '')));
+  if (sc) {
+    card.appendChild(make('span', 'sch-status', groupScheduleStatus(g)));
+    const ended = make('div', 'sch-ended');
+    ended.hidden = !scheduleEnded(g);
+    if (g.type === 'countdown' && Number.isFinite(g.start) && !countdownDone(g)) {
+      const remaining = g.start - courseProgress(g);
+      ended.append(make('span', 'grp-status', 'No more times · ' + remaining + ' remaining'),
+        button('Extend schedule', 'sch-extend', edit),
+        button('Finish early', 'sch-finish', async () => {
+          const ok = await confirmBox('Pause the main schedule for “' + g.name + '”? Your ' + remaining +
+            ' remaining steps stay open. You can resume and extend the schedule later.', 'Pause schedule');
+          if (!ok || groupById(g.gid) !== g || g.schedule !== sc || !scheduleEnded(g)) return;
+          if (sc.pauses?.length >= Jab.limits.MAX_OCCURRENCES) {
+            toast('This schedule has reached the pause history limit.');
+            return;
+          }
+          commitReminder(g, 'schedule', { ...sc, pausedAt:new Date().toISOString() }, 'Course reminders paused');
+        }));
+    } else ended.textContent = 'The main schedule has ended.';
+    card.appendChild(ended);
+    if (sc.anchor === 'grid' && state.occurrences.length >= Jab.limits.MAX_OCCURRENCES) {
+      card.appendChild(make('span', 'grp-status', 'Automatic history is full. Use Reminders to handle new times individually.'));
     }
-    if (sc) {
-      const name = '“' + g.name + '”';
-      const endChanged = 'endsOn' in changes || 'endsAfter' in changes;
-      let message;
-      if ('pausedAt' in changes) {
-        message = next.pausedAt
-          ? 'Pause the main schedule for ' + name + '? Times during the pause will be skipped. Earlier missed times stay on the list when you resume.'
-          : 'Resume the main schedule for ' + name + '? Times during the pause stay skipped. The original end still applies.';
-      } else if (shift || endChanged) {
-        const preview = { ...g, schedule: next };
-        const upcoming = nextDue(preview);
-        const earlier = reminderInstances(preview, new Date().toISOString(), 1).due.length;
-        message = 'Change the main schedule for ' + name + '? Records keep their original times. '
-          + 'Answers, moves and snoozes apply only to matching original times on the new schedule.';
-        if (earlier) message += ' Earlier times may appear as due.';
-        if (!scheduleStopped(preview)) message += upcoming ? ' The next time is ' + fmtShort(upcoming) + '.' : ' No future times remain.';
-      } else if ('allowance' in changes) {
-        message = 'Change the grace period for ' + name + ' to ' + next.allowance + '%? This also changes which past times appear as missed.';
-      } else {
-        message = (next.neverAsk ? 'Hide' : 'Show') + ' missed times for ' + name + ' on the map? The Reminders list and future alerts stay the same.';
-      }
-      if (!await confirmBox(message, 'Change schedule')) { repaintGroupCards(); return; }
+    if (sc.changes?.length >= Jab.limits.MAX_OCCURRENCES) {
+      card.appendChild(make('span', 'grp-status', 'The limit for individual changes has been reached.'));
     }
-    // A restore, undo or another edit may have replaced this card meanwhile.
-    if (groupById(g.gid) !== g || g.schedule !== sc) { repaintGroupCards(); return; }
-    if (!commitReminder(g, 'schedule', next, sc ? 'Schedule updated' : 'Main schedule added')) repaintGroupCards();
-  };
-  const head = make('div', 'grp-row');
-  card.append(make('strong', 'sch-label', 'Main schedule'),
-    make('span', 'grp-status', 'Logging a record answers the matching main reminder. Extra reminders stay independent until you handle them in Reminders.'), head);
-  const links = make('div', 'grp-row');
+  }
+  const links = make('div', 'section-actions');
   links.append(
-    button('View reminders', 'sch-device', () => window.openReminders({ gid: g.gid })),
-    button('Add extra reminder', 'sch-extra', () => window.newReminder({ gid: g.gid }))
+    button(sc ? 'Edit schedule' : 'Add schedule', sc ? 'sch-edit' : 'sch-add', edit),
+    button('View reminders', 'sch-device', () => window.openReminders({gid:g.gid})),
+    button('Add extra reminder', 'sch-extra', () => window.newReminder({gid:g.gid})),
+    button('Snooze and skips', 'sch-preferences', () => window.reminderPreferences(g.gid))
   );
   card.appendChild(links);
-  if (!sc) {
-    head.appendChild(button('Add schedule', 'sch-add', () => {
-      const first = new Date(Math.floor(Date.now() / 60000) * 60000 + 3600000);
-      commit({ sid: 'sch-' + mintId(), startAt: first.toISOString(), dayClock: 'local' });
-    }));
-    return;
-  }
-  const grid = sc.anchor === 'grid';
-  if (grid && state.occurrences.length >= Jab.limits.MAX_OCCURRENCES) {
-    card.appendChild(make('div', 'grp-status', 'Automatic schedule history is full. New records will no longer mark reminders complete. Use Reminders to handle them individually.'));
-  }
-  if (sc.changes?.length >= Jab.limits.MAX_OCCURRENCES) {
-    card.appendChild(make('div', 'grp-status', 'This schedule has reached the limit for individual changes.'));
-  }
-  const status = groupScheduleStatus(g);
-  head.append(make('strong', 'sch-status', status), make('span', 'spacer'));
-  head.appendChild(button(sc.pausedAt ? 'Resume schedule' : 'Pause schedule', 'sch-pause', () => {
-    if (!sc.pausedAt) {
-      if (sc.pauses?.length >= Jab.limits.MAX_OCCURRENCES) {
-        invalid('This schedule has reached the pause history limit.');
-        return;
-      }
-      commit({ pausedAt: new Date().toISOString() });
-      return;
-    }
-    const to = new Date().toISOString();
-    const pauses = (sc.pauses || []).slice();
-    if (Date.parse(to) > Date.parse(sc.pausedAt)) {
-      pauses.push({ from: sc.pausedAt, to });
-    }
-    commit({ pausedAt: null, pauses });
-  }));
-  if (sc.pausedAt) card.appendChild(make('div', 'grp-status',
-    'No reminders during a pause. Times in this period will not appear as missed.'));
-  const anchor = choices('sch-anchor', 'Counted from', [
-    ['grid', 'Fixed start and time'],
-    ['rolling', 'Last record']
-  ], sc.anchor);
-  anchor.addEventListener('change', () => commit({ anchor: anchor.value }, true));
-  field('Counted from', anchor);
-  const start = make('input', 'sch-start');
-  start.type = 'datetime-local';
-  start.step = '60';
-  start.min = '0100-01-01T00:00';
-  start.max = '9999-12-31T23:59';
-  start.required = true;
-  // Existing anchors can include seconds. Preserve these until the user edits.
-  const last = grid ? null : lastActionAt(g);
-  start.value = toLocalInput(last || sc.startAt).slice(0, 16);
-  start.disabled = !!last;
-  start.addEventListener('change', () => {
-    const at = fromLocalInput(start.value);
-    if (!start.validity.valid || !at || toLocalInput(at).slice(0, 16) !== start.value) {
-      invalid('Choose a valid local date and time. Some times are skipped when clocks change.');
-      return;
-    }
-    commit({ startAt: at }, true);
-  });
-  field(grid ? 'First due date and time' : last ? 'Latest record' : 'Start counting from', start);
-  if (!grid) card.appendChild(make('div', 'grp-status',
-    'The next time counts from the latest record. Missed times are not queued.'));
-  else if (Date.parse(sc.startAt) < Date.now()) card.appendChild(make('div', 'grp-status',
-    'A past start includes earlier times. Editing the schedule keeps records at their original times.'));
+  const rule = g.snooze || state.settings.snooze || defaultSnoozeRule;
+  const delays = rule.steps.length > 3 ? rule.steps.length + ' delays' : describeSnooze(rule);
+  const review = g.reviewSkips ?? state.settings.reviewSkips[g.type];
+  card.appendChild(make('span', 'grp-status sch-defaults', [
+    'Snooze · ' + delays + (g.snooze ? ' (group)' : ' (app default)'),
+    review ? 'Skips appear in For review' : 'Skips stay in History only',
+    sc?.snooze ? 'The main schedule has its own snooze rule' : ''
+  ].filter(Boolean).join('. ') + '.'));
+}
 
-  const repeats = sc.repeats.length ? sc.repeats : [Jab.clean('repeat', {})];
-  repeats.forEach((rep, i) => {
-    const row = make('div', 'grp-row');
-    const every = number('sch-every', 'Interval ' + (i + 1), rep.every, 1, Jab.limits.REPEAT_MAX);
-    const unit = choices('sch-unit', 'Interval unit ' + (i + 1),
-      Jab.vocab.UNITS.map(u => [u, rep.every === 1 ? u.slice(0, -1) : u]), rep.unit);
-    const update = () => {
-      if (!every.validity.valid) { invalid('Enter a whole interval from 1 to ' + every.max + '.'); return; }
-      const edited = repeats.slice();
-      edited[i] = { every: every.valueAsNumber, unit: unit.value };
-      commit({ repeats: edited }, true);
-    };
-    every.addEventListener('change', update);
-    unit.addEventListener('change', update);
-    row.append(make('span', 'grp-status', i ? 'Also every' : 'Every'), every, unit);
-    card.appendChild(row);
-  });
-  if (repeats.some(rep => ['days', 'weeks'].includes(rep.unit))) {
-    const clock = choices('sch-clock', 'Day calculation', [
-      ['local', 'Same local time'],
-      ['elapsed', 'Every 24 hours per day']
-    ], sc.dayClock || 'elapsed');
-    clock.addEventListener('change', () => commit({ dayClock: clock.value }, true));
-    field('When clocks change', clock);
-  }
-  if (grid) {
-    const allow = number('sch-allowance', 'Grace period percentage', sc.allowance, 0, 100);
-    allow.addEventListener('change', () => {
-      if (!allow.validity.valid) { invalid('Enter a percentage from 0 to 100.'); return; }
-      commit({ allowance: allow.valueAsNumber });
-    });
-    field('Grace period (% of interval) · ' + allowanceText(sc) + (repeats.length > 1 ? ' on first interval' : ''), allow);
-  }
-  const ends = [['never', 'Never'], ['on', 'On a date']];
-  if (grid) ends.push(['after', repeats.length > 1 ? 'After a count per interval' : 'After a number of times']);
-  const end = choices('sch-ends', 'Ends', ends,
-    sc.endsOn ? 'on' : grid && Number.isFinite(sc.endsAfter) ? 'after' : 'never');
-  const date = make('input', 'sch-ends-on');
-  date.type = 'date'; date.min = '0100-01-01'; date.max = '9999-12-31'; date.required = true;
-  date.setAttribute('aria-label', 'Last day, inclusive');
-  date.value = sc.endsOn ? localDay(new Date(sc.endsOn)) : '';
-  const count = number('sch-ends-after', 'Number of occurrences', sc.endsAfter, 1, Jab.limits.MAX_OCCURRENCES);
-  const sync = () => {
-    date.hidden = end.value !== 'on';
-    count.hidden = end.value !== 'after';
-    date.disabled = date.hidden; count.disabled = count.hidden;
-  };
-  end.addEventListener('change', () => {
-    sync();
-    if (end.value === 'never') commit({ endsOn: null, endsAfter: null });
-    else (end.value === 'on' ? date : count).focus();
-  });
-  date.addEventListener('change', () => {
-    const at = new Date(date.value + 'T23:59:59.999');
-    if (!date.validity.valid || isNaN(at) || (grid && at.getTime() < Date.parse(sc.startAt))) {
-      invalid('Choose a valid last day on or after the start.');
-      return;
-    }
-    commit({ endsOn: at.toISOString(), endsAfter: null });
-  });
-  count.addEventListener('change', () => {
-    if (!count.validity.valid) { invalid('Choose a count from 1 to ' + count.max + '.'); return; }
-    commit({ endsAfter: count.valueAsNumber, endsOn: null });
-  });
-  sync();
-  field('Ends', end);
-  const endValues = make('div', 'grp-field');
-  endValues.append(date, count);
-  card.appendChild(endValues);
-  if (grid && sc.endsOn && Number.isFinite(sc.endsAfter)) card.appendChild(make('div', 'grp-status',
-    'Also ends after ' + sc.endsAfter + ' occurrences, whichever comes first. Editing the end replaces both limits.'));
-  if (sc.endsOn || (grid && Number.isFinite(sc.endsAfter))) {
-    const row = make('div', 'grp-row sch-ended');
-    row.hidden = !scheduleEnded(g);
-    row.append(make('span', 'grp-status', 'This schedule has ended.'),
-      button('Extend it', 'sch-extend', () => commit({ endsOn: null, endsAfter: null })),
-      button('New group…', 'sch-newgroup', () => openNewGroup(g.type, true)));
-    card.appendChild(row);
-  }
-  if (grid) {
-    const hide = statusButton('Hide missed times', sc.neverAsk, { className: 'sch-never-ask' });
-    hide.addEventListener('change', () => commit({ neverAsk: hide.checked }));
-    card.append(hide, make('span', 'grp-status', 'Only affects the map. The Reminders list and phone alerts continue.'));
-  }
-  const remove = make('div', 'grp-row');
-  remove.appendChild(button('Delete main schedule', 'sch-delete danger', async () => {
-    if (await window.deleteReminderSeries(g)) repaintGroupCards();
-  }));
-  card.appendChild(remove);
+function groupSection(title) {
+  const section = document.createElement('section');
+  section.className = 'field-section';
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  section.appendChild(heading);
+  return section;
 }
 
 function groupCard(g) {
   {
     const card = document.createElement('div');
     card.className = 'grp-card';
-    /* declared here because both the look row and the numbering row below build fields with it */
-    let fld = (text, ctl) => ctl;
+    const identity = groupSection('Identity and behaviour');
+    const schedules = groupSection('Schedules and reminders');
+    const defaults = groupSection('Record defaults');
+    const appearance = groupSection('Appearance');
+    card.append(identity, schedules, defaults, appearance);
+    const hint = document.createElement('span');
+    hint.className = 'grp-status';
+    hint.textContent = 'Changes save immediately for this group.';
+    identity.appendChild(hint);
 
     const r1 = document.createElement('div');
     r1.className = 'grp-row';
     const name = document.createElement('input');
+    name.setAttribute('aria-label', 'Group name');
     name.type = 'text'; name.value = g.name; name.maxLength = 40;
     name.addEventListener('change', () => {
       if (renameGroup(g, name.value)) { save(); renderAll(); }
@@ -355,25 +208,8 @@ function groupCard(g) {
     const liveN = state.entries.filter(e => e.gid === g.gid && !e.archived).length;
     const archN = state.entries.filter(e => e.gid === g.gid && e.archived).length;
     members.textContent = liveN + ' marker' + (liveN === 1 ? '' : 's') + (archN ? ' (+' + archN + ' archived)' : '');
-    const sp = document.createElement('span'); sp.className = 'spacer';
-    const del = document.createElement('button');
-    del.type = 'button'; del.className = 'btn small danger'; del.textContent = 'Delete';
-    del.textContent = g.site ? 'Reset' : 'Delete';
-    del.addEventListener('click', () => deleteOrResetGroup(g.gid));
-    if (!canDeleteGroup(g.gid)) {
-      /* the last group can be neither deleted nor merged away, so it is offered neither -
-         this branched on g.site, and with Site gone it always took the other path and drew a
-         Merge that opened an empty chooser */
-      r1.append(name, kind, members, sp);
-    } else {
-      /* Q4: first-class, beside Delete, on both hosts */
-      const mrg = document.createElement('button');
-      mrg.type = 'button'; mrg.className = 'btn small';
-      mrg.textContent = 'Merge into\u2026';
-      mrg.addEventListener('click', () => offerMergeGroup(g.gid));
-      r1.append(name, kind, members, sp, mrg, del);
-    }
-    card.appendChild(r1);
+    r1.append(name, kind, members);
+    identity.appendChild(r1);
 
     // E1/E3: a tally group's own settings, and the only way to put its marker on the body
     if (g.type === 'tally') {
@@ -390,28 +226,37 @@ function groupCard(g) {
         l.append(sp, inp);
         return l;
       };
-      const mkTxt = (label, val, ph, on) => {
+      const unitField = () => {
         const l = document.createElement('label');
         l.className = 'field'; l.style.margin = '0';
-        const sp = document.createElement('span'); sp.textContent = label;
+        const sp = document.createElement('span'); sp.textContent = 'Unit';
         const inp = document.createElement('input');
-        inp.type = 'text'; inp.value = val; inp.placeholder = ph; inp.maxLength = 20;
-        inp.addEventListener('change', () => { on(inp.value); groupsChanged(); });
+        inp.type = 'text'; inp.value = tallyUnit(g); inp.placeholder = 'ml, mg, tablet…'; inp.maxLength = 20;
+        inp.addEventListener('change', async () => {
+          const old = tallyUnit(g);
+          const unit = inp.value.trim().slice(0,20) || 'unit';
+          inp.value = old;
+          if (unit === old) return;
+          if (!await confirmBox('Change “' + g.name + '” from ' + old + ' to ' + unit +
+            '? Past records keep their original units. Review scheduled counts before logging in the new unit.', 'Change unit')) return;
+          if (groupById(g.gid) !== g || tallyUnit(g) !== old) return;
+          commitReminder(g.tally, 'unit', unit, 'Tally unit updated');
+        });
         l.append(sp, inp);
         return l;
       };
       tr.append(
         infoBtn('grp-tally', 'this amount'),
         mkNum('Each tap counts', g.tally.amount, 1, TALLY_MAX, v => { g.tally.amount = clamp(Math.round(Number(v) || 1), 1, TALLY_MAX); }),
-        mkTxt('of', g.tally.unit, 'ml, mg, tablet\u2026', v => { g.tally.unit = (v || 'unit').trim().slice(0, 20) || 'unit'; }),
+        unitField(),
         mkNum('Taps within (seconds) become one event', g.tally.window, 0, 3600, v => { g.tally.window = clamp(Math.round(Number(v) || 0), 0, 3600); })
       );
-      card.appendChild(tr);
+      defaults.appendChild(tr);
       if (state.events.some(event => event.gid === g.gid)) {
         const note = document.createElement('div');
         note.className = 'grp-status';
         note.textContent = 'Changing the unit does not convert amounts already recorded.';
-        card.appendChild(note);
+        defaults.appendChild(note);
       }
 
       /* HOW LONG THE MARKER SAYS WHAT WAS ADDED (Hu, 2026-08-27): a number and a unit, or
@@ -453,7 +298,7 @@ function groupCard(g) {
       rNum.addEventListener('change', applyRecent);
       rUnit.addEventListener('change', applyRecent);
       rw2.append(rLab, rNum, rUnit);
-      card.appendChild(rw2);
+      appearance.appendChild(rw2);
       const place = document.createElement('button');
       place.type = 'button'; place.className = 'btn small';
       place.textContent = 'Place a marker for this tally';
@@ -468,7 +313,7 @@ function groupCard(g) {
         $('move-banner').hidden = false;
         toast('Tap the body once to put ' + g.name + ' there');
       });
-      card.appendChild(place);
+      defaults.appendChild(place);
     }
 
     /* J10: the switch that makes a series group a rotation. Pass D removed the old
@@ -493,7 +338,7 @@ function groupCard(g) {
       });
       rw.append(say, document.createElement('span'), act);
       rw.children[1].className = 'spacer';
-      card.appendChild(rw);
+      identity.appendChild(rw);
 
       /* HOW LONG THE RING GOES ON FOR - one question, one control. It was a Loop checkbox
          beside a Laps box: two controls for one idea, and the Laps box wrote a field the app
@@ -529,7 +374,7 @@ function groupCard(g) {
         groupsChanged();
       });
       lw.append(lLab, lSel, lNum);
-      card.appendChild(lw);
+      identity.appendChild(lw);
 
       /* WHAT ACTUALLY HAPPENED, which is not what was asked for. A user can raise the count at
          any time, so the number asked for cannot answer "how many did I do" - and under "keep
@@ -539,27 +384,49 @@ function groupCard(g) {
       const dn = g.loopsDone || 0;
       doneRow.textContent = dn === 0 ? 'No loops completed yet'
         : dn === 1 ? '1 loop completed' : dn + ' loops completed';
-      card.appendChild(doneRow);
+      identity.appendChild(doneRow);
     }
 
     if (g.type === 'countdown') {
-      /* THE COURSE TOTAL. Changeable after creation for the same reason ordering is (D-4): it
-         renumbers, which is visible and reversible, and it cannot touch a record. */
+      // A total can change the remaining steps and stop or restart reminders.
+      // It must never discard progress already recorded.
       const cw = document.createElement('label');
       cw.className = 'grp-field';
       const cl = document.createElement('span');
-      cl.textContent = 'Count of ' + (countdownDone(g) ? '\u2014 finished' : 'this course');
+      cl.textContent = 'Total steps in this course';
+      const progress = document.createElement('strong');
+      progress.className = 'course-progress';
+      const completed = courseProgress(g);
+      progress.textContent = completed + ' completed · ' + (Number.isFinite(g.start)
+        ? Math.max(0, g.start - completed) + ' remaining' : 'Set a total to track remaining steps');
       const ci = document.createElement('input');
-      ci.type = 'number'; ci.min = '1'; ci.max = String(Jab.limits.COUNTDOWN_MAX);
+      ci.type = 'number'; ci.min = String(Math.max(1, completed)); ci.max = String(Jab.limits.COUNTDOWN_MAX);
+      ci.className = 'course-total';
       ci.value = Number.isFinite(g.start) ? String(g.start) : '';
-      ci.addEventListener('change', () => {
-        const v = parseInt(ci.value, 10);
-        g.start = Number.isFinite(v) && v >= 1 ? Math.min(v, Jab.limits.COUNTDOWN_MAX) : null;
-        invalidateSlots();
-        groupsChanged();
+      ci.addEventListener('change', async () => {
+        const v = Number(ci.value), old = g.start, done = courseProgress(g);
+        const min = Math.max(1, done);
+        ci.value = old == null ? '' : String(old);
+        if (v === old) return;
+        if (!Number.isInteger(v) || v < min || v > Jab.limits.COUNTDOWN_MAX) {
+          toast('Choose a whole number between ' + min + ' and ' + Jab.limits.COUNTDOWN_MAX + '. Completed steps count towards the total.');
+          return;
+        }
+        if (v === done || countdownDone(g)) {
+          const effect = v === done
+            ? 'The course will be complete. Activity reminders will stop.'
+            : 'The course will reopen and scheduled activity reminders can resume.';
+          if (!await confirmBox('Change “' + g.name + '” to ' + v + ' steps? ' + effect +
+            ' Your recorded steps stay in history.', 'Change total')) return;
+        }
+        if (groupById(g.gid) !== g || g.start !== old || courseProgress(g) !== done) {
+          repaintGroupCards();
+          return;
+        }
+        commitReminder(g, 'start', v, 'Course total updated');
       });
       cw.append(cl, ci);
-      card.appendChild(cw);
+      identity.append(progress, cw);
     }
 
     /* a CIRCUIT is numbered by its ring and a TALLY by its amounts, so neither has an ordering
@@ -583,14 +450,14 @@ function groupCard(g) {
       os.value = orderingOf(g);
       os.addEventListener('change', () => { changeOrdering(g, os.value, os); });
       ow.append(ol, os);
-      card.appendChild(ow);
+      identity.appendChild(ow);
     }
 
     /* THE APPEARANCE BLOCK IS GONE FROM HERE. A group's look, its numbering and its colour
        rules were twenty controls on this card, each with its own inherit-or-override grammar.
        They are a STYLE now - one reference, edited in one place - so the card names the style
        and offers a way in, and the twenty controls do not come back. */
-    drawGroupSchedule(card, g);
+    drawGroupSchedule(schedules, g);
 
     /* WHAT THIS GROUP TAKES AWAY. Three subtractions, never additions - the wording says so,
        because "never here" and "off" are different claims and only one of them is true. */
@@ -616,7 +483,7 @@ function groupCard(g) {
       });
       supRow.appendChild(cb);
     }
-    card.appendChild(supRow);
+    appearance.appendChild(supRow);
 
     /* THE START-UP GROUP. Hu's ruling: it belongs where every other group field's writer
        already lives, which is here. It had exactly one writer in the whole app - a checkbox on
@@ -630,7 +497,7 @@ function groupCard(g) {
       groupsChanged();
       renderGroupBar();
     });
-    card.appendChild(suBox);
+    identity.appendChild(suBox);
 
     /* WHERE THIS GROUP SITS IN THE CASCADE. Not the chip row above the map - that is the view,
        and it forgets itself when the app closes. This is stored, undone, and exported with the
@@ -654,7 +521,7 @@ function groupCard(g) {
       groupsChanged();
     });
     visRow.append(visLab, visSel);
-    card.appendChild(visRow);
+    appearance.appendChild(visRow);
 
     /* THE GROUP'S ID, where a user can read it. Jab.validate reports a broken reference by
        naming the id it could not resolve, and until now there was nowhere in the app to look
@@ -663,9 +530,14 @@ function groupCard(g) {
     idRow.className = 'grp-row';
     const idTxt = document.createElement('span');
     idTxt.className = 'grp-status';
-    idTxt.textContent = 'id — ' + g.gid;
+    idTxt.textContent = g.gid;
     idRow.append(idTxt);
-    card.appendChild(idRow);
+    const advanced = document.createElement('details');
+    advanced.className = 'field-extra';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Advanced · Group ID';
+    advanced.append(summary, idRow);
+    card.appendChild(advanced);
 
     const styleRow = document.createElement('div');
     styleRow.className = 'grp-row';
@@ -683,6 +555,7 @@ function groupCard(g) {
        touch of the picker shut that door for good. */
     const pick = document.createElement('select');
     pick.className = 'grp-style-pick';
+    pick.setAttribute('aria-label', 'Marker style');
     const dflt = document.createElement('option');
     dflt.value = '';
     dflt.textContent = 'The default \u2014 ' + (inherited ? inherited.name : 'basic marker');
@@ -715,8 +588,8 @@ function groupCard(g) {
       showSetPage('Styles');
     });
     styleRow.append(pick, styleLink);
-    card.appendChild(styleRow);
-    card.appendChild(previewRow(g, stG ? 'how this style draws its markers' : 'the default style'));
+    appearance.appendChild(styleRow);
+    appearance.appendChild(previewRow(g, stG ? 'how this style draws its markers' : 'the default style'));
 
     /* defaults row (Q1/Q8): three plain per-field values. Set = applies to every marker that
        has not set its own, LIVE - the old live-vs-stamp selects died with the stamp mechanic.
@@ -732,11 +605,12 @@ function groupCard(g) {
     label.type = 'text'; label.placeholder = 'no label'; label.maxLength = 60;
     label.value = g.label || '';
     label.addEventListener('change', () => { g.label = label.value.trim().slice(0, 60); save(); renderAll(); });
-    r3.append(fld('Label on each marker \u2014 blank means none', label));
+    label.setAttribute('aria-label', 'Default marker label');
+    r3.append(label);
     const defHead = document.createElement('div');
     defHead.className = 'grp-subhead';
-    defHead.append(document.createTextNode('This group’s defaults'), infoBtn('grp-defaults', 'these fields'));
-    card.append(defHead, r3);
+    defHead.append(document.createTextNode('Default marker label'), infoBtn('grp-defaults', 'these fields'));
+    defaults.append(defHead, r3);
 
     if (g.rotation) {
       const r4 = document.createElement('div');
@@ -768,7 +642,7 @@ function groupCard(g) {
         groupsChanged();
       });
       slRow.append(slLab, slSel);
-      card.appendChild(slRow);
+      appearance.appendChild(slRow);
 
       const use = document.createElement('div');
       use.className = 'grp-row';
@@ -785,8 +659,10 @@ function groupCard(g) {
 
       const restart = document.createElement('button');
       restart.type = 'button'; restart.className = 'btn small'; restart.textContent = 'Restart run';
-      restart.addEventListener('click', () => {
-        g.rotation.lastId = null; g.rotation.usedCount = 0; g.rotation.lastUsedAt = null;
+      restart.addEventListener('click', async () => {
+        if (!await confirmBox('Restart “' + g.name + '” at the first site? Records and completed laps stay in history.', 'Restart run')) return;
+        if (groupById(g.gid) !== g || !g.rotation) return;
+        g.rotation.lastId = null; g.rotation.skipId = null; g.rotation.usedCount = 0; g.rotation.lastUsedAt = null;
         /* the RUN restarts, not the record of it: loopsDone counts what happened and a restart
            does not un-happen it. A counted ring gets its remaining loops back from the count. */
         if (g.loop === 'complete') g.loop = 'counting';
@@ -796,7 +672,7 @@ function groupCard(g) {
       });
 
       r4.append(use, status, restart);
-      card.appendChild(r4);
+      identity.appendChild(r4);
     }
 
     if (g.type === 'tally') {
@@ -804,9 +680,24 @@ function groupCard(g) {
       r5.className = 'grp-status';
       const total = eventsOfGroup(g.gid).length;
       r5.textContent = 'Tap its markers to count \u2014 ' + total + ' recorded in total.';
-      card.appendChild(r5);
+      defaults.appendChild(r5);
     }
 
+    if (canDeleteGroup(g.gid)) {
+      const manage = groupSection('Merge or delete');
+      const actions = document.createElement('div');
+      actions.className = 'section-actions';
+      const mrg = document.createElement('button');
+      mrg.type = 'button'; mrg.className = 'btn small';
+      mrg.textContent = 'Merge into…';
+      mrg.addEventListener('click', () => offerMergeGroup(g.gid));
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn small danger'; del.textContent = 'Delete group';
+      del.addEventListener('click', () => deleteOrResetGroup(g.gid));
+      actions.append(mrg, del);
+      manage.appendChild(actions);
+      card.appendChild(manage);
+    }
     return card;
   }
 }

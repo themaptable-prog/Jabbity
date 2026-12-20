@@ -1,0 +1,211 @@
+/* A single scroll surface per editor. The section heading travels with its
+   fields, under the name of the item being changed. */
+.field-section {
+  --inset: 12px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  padding: 0 var(--inset) var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg2);
+  overflow-wrap: anywhere;
+}
+.field-section > h3, .menu-section-label {
+  margin: 0;
+  color: var(--fg);
+  background: var(--bg);
+  background: var(--tint);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.field-section > h3 {
+  position: sticky;
+  top: var(--detail-head, 0);
+  z-index: 2;
+  padding: 9px var(--inset);
+  margin-inline: calc(-1 * var(--inset));
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  border-bottom: 1px solid var(--line);
+}
+.field-section > *, .field-section :is(.field-row, .grp-row) > * { min-width: 0; }
+.field-section [hidden], .field-section[hidden] { display: none !important; }
+.field-section :is(.field, .hint), #record-reminder-actions { margin: 0; }
+.field-section .field-row { align-items: end; }
+.field-section :is(.hint, .grp-status, .look-preview-note) { font-size: 13px; line-height: 1.45; }
+.field-section :is(.grp-field, .field) > span { font-size: 13px; line-height: 1.3; }
+.field-section :is(.btn, button[data-status]) { white-space: normal; }
+.field-section > button[data-status] { width: 100%; }
+.field-section :is(.look-preview, .grp-row) { flex-wrap: wrap; }
+.field-section .look-preview .look-preview-note { flex: 1 1 100px; }
+.section-actions, .sch-ended { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.section-actions .btn, .sch-ended .btn { flex: 1 1 130px; }
+.sch-ended { padding: 8px; border: 1px solid var(--warn); border-radius: 8px; }
+.sch-ended .grp-status { width: 100%; color: var(--fg); }
+.field-extra { font-size: 14px; }
+.field-extra summary { cursor: pointer; padding-block: 12px; font-weight: 550; }
+.field-extra summary::marker { color: var(--accent); }
+.field-extra[open] { padding-bottom: 8px; }
+.field-extra code { overflow-wrap: anywhere; }
+
+/* Keep the name, Save and Cancel visible even with the record history expanded. */
+#modal-overlay {
+  padding: max(8px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
+    max(8px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))
+    max(8px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))
+    max(8px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+}
+#marker-card {
+  container: marker-card / inline-size;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  width: min(520px, 100%);
+  max-height: min(810px, 100%, calc(var(--dvh) - 20px));
+}
+#marker-card-strip { margin: 0; padding: 7px 12px; flex: none; }
+#marker-card-strip .strip-btn { flex: none; min-height: 34px; font-size: 13px; }
+#modal-title {
+  margin: 0;
+  min-width: 0;
+  flex: 0 1 auto;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#detail-form { display: flex; flex-direction: column; min-height: 0; }
+#marker-sections {
+  container: marker / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+  padding: 0 10px 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 48px 8px;
+  border-block: 1px solid var(--line);
+  background: var(--bg);
+}
+#marker-card-strip .card-grab { min-width: 16px; }
+@container marker-card (max-width: 280px) {
+  #marker-card-strip:has(#marker-card-reset:not([hidden])) { flex-wrap: wrap; gap: 4px; }
+  #marker-card-strip:has(#marker-card-reset:not([hidden])) #modal-title { flex-basis: 100%; }
+}
+#marker-sections > :first-child { margin-top: 10px; }
+#detail-form .card-actions { flex: none; padding: 8px 10px; margin: 0; }
+#detail-form .card-actions > button, #marker-sections .grp-row .btn { flex: 1 1 0; }
+#f-events { overflow: visible; max-height: none; }
+#f-events .ev-when { min-height: var(--tap); }
+#f-events .ev-row { border-radius: 9px; }
+#f-skip-history { display: grid; gap: 8px; }
+.marker-skip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.marker-skip span { flex: 1 1 155px; }
+.marker-skip.reminder-source { background: var(--tint); border-color: var(--accent); }
+#f-size { min-width: 0; max-width: 100%; }
+@container marker (max-width: 286px) {
+  #marker-sections .field-section { --inset: 8px; }
+  #marker-sections .field-row > .field { flex-basis: 100%; }
+  #marker-sections .field-row > button { flex-grow: 1; }
+  #f-events .ev-row { grid-template-columns: minmax(0, 1fr) 36px 36px; }
+  #f-events .ev-when { grid-column: 1 / -1; }
+  #f-events .ev-amount { max-width: 100%; }
+}
+
+/* At the editor level the Back button and name take over from category tabs.
+   Keep the tabs available by scrolling up. */
+#view-settings:has(.set-page:not([hidden]) .grp-detail:not([hidden],.search-miss)) .set-nav { position: static; }
+#view-settings .grp-detail { --detail-head: calc(var(--tap) + 12px); gap: 16px; }
+#view-settings .grp-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  height: var(--detail-head);
+  flex-wrap: nowrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+#view-settings .grp-detail-head .btn { flex: none; max-width: 70%; white-space: nowrap; }
+#view-settings .grp-detail-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-settings .grp-card { gap: 16px; padding: 0; border: none; background: none; }
+#view-settings .grp-card .grp-row input[type="text"] { flex: 1 1 100%; width: 100%; }
+#view-settings .grp-card .grp-row select { flex: 1 1 150px; }
+#view-settings .grp-card .grp-row .field { flex: 1 1 140px; }
+#view-settings .grp-card .grp-text .grp-status { width: 100%; }
+#view-settings .grp-card .grp-text button { flex: 1 1 130px; }
+#view-settings .grp-card > .field-extra { border-block: 1px solid var(--line); }
+#view-settings .grp-detail :is(button, input, select, summary) { scroll-margin-block-start: calc(var(--detail-head) + 48px); }
+#view-settings .set-page > h2.panel-title:not(:first-child) {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+@container (max-width: 325px) {
+  .grp-detail .field-section { --inset: 8px; }
+  #view-settings .grp-detail-head { gap: 4px; }
+  #view-settings .grp-detail-head .btn { font-size: 13px; padding-inline: 6px; }
+}
+
+/* The menu and filter keep the current section visible while scrolling. */
+:is(#menu, #filter-panel) {
+  min-width: min(250px, var(--dvw) - 16px);
+  scroll-padding-block: 42px 8px;
+  overscroll-behavior: contain;
+}
+:is(#menu, #filter-panel) > * { flex-shrink: 0; }
+#menu .menu-head { color: var(--fg); font-size: 14px; font-weight: 600; }
+.menu-section-label {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin-block: 8px 3px;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+#filter-panel .fp-groups { overflow: visible; max-height: none; gap: 6px; }
+#filter-panel .fp-row .menu-section-label { flex: 1 1 100%; }
+#filter-panel .fp-row > .field { flex: 1 1 133px; }
+
+@media (max-height: 486px) {
+  #marker-card-strip { padding-block: 2px; }
+  #modal-title { font-size: 15px; }
+  #detail-form .card-actions { padding-block: 3px; }
+  .field-section > h3 { padding-block: 5px; font-size: 14px; }
+}
+
+/* Long choice lists and reports keep their context in view. */
+#chooser-overlay .card { padding-block: 0; overscroll-behavior: contain; }
+#chooser-overlay .card h2 { position: sticky; top: 0; z-index: 1; background: var(--bg2); margin: 0; padding-block: 10px; }
+#chooser-overlay .card-actions { position: sticky; bottom: 0; background: var(--bg2); padding-block: 8px; }
+#chooser-overlay .chooser-list { overflow: visible; max-height: none; padding: 4px; margin: 4px 0; }
+@media (max-height: 486px) {
+  #chooser-overlay .card h2 { position: static; }
+}
+#chooser-overlay .chooser-list button { flex-shrink: 0; white-space: normal; }
+#view-reports .rep-card > .rep-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg2);
+  color: var(--fg);
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+}

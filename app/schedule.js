@@ -12,13 +12,72 @@
    This script precedes store loading so cleanOccurrences is available at boot. */
 'use strict';
 
+// A local calendar schedule must continue to generate the same slot IDs
+// when the phone travels to another zone. Only store the IANA zone for
+// calendar rhythms. Elapsed timers already use absolute instants.
+let localCalendarZone;
+const scheduleFormatters = new Map();
+function currentCalendarZone() {
+  return localCalendarZone ||= Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+function resetCalendarZone() { localCalendarZone = null; }
+window.addEventListener('pageshow', resetCalendarZone);
+document.addEventListener('visibilitychange', resetCalendarZone);
+
+function calendarRhythm(sc, rep) {
+  return rep.unit === 'months' || rep.unit === 'years' ||
+    (sc.dayClock !== 'elapsed' && (rep.unit === 'days' || rep.unit === 'weeks'));
+}
+
+function rememberCalendarZone(sc, previous = sc) {
+  if (!sc?.repeats.some(rep => calendarRhythm(sc, rep))) return;
+  sc.timeZone = (previous?.sid === sc.sid && previous?.timeZone) || currentCalendarZone();
+}
+
+// Express the clock and calendar fields in a zone as a UTC-shaped number
+// so calendar arithmetic can be done independently of the display zone.
+function wallTime(ms, zone) {
+  const instant = new Date(ms);
+  if (!Number.isFinite(instant.getTime())) return NaN;
+  if (!scheduleFormatters.has(zone)) {
+    scheduleFormatters.set(zone, new Intl.DateTimeFormat('en-GB', {
+      timeZone:zone, calendar:'gregory', hourCycle:'h23', era:'short',
+      year:'numeric', month:'numeric', day:'numeric', hour:'numeric', minute:'numeric', second:'numeric'
+    }));
+  }
+  const field = {};
+  for (const part of scheduleFormatters.get(zone).formatToParts(instant)) field[part.type] = part.value;
+  const date = new Date(0);
+  date.setUTCFullYear(field.era === 'BC' ? 1 - field.year : +field.year, field.month - 1, +field.day);
+  return date.setUTCHours(+field.hour % 24, +field.minute, +field.second, instant.getUTCMilliseconds());
+}
+
+function calendarSlotInZone(sc, unit, n) {
+  const zone = sc.timeZone;
+  const d = new Date(wallTime(Date.parse(sc.startAt), zone));
+  if (unit === 'months' || unit === 'years') {
+    const month = d.getUTCMonth() + n * (unit === 'years' ? 12 : 1);
+    const end = new Date(0);
+    end.setUTCFullYear(d.getUTCFullYear(), month + 1, 0);
+    d.setUTCFullYear(d.getUTCFullYear(), month, Math.min(d.getUTCDate(), end.getUTCDate()));
+  } else d.setUTCDate(d.getUTCDate() + n * (unit === 'weeks' ? 7 : 1));
+  const wall = d.getTime(), before = wall - UNIT_MS.days, after = wall + UNIT_MS.days;
+  // Match Date's local DST behavior. Pick the earlier of two matching
+  // instants in a fold, or advance by the gap for a nonexistent time.
+  const a = wallTime(before, zone) - before, b = wallTime(after, zone) - after;
+  const earlier = wall - Math.max(a, b);
+  return a === b || wallTime(earlier, zone) === wall ? earlier : wall - Math.min(a, b);
+}
+
 /* All arithmetic starts from the original anchor. Clock units count elapsed
    time. Calendar days and weeks keep the local time across offset changes.
    Months and years clamp to month end without shifting subsequent slots. */
 function slotAt(sc, rep, i) {
   const n = Math.max(1, rep.every || 1) * i;
   const d = new Date(sc.startAt);
-  if (n && (rep.unit === 'months' || rep.unit === 'years')) {
+  if (n && sc.timeZone && calendarRhythm(sc, rep) && sc.timeZone !== currentCalendarZone()) {
+    d.setTime(calendarSlotInZone(sc, rep.unit, n));
+  } else if (n && (rep.unit === 'months' || rep.unit === 'years')) {
     const month = d.getMonth() + (rep.unit === 'years' ? n * 12 : n);
     const end = new Date(0);
     end.setUTCFullYear(d.getFullYear(), month + 1, 0);
@@ -71,11 +130,28 @@ function slotLimit(sc) {
   return Number.isFinite(sc.endsAfter) ? sc.endsAfter : Infinity;
 }
 
-function lastActionAt(g) {
-  if (g.type === 'reminder') return null;
+// Only matching activity can reset the clock. A cup of water must not
+// answer a tally for a different marker or unit in the same group.
+function eventMatchesSchedule(g, v) {
+  if (!isActivityReminder(g) || g.gid !== v.gid) return false;
+  const owner = reminderOwner(g);
+  if (!owner) return false;
+  const sc = g.schedule;
+  if (owner.type !== 'tally') return true;
+  return !!sc?.targetMid && sc.targetMid === v.mid && (sc.unit || tallyUnit(owner)) === v.unit;
+}
+
+function lastActionAt(g, ignoreEid) {
+  if (!isActivityReminder(g)) return null;
+  const amount = reminderOwner(g)?.type === 'tally' ? activityTarget(g).amount : null;
+  // Keep amount adjustments on explicitly answered tallies. A separate
+  // manual entry of a different quantity must not reset the rolling clock.
+  const adjusted = amount == null ? null : new Set((state.responses || [])
+    .filter(r => sameReminderSource(g, r) && r.kind === 'actioned').map(r => r.eid));
   let best = -Infinity;
   for (const v of state.events) {
-    if (v.gid !== g.gid) continue;
+    if ((ignoreEid && v.eid === ignoreEid) || !eventMatchesSchedule(g, v)) continue;
+    if (amount != null && amount !== v.amount && !adjusted.has(v.eid)) continue;
     const at = Date.parse(v.at);
     if (at > best) best = at;
   }
@@ -84,8 +160,11 @@ function lastActionAt(g) {
 
 function scheduleStopped(g) {
   if (!g || g.schedule?.pausedAt) return true;
-  if (g.type === 'countdown') return countdownDone(g);
-  if (g.type === 'circuit') return g.loop === 'complete';
+  if (!isActivityReminder(g)) return false;
+  const owner = reminderOwner(g);
+  if (!owner) return true;
+  if (owner.type === 'countdown') return countdownDone(owner);
+  if (owner.type === 'circuit') return owner.loop === 'complete';
   return false;
 }
 
@@ -93,6 +172,7 @@ function scheduleEnded(g, nowIso) {
   const sc = g && g.schedule;
   if (!sc || !sc.repeats.length || scheduleStopped(g)) return false;
   if (!sc.endsOn && !(sc.anchor === 'grid' && Number.isFinite(sc.endsAfter))) return false;
+  if (orderedReminder(g) && firstOpenTurn(g)) return false;
   return !nextDue(g, nowIso) && !currentDue(g, nowIso);
 }
 
@@ -130,10 +210,21 @@ function scheduleISO(value) {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
-function reminderClock(g) {
+function reminderClock(g, ignoreEid) {
   const sc = g.schedule;
-  if (sc.anchor !== 'rolling' || g.type === 'reminder') return sc;
-  return { ...sc, startAt: lastActionAt(g) || sc.startAt };
+  if (sc.anchor !== 'rolling' || !isActivityReminder(g)) return sc;
+  const last = lastActionAt(g, ignoreEid);
+  let latest = null;
+  for (const r of state.responses || []) {
+    if (!sameReminderSource(g, r) || (ignoreEid && r.eid === ignoreEid)
+        || (r.kind !== 'ignored' && r.kind !== 'actioned')) continue;
+    if (!latest || Date.parse(r.changedAt) >= Date.parse(latest.changedAt)) latest = r;
+  }
+  // A skip advances from the effective skipped time, never from the button
+  // press. A later log switches the reference back to actual activity.
+  const skipped = latest?.kind === 'ignored' && (!last ||
+    Date.parse(last) < Math.min(Date.parse(latest.when), Date.parse(latest.changedAt)));
+  return { ...sc, startAt: skipped ? latest.when : last || sc.startAt };
 }
 
 function lastGridIndex(sc, rep, now) {
@@ -174,12 +265,12 @@ function scheduleChanges(sc) {
 }
 
 /* Only the caller saves. One edited row per original instant, even after
-   several snoozes. A manual action does not fabricate an event in the log. */
-function changeReminderInstance(g, at, kind, to = null) {
+   several snoozes. The caller records the full reply history and activity. */
+function changeReminderInstance(g, at, kind, to = null, ignoreEid) {
   const sc = g?.schedule;
   const original = scheduleISO(at);
   if (!sc?.repeats.length || scheduleStopped(g) || !original || !Jab.def('scheduleChange').fields.kind.values.includes(kind)) return false;
-  if (scheduleSlotDuration(reminderClock(g), original) === null || scheduleHandled(g).has(original)) return false;
+  if (scheduleSlotDuration(reminderClock(g, ignoreEid), original) === null || scheduleHandled(g).has(original)) return false;
   const shift = kind === 'moved' || kind === 'snoozed';
   const target = scheduleISO(to);
   if (shift ? !target : to !== null) return false;
@@ -197,7 +288,74 @@ function changeReminderInstance(g, at, kind, to = null) {
   const row = { at: original, to: target, kind, changedAt: new Date().toISOString() };
   if (index < 0) sc.changes = [...changes, row];
   else sc.changes = changes.map((old, i) => i === index ? row : old);
+  rememberCalendarZone(sc);
   return true;
+}
+
+// Circuit and Countdown activities follow one order across the group,
+// including extra activity schedules. Reviews never reserve a turn.
+function orderedReminder(g) {
+  return isActivityReminder(g) && ['circuit','countdown'].includes(reminderOwner(g)?.type);
+}
+
+// Walk only stored exceptions, jumping across pauses. This stays bounded
+// even for a minute schedule imported with an anchor many years ago.
+function firstOpenTurn(g, ignoreEid) {
+  if (!g?.schedule?.repeats.length || scheduleStopped(g)) return null;
+  const sc = reminderClock(g, ignoreEid);
+  const rolling = sc.anchor === 'rolling';
+  const done = scheduleHandled(g), changes = scheduleChanges(sc);
+  let first = null;
+  // A pause can cover an original time without covering its snoozed or
+  // moved time. Check those independently before jumping past the pause.
+  for (const { at, to, kind } of changes.values()) {
+    if (!to || done.has(at) || scheduleBreak(sc, to) || (first && Date.parse(at) >= Date.parse(first.at))) continue;
+    const span = scheduleSlotDuration(sc, at);
+    if (span === null) continue;
+    first = { g, at, when:to, kind, expiry:Date.parse(to) + Math.round(span * sc.allowance / 100) };
+  }
+  for (const rep of sc.repeats) {
+    for (let i = rolling ? 1 : 0; i < (rolling ? Infinity : slotLimit(sc)); i++) {
+      const at = slotAt(sc, rep, i);
+      if (!at || (sc.endsOn && Date.parse(at) > Date.parse(sc.endsOn))) break;
+      if (first && Date.parse(at) > Date.parse(first.at)) break;
+      if (done.has(at) || changes.has(at)) continue;
+      const pause = scheduleBreak(sc, at);
+      if (pause) {
+        i = Math.max(i, slotsBefore(sc, rep, pause.to) - 1);
+        continue;
+      }
+      const expiry = Date.parse(at) + scheduleGrace(sc, rep, i, at);
+      if (!first || Date.parse(at) < Date.parse(first.at) || (first.at === at && expiry < first.expiry)) {
+        first = { g, at, when:at, kind:'scheduled', expiry };
+      }
+      break;
+    }
+  }
+  return first;
+}
+
+function activeReminderStep(g, nowISO = new Date().toISOString(), ignoreEid) {
+  if (!orderedReminder(g)) return null;
+  const owner = reminderOwner(g);
+  // When callers preview an edited schedule, compare that proposed source
+  // with other schedules in the group rather than its previous copy.
+  const siblings = reminderSources([owner]);
+  const index = siblings.findIndex(s => (g.rid || null) === (s.rid || null));
+  if (index >= 0) siblings[index] = g; else siblings.push(g);
+  let first = null;
+  for (const source of siblings) {
+    if (!orderedReminder(source)) continue;
+    const row = firstOpenTurn(source, ignoreEid);
+    if (!row) continue;
+    if (!first || Date.parse(row.at) < Date.parse(first.at)) first = row;
+  }
+  return first;
+}
+
+function sameReminderTurn(source, at, turn) {
+  return !!turn && turn.g.gid === source.gid && (turn.g.rid || null) === (source.rid || null)
+    && (turn.g.schedule.sid || null) === (source.schedule.sid || null) && turn.at === at;
 }
 
 /* Build bounded windows on either side of now. Jump directly to each
@@ -272,6 +430,25 @@ function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = f
     else earlier.set(at, { at, when: to, kind,
       expiry: Date.parse(to) + Math.round(span * clock.allowance / 100) });
   }
+  const active = orderedReminder(g) && activeReminderStep(g, now);
+  if (active) {
+    // Ensure that the unresolved turn stays reachable when a long backlog,
+    // snooze or rolling interval places it outside the regular due window.
+    if (sameReminderTurn(g, active.at, active)) {
+      const { g:owner, ...row } = active;
+      if (Date.parse(row.when) <= nowMs && behind) earlier.set(row.at, row);
+      else if (Date.parse(row.when) > nowMs && ahead) later.set(row.at, row);
+    }
+    const block = row => {
+      if (sameReminderTurn(g, row.at, active)) return;
+      row.blocked = true;
+      row.blockedBy = active.at;
+      row.blockedWhen = active.when;
+      row.blockedRid = active.g.rid || null;
+    };
+    earlier.forEach(block);
+    later.forEach(block);
+  }
   const order = (a, b) => Date.parse(a.when) - Date.parse(b.when) || Date.parse(a.at) - Date.parse(b.at);
   if (ahead) {
     const times = [...later.values()].sort(order);
@@ -280,9 +457,12 @@ function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = f
     result.upcoming = (uniqueTimes ? times.filter((v, i) => !i || v.when !== times[i - 1].when) : times)
       .slice(0, ahead);
   }
-  if (behind) result.due = [...earlier.values()]
-    .filter(row => Date.parse(row.when) > clearedThrough)
-    .sort(order).slice(rolling ? -1 : -behind);
+  if (behind) {
+    const due = [...earlier.values()].filter(row => (active && !row.blocked) || Date.parse(row.when) > clearedThrough);
+    const current = active && due.find(row => !row.blocked);
+    result.due = due.sort(order).slice(rolling && !active ? -1 : -behind);
+    if (current && !result.due.includes(current)) result.due[0] = current;
+  }
   return result;
 }
 
@@ -293,7 +473,7 @@ function reminderLimit(n) {
 function reminderInstances(g, nowIso, limit = 60) {
   const count = reminderLimit(limit);
   const { upcoming, due } = collectReminderTimes(g, nowIso, count, count);
-  return { upcoming, due: due.map(({ at, when, kind }) => ({ at, when, kind })) };
+  return { upcoming, due: due.map(({ expiry, ...row }) => row) };
 }
 
 function upcomingSlots(g, nowIso, count = 1, doneSet) {
@@ -301,8 +481,16 @@ function upcomingSlots(g, nowIso, count = 1, doneSet) {
     .upcoming.map(v => v.when);
 }
 
+function nextScheduledTime(g, row, nowIso) {
+  // Surface a snoozed turn ahead of any earlier projections on the map.
+  if (row?.blocked && (g.rid || null) === row.blockedRid &&
+      Date.parse(row.blockedWhen) > Date.parse(nowIso)) return row.blockedWhen;
+  return row?.when || null;
+}
+
 function nextDue(g, nowIso) {
-  return upcomingSlots(g, nowIso, 1)[0] || null;
+  const now = nowIso || new Date().toISOString();
+  return nextScheduledTime(g, collectReminderTimes(g, now, 1, 0).upcoming[0], now);
 }
 
 function scheduleExpiry(sc, at) {
@@ -316,13 +504,14 @@ function mapScheduleTimes(g, nowIso, doneSet, needNext = false) {
   const nowMs = Date.parse(now);
   const max = Jab.limits.MAX_MISSED_SHOWN;
   const { upcoming, due } = collectReminderTimes(g, now, needNext ? 1 : 0, max + 1, doneSet);
-  const active = due.filter(v => v.expiry >= nowMs);
+  const active = due.filter(v => !v.blocked && (v.expiry >= nowMs || (orderedReminder(g) && g.schedule.anchor === 'rolling')));
   const dueInstance = active[active.length - 1] || null;
   const missedInstances = !g?.schedule || g.schedule.neverAsk || g.schedule.anchor === 'rolling'
-    ? [] : due.filter(v => v.expiry < nowMs).slice(-max);
+    ? [] : due.filter(v => !v.blocked && v.expiry < nowMs).slice(-max);
   return {
-    g, due: dueInstance?.when || null, dueInstance, expiry: dueInstance?.expiry ?? Infinity,
-    missed: missedInstances.map(v => v.when), missedInstances, next: upcoming[0]?.when || null
+    g, due: dueInstance?.when || null, dueInstance, expiry: dueInstance?.expiry >= nowMs ? dueInstance.expiry : Infinity,
+    missed: missedInstances.map(v => v.when), missedInstances,
+    next: nextScheduledTime(g, upcoming[0], now)
   };
 }
 
@@ -435,7 +624,7 @@ function schedGroups(nowIso, groups = state.groups) {
 function slotAnswered(g, atIso) {
   const sc = g?.schedule;
   const eventMs = Date.parse(atIso);
-  if (!sc?.repeats.length || g.type === 'reminder' || sc.anchor !== 'grid' || !Number.isFinite(eventMs)) return null;
+  if (!sc?.repeats.length || !isActivityReminder(g) || sc.anchor !== 'grid' || !Number.isFinite(eventMs)) return null;
   if (sc.pausedAt && eventMs >= Date.parse(sc.pausedAt)) return null;
   if (scheduleBreak(sc, atIso)) return null;
   const changes = scheduleChanges(sc);
@@ -460,9 +649,70 @@ function slotAnswered(g, atIso) {
   return best;
 }
 
+// Manual logging can answer one activity only. Resolve the intended slot
+// before the new record shifts a rolling clock or advances a turn.
+function manualReminderMatch(source, atIso, ev) {
+  if (!isActivityReminder(source) || source.schedule.pausedAt || scheduleBreak(source.schedule, atIso)) return null;
+  if (ev && !eventMatchesSchedule(source, ev)) return null;
+  let at;
+  if (orderedReminder(source)) {
+    const turn = activeReminderStep(source, atIso, ev?.eid);
+    if (!turn || !sameReminderTurn(source, turn.at, turn) ||
+        Math.min(Date.parse(turn.at),Date.parse(turn.when)) > Date.parse(atIso)) return null;
+    at = turn.at;
+  } else if (source.schedule.anchor === 'rolling') {
+    const clock = reminderClock(source, ev?.eid);
+    // Resolve a moved time on the pre-record clock without rediscovering
+    // the newly appended event as its own previous occurrence.
+    const before = { ...source, type:'reminder', schedule:{...clock,purpose:'review'} };
+    const due = collectReminderTimes(before, atIso, 0, 1).due;
+    at = due[0]?.at;
+  } else at = slotAnswered(source, atIso);
+  if (!at || scheduleHandled(source).has(at)) return null;
+  const when = scheduleChanges(source.schedule).get(at)?.to || at;
+  const target = activityTarget(source, at);
+  const owner = reminderOwner(source);
+  if (owner.type === 'circuit' && (!ev || target.mid !== ev.mid || nextInSet(owner)?.id !== target.mid ||
+      target.pos !== owner.rotation.order.indexOf(target.mid) + 1 || target.lap !== (owner.loopsDone || 0) + 1)) return null;
+  if (owner.type === 'countdown' && target.step !== courseProgress(owner) + 1) return null;
+  if (owner.type === 'tally') {
+    if (!ev || target.mid !== ev.mid || target.unit !== ev.unit ||
+        (target.amount != null && target.amount !== ev.amount)) return null;
+    target.amount = ev.amount;
+    target.unit = ev.unit;
+  }
+  return { source, at, when, target };
+}
+
 function satisfySchedule(gid, atIso, eid) {
   const g = groupById(gid);
-  if (!g?.schedule || g.type === 'reminder') return null;
-  const slot = slotAnswered(g, atIso);
-  return slot ? handleOccurrence(g, slot, 'actioned', eid || null) : null;
+  if (!g || !Number.isFinite(Date.parse(atIso))) return null;
+  const ev = eid && state.events.find(v => v.eid === eid);
+  const candidates = reminderSources([g]).map(source => manualReminderMatch(source, atIso, ev)).filter(Boolean);
+  candidates.sort((a,b) => Date.parse(b.when)-Date.parse(a.when));
+  const match = candidates[0];
+  if (!match) {
+    // Legacy time correction can move two records onto the same slot.
+    // Keep the first answer without appending another response.
+    if (!g.schedule || g.schedule.sid) return null;
+    const slot = slotAnswered(g, atIso);
+    return slot ? state.occurrences.find(o => answersSchedule(g, o) && o.at === slot) || null : null;
+  }
+  const {source,at,when,target} = match;
+  const previous = source.schedule.changes?.find(c => c.at === at);
+  let answer;
+  if (source.rid) {
+    if (!changeReminderInstance(source, at, 'actioned', null, eid)) return null;
+    answer = source.schedule.changes.find(c => c.at === at);
+  } else {
+    answer = handleOccurrence(g, at, 'actioned', eid || null);
+    if (!answer) return null;
+    rememberCalendarZone(source.schedule);
+  }
+  if (ev) {
+    if (previous?.to) preserveReminderChanges(source, [previous]);
+    const response = reminderResponse(source, at, when, 'actioned', null, { ...target, eid:ev.eid, mid:ev.mid });
+    if (response) state.responses.push(response);
+  }
+  return answer;
 }

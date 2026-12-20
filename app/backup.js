@@ -254,7 +254,7 @@ async function writeAutoBackup() {
 function runAutoBackup() {
   if (!autoAllowed()) return;
   // Retain the copy that can still recover an accidentally cleared log.
-  if (!state.entries.length && !state.events.length && !state.occurrences.length
+  if (!state.entries.length && !state.events.length && !state.occurrences.length && !state.responses.length
       && !state.groups.some(g => g.schedule || g.followUps?.length)) return;
   if (autoWriting) { autoPending = true; return autoWriting; }
   autoWriting = writeAutoBackup().catch(() => {
@@ -527,7 +527,8 @@ function backupPayload() {
     app: 'jabbity', schema: 1, store: SCHEMA, appVer: APP_VER,
     exportedAt: new Date().toISOString(),
     entries: state.entries, events: state.events, settings: portableSettings(state.settings),
-    groups: state.groups, styles: state.styles, rules: state.rules, occurrences: state.occurrences
+    groups: state.groups, styles: state.styles, rules: state.rules, occurrences: state.occurrences,
+    responses: state.responses
   };
 }
 
@@ -601,13 +602,19 @@ function mergeBackupReminders(groups, incoming) {
     if (!local) return imported;
     if ((local.sid ?? null) !== (imported.sid ?? null)) return local;
     local.changes ||= [];
-    const have = new Set(local.changes.map(c => Date.parse(c.at)));
+    const have = new Map(local.changes.map(c => [Date.parse(c.at), c]));
     for (const change of imported.changes || []) {
       const at = Date.parse(change.at);
-      if (have.has(at)) continue;
+      const existing = have.get(at);
+      if (existing) {
+        // A later answer in the backup closes an earlier snooze. Leaving
+        // it open here would invite the user to record the same turn twice.
+        if (existing.to && !change.to) Object.assign(existing, change);
+        continue;
+      }
       if (local.changes.length >= Jab.limits.MAX_OCCURRENCES) throw new Error('Reminder history full');
       local.changes.push(change);
-      have.add(at);
+      have.set(at, change);
     }
     return local;
   }
@@ -627,8 +634,75 @@ function mergeBackupReminders(groups, incoming) {
   }
 }
 
+class ReminderMergeConflict extends Error {}
+
+// Retain each reply, including every snooze. Follow-ups may have moved since
+// the copy was made. A single turn must never acquire a second activity.
+function mergeResponseHistory(next, incoming, groups) {
+  const owners = new Map();
+  for (const g of next.groups) for (const item of g.followUps) owners.set(item.rid, g.gid);
+  const key = r => JSON.stringify([r.gid, r.rid, r.sid, Date.parse(r.at)]);
+  const closed = new Map(next.responses.filter(r => !r.to).map(r => [key(r), r]));
+  const ids = new Set(next.responses.map(r => r.id));
+  const advanced = new Set();
+  for (const row of incoming.responses) {
+    const r = { ...row, gid: owners.get(row.rid) || row.gid };
+    if (!r.to) {
+      const previous = closed.get(key(r));
+      if (previous?.id === r.id) {
+        // A corrected skip keeps the original reply id. Merging an older
+        // copy must not turn a recorded activity back into a skip.
+        if (previous.skippedAt === r.changedAt && r.kind === 'ignored') continue;
+        if (r.skippedAt === previous.changedAt && previous.kind === 'ignored' && r.kind === 'actioned') {
+          Object.assign(previous, r);
+          const g = groups.get(r.gid);
+          const sc = r.rid ? g.followUps.find(f => f.rid === r.rid)?.schedule : g.schedule;
+          if (sc && (sc.sid || null) === r.sid) {
+            const change = sc.changes.find(c => c.at === r.at && c.kind === 'ignored');
+            if (change) Object.assign(change, { kind: r.kind, changedAt: r.changedAt });
+          }
+          advanced.add(r.gid);
+          continue;
+        }
+      }
+      if (previous && (previous.kind !== r.kind || previous.eid !== r.eid)) {
+        throw new ReminderMergeConflict('The same reminder has different answers.');
+      }
+      if (previous) continue;
+      closed.set(key(r), r);
+    }
+    if (ids.has(r.id)) continue;
+    next.responses.push(r);
+    if ((r.lap || r.step) && (r.kind === 'actioned' || r.kind === 'ignored')) advanced.add(r.gid);
+  }
+  if (!advanced.size) return;
+  // A newer copy of the same ordered history can carry its progress forward.
+  // Independent branches cannot tell us which course step or site is next.
+  const importedIds = new Set(incoming.responses.map(r => r.id));
+  for (const r of state.responses) {
+    if (advanced.has(r.gid) && (r.lap || r.step) && !r.to && !importedIds.has(r.id)) {
+      throw new ReminderMergeConflict('The course or circuit histories differ.');
+    }
+  }
+  for (const src of incoming.groups) {
+    if (!advanced.has(src.gid)) continue;
+    const dst = groups.get(src.gid);
+    if (src.type === 'countdown') {
+      dst.courseProgress = Math.max(dst.courseProgress, src.courseProgress);
+    } else if (src.type === 'circuit') {
+      const a = dst.rotation, b = src.rotation;
+      if (!a || JSON.stringify(a.order) !== JSON.stringify(b.order) || a.usedCount > b.usedCount ||
+          dst.loopsDone > src.loopsDone || dst.loopCount !== src.loopCount) {
+        throw new ReminderMergeConflict('The circuit order or progress differs.');
+      }
+      for (const k of ['lastId', 'skipId', 'lastUsedAt', 'usedCount']) a[k] = b[k];
+      for (const k of ['loop', 'loopLeft', 'loopsDone']) dst[k] = src[k];
+    }
+  }
+}
+
 // Build a candidate separate from the live log. A merge either brings every
-// new record over or fails before touching the log. An existing id always wins.
+// new record over or fails before touching the log.
 function mergedStore(incoming) {
   const next = JSON.parse(JSON.stringify(state));
   let renamed = 0;
@@ -656,7 +730,7 @@ function mergedStore(incoming) {
       else pins.add(key);
     }
     const group = groups.get(m.gid);
-    if (group && group.rotation && !group.rotation.order.includes(m.id)) {
+    if (group && group.rotation && !m.archived && !group.rotation.order.includes(m.id)) {
       if (group.rotation.order.length >= MAX_ORDER) throw new Error('Circuit full');
       group.rotation.order.push(m.id);
     }
@@ -664,10 +738,24 @@ function mergedStore(incoming) {
     byMarker.set(m.id, m);
     next.settings.placeSeq = Math.max(next.settings.placeSeq, m.seq || 0);
   }
-  const events = new Set(next.events.map(v => v.eid));
-  for (const v of incoming.events) if (!events.has(v.eid)) next.events.push(v);
+  mergeResponseHistory(next, incoming, groups);
+  const events = new Map(next.events.map(v => [v.eid, v]));
+  const placed = new Map();
+  for (const v of incoming.events) {
+    const local = events.get(v.eid);
+    if (!local) next.events.push(v);
+    else if (local.pendingLocation && v.placedAt && v.gid === local.gid && byMarker.get(v.mid)?.gid === v.gid) {
+      Object.assign(local, { mid: v.mid, placedAt: v.placedAt, pendingLocation: false });
+      placed.set(v.eid, v.mid);
+    }
+  }
+  if (placed.size) {
+    for (const g of next.groups) for (const f of g.followUps) if (placed.has(f.eid)) f.mid = placed.get(f.eid);
+    for (const r of next.responses) if (placed.has(r.eid)) r.mid = placed.get(r.eid);
+  }
   const counts = new Map();
   for (const v of next.events) {
+    if (v.placeSeq) next.settings.placeSeq = Math.max(next.settings.placeSeq, v.placeSeq);
     const marker = byMarker.get(v.mid);
     if (marker) v.gid = marker.gid;
     const n = (counts.get(v.gid) || 0) + 1;
@@ -694,7 +782,7 @@ async function importPayloadText(text) {
   let payload, incoming;
   try {
     payload = JSON.parse(text);
-    if (payload?.app !== 'jabbity' || payload.schema !== 1 || payload.store !== SCHEMA) {
+    if (payload?.app !== 'jabbity' || payload.schema !== 1 || !acceptsStoreVersion(payload.store)) {
       toast('Choose a compatible Jabbity backup file.');
       return;
     }
@@ -717,13 +805,15 @@ async function importPayloadText(text) {
   const choice = await confirmBox(
     'Backup from ' + (Number.isFinite(Date.parse(payload.exportedAt)) ? fmtFull(payload.exportedAt) : 'an unknown time') +
     '\n' + [backupCount(incoming.groups.length, 'group'), backupCount(incoming.entries.length, 'marker'),
-      backupCount(incoming.events.length, 'record'), backupCount(inFile.total, 'reminder')].join(' · ') +
+      backupCount(incoming.events.length, 'record'), backupCount(inFile.total, 'reminder'),
+      backupCount(incoming.responses.length, 'response')].join(' · ') +
     '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
-      ' and any missing reminders or time changes. Conflicts keep your local version.\n\n' +
+      ' and missing reminders, responses or locations. Answers close earlier snoozes. Conflicting answers stop the merge.\n\n' +
     'Replace overwrites the log, reminders and display settings, removing ' +
-      backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ' and ' +
-      backupCount(countNew(incoming.events, state.events, 'eid'), 'record') +
+      backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ', ' +
+      backupCount(countNew(incoming.events, state.events, 'eid'), 'record') + ' and ' +
+      backupCount(countNew(incoming.responses, state.responses, 'id'), 'response') +
       '. The lock and automatic backup settings stay on this device.',
     'Replace', 'Merge');
   if (!choice) return;
@@ -738,7 +828,11 @@ async function importPayloadText(text) {
     next.settings = restoreSettings(payload.settings, current.settings);
   } else {
     try { ({ next, renamed } = mergedStore(incoming)); }
-    catch (err) { toast('Merge would exceed a storage or group limit. Your log is unchanged.'); return; }
+    catch (err) {
+      toast((err instanceof ReminderMergeConflict ? err.message : 'Merge would exceed a storage or group limit.') +
+        ' Your log is unchanged.');
+      return;
+    }
   }
 
   let stray = 0, committed = false;
@@ -779,6 +873,8 @@ async function importPayloadText(text) {
   ];
   if (reminders) counts.push(backupCount(reminders, 'reminder'));
   if (changes) counts.push(backupCount(changes, 'reminder change'));
+  const replies = next.responses.length - (replace ? 0 : current.responses.length);
+  if (replies) counts.push(backupCount(replies, 'response'));
   const summary = (replace ? 'Restored ' : 'Added ') + counts.join(', ') +
     (renamed ? '. Renamed ' + renamed + ' to avoid duplicates' : '') +
     (stray ? '. ' + backupCount(stray, 'marker') + ' without a group' : '');
@@ -792,7 +888,7 @@ async function eraseAll() {
   const ok = await confirmBox(
     refused ? 'Erase the stored log this version could not read? Save the original file first if you need to keep it. This cannot be undone.'
     : 'Erase ' + state.entries.length + ' markers, ' + state.events.length +
-      ' records, all groups, schedules and settings? This cannot be undone. Back up first if you need a copy.',
+      ' records, all groups, schedules, responses and settings? This cannot be undone. Back up first if you need a copy.',
     'Erase everything');
   if (!ok) return;
 

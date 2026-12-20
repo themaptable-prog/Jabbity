@@ -25,11 +25,16 @@ const WALKTHROUGH = {
   basic: [
     ['Record a spot', 'The ring around a group shows where new markers go. In your first group, Site, tap the body to record a spot and its time. Change sides with Front and Back. Drag to pan or pinch to zoom.'],
     ['Find and edit', 'Tap the Ladder handle to open your list, then tap a marker row to locate it. On the map, hold a marker for more actions or tap a series marker to change its time. Use Undo to reverse a recent change.'],
-    ['Set a reminder', 'Use + Reminder in the Reminders tab or the bell beside a record. Use Manage to snooze, move, complete or ignore one time. Open Phone alerts to enable and test notifications in the Android or iPhone app.'],
+    ['Set a reminder', 'Go to Reminders → + Reminder or tap the bell beside a record. Choose whether completing it should log an activity or just finish a review. Open Phone alerts to enable and test alerts on your phone.'],
+    ['Respond and follow up', 'In Reminders → Agenda, open Manage to complete, snooze, skip or move one time. For review lists records that still need a marker and any skips you chose to revisit.'],
     ['Keep a copy', 'Your log stays on this device. Use Settings → Data → Back up to a file before changing phones, moving from the browser to the app or removing Jabbity. Keep the file private.']
   ],
   advanced: [
     ['Choose a group type', 'Use a Series to record spots, a Circuit to rotate between sites, or a Countdown to track a set number of uses. In a Tally, tap an empty spot to set up an amount. Tap that marker to count it.'],
+    ['One time or the whole schedule', 'Choose Manage on a reminder to change that time. Open Schedules to edit future times, pause a series or see its history. A review of an existing record leaves its original time intact.'],
+    ['Complete a scheduled activity', 'Series and Countdown save your completion time straight away. Use For review → Place marker to add the location later. A completed Countdown step counts as soon as you log it. Skipping leaves that step open.'],
+    ['Follow a Circuit or Tally', 'Completing a Circuit turn records the site. Skipping advances to the next site and keeps the skip in history. Tally reminders name the marker and can use its amount, a fixed amount or ask each time.'],
+    ['Set snooze and skip defaults', 'Use Settings → Reminders for app defaults. Open a group to change its snooze sequence or choose which skips appear in For review. Dismissing a skip keeps its history.'],
     ['Change the map', 'Swipe the group row to see more groups. Tap one to make it active or hold it to open its menu. Hiding a group on the map also hides it in the Ladder. Your saved records stay in History.'],
     ['Find records', 'Search and filters are shared between the Ladder and History. Swipe the Ladder toolbar sideways for the heat map, measuring tools and replay. In History, select markers to move, archive or delete them.'],
     ['Reports and backups', 'Open Reports to review activity and export a spreadsheet, picture or HTML report. To transfer the log itself, make a JSON backup from Settings → Data.'],

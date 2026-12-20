@@ -2,6 +2,8 @@ import { readFileSync as read, writeFileSync as write, cpSync, mkdirSync, rmSync
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import vm from 'node:vm';
+import {projectRelease} from './release.mjs';
+projectRelease();
 const source = read('index.html','utf8');
 const scripts = [...source.matchAll(/<script defer src="([^"]+)"><\/script>/g)].map(m => m[1]);
 const styles = [...source.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);

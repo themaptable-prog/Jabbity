@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="css/reminders.css">
 <link rel="stylesheet" href="css/record-reminders.css">
 <link rel="stylesheet" href="css/toggles.css">
+<link rel="stylesheet" href="css/sections.css">
+<link rel="stylesheet" href="css/agenda.css">
 </head>
 <body>
 
@@ -406,6 +408,7 @@
 
     <h2 class="panel-title" id="ph-reminders">Reminders</h2>
     <button id="reminder-settings-link" class="btn">Reminders &amp; phone alerts</button>
+    <button class="btn" id="reminder-defaults-link">Snooze and skip defaults</button>
     <h2 class="panel-title" id="ph-styles">Styles</h2>
     <p class="hint">Choose a style to edit. Changes apply to every group and marker using it.</p>
     <div class="new-group-row" id="sty-new-row">
@@ -423,29 +426,38 @@
         <button type="button" id="sty-back" class="btn small">&#8249; All styles</button>
         <span id="sty-detail-name" class="grp-detail-name"></span>
       </div>
-      <div class="grp-row">
-        <label class="grp-field"><span>Name</span>
-          <input type="text" id="sty-name" maxlength="40"></label>
-        <label class="grp-field"><span>Type</span>
-          <select id="sty-type">
-            <option value="set">Set of rules</option>
-            <option value="single">Single rule</option>
-          </select></label>
-      </div>
-      <button type="button" data-status aria-pressed="false" id="sty-incycle">Offer this style to new groups</button>
-      <!-- Hu 2026-08-26: which group types this style FITS. All off means open to all -
-           the pickers offer it everywhere. Turn types on to narrow the choice. -->
-      <div class="grp-row sty-fits-row" id="sty-fits" role="group" aria-label="Which group types this style fits">
-        <span class="grp-status">Fits</span>
-        <button type="button" data-status aria-pressed="false" data-fit="series">Series</button>
-        <button type="button" data-status aria-pressed="false" data-fit="circuit">Circuits</button>
-        <button type="button" data-status aria-pressed="false" data-fit="countdown">Countdowns</button>
-        <button type="button" data-status aria-pressed="false" data-fit="tally">Tallies</button>
-        <span class="grp-status" id="sty-fits-note">Leave all off for any group</span>
-      </div>
-      <div id="sty-detail-body"></div>
-      <div class="grp-row">
-        <button type="button" id="sty-rule-add" class="btn small">+ Rule</button>
+      <section class="field-section" aria-labelledby="sty-identity">
+        <h3 id="sty-identity">Name and availability</h3>
+        <p class="hint">Changes save immediately for all markers using this style.</p>
+        <div class="grp-row">
+          <label class="grp-field"><span>Name</span>
+            <input type="text" id="sty-name" maxlength="40"></label>
+          <label class="grp-field"><span>Type</span>
+            <select id="sty-type">
+              <option value="set">Set of rules</option>
+              <option value="single">Single rule</option>
+            </select></label>
+        </div>
+        <button type="button" data-status aria-pressed="false" id="sty-incycle">Offer this style to new groups</button>
+        <!-- Hu 2026-08-26: which group types this style FITS. All off means open to all -
+             the pickers offer it everywhere. Turn types on to narrow the choice. -->
+        <div class="grp-row sty-fits-row" id="sty-fits" role="group" aria-label="Which group types this style fits">
+          <span class="grp-status">Fits</span>
+          <button type="button" data-status aria-pressed="false" data-fit="series">Series</button>
+          <button type="button" data-status aria-pressed="false" data-fit="circuit">Circuits</button>
+          <button type="button" data-status aria-pressed="false" data-fit="countdown">Countdowns</button>
+          <button type="button" data-status aria-pressed="false" data-fit="tally">Tallies</button>
+          <span class="grp-status" id="sty-fits-note">Leave all off for any group</span>
+        </div>
+      </section>
+      <section class="field-section" aria-labelledby="sty-rules-title">
+        <h3 id="sty-rules-title">Rules and order</h3>
+        <div id="sty-detail-body"></div>
+        <div class="grp-row">
+          <button type="button" id="sty-rule-add" class="btn small">+ Rule</button>
+        </div>
+      </section>
+      <div class="grp-row section-actions">
         <button type="button" id="sty-copy" class="btn small">Duplicate style</button>
         <span class="spacer"></span>
         <button type="button" id="sty-erase" class="btn small danger">Delete style…</button>
@@ -455,49 +467,56 @@
     <!-- one rule at a time, opened from the style above it -->
     <div id="rl-detail" class="grp-detail" hidden>
       <div class="grp-detail-head">
-        <button type="button" id="rl-back" class="btn small">&#8249; Back to the style</button>
+        <button type="button" id="rl-back" class="btn small" aria-label="Back to the style">&#8249; Style</button>
         <span id="rl-detail-name" class="grp-detail-name"></span>
       </div>
-      <div id="rl-sharing" hidden></div>
-      <div id="rl-preview" class="look-preview" role="group" aria-label="Style preview"></div>
-      <div class="grp-row">
-        <label class="grp-field"><span>Name</span>
-          <input type="text" id="rl-name" maxlength="40"></label>
-      </div>
-      <div class="grp-row">
-        <label class="grp-field"><span>Which markers</span>
-          <select id="rl-selector"></select></label>
-        <label class="grp-field" id="rl-n-wrap"><span id="rl-n-label">How many</span>
-          <input type="number" id="rl-n" min="1" max="100000"></label>
-        <label class="grp-field" id="rl-unit-wrap"><span>Unit</span>
-          <select id="rl-unit"></select></label>
-      </div>
-      <div class="grp-row">
-        <label class="grp-field"><span>Form</span><select id="rl-form"></select></label>
-        <label class="grp-field" id="rl-shape-wrap"><span>Shape</span>
-          <select id="rl-shape"></select></label>
-        <label class="grp-field" id="rl-face-wrap"><span id="rl-face-label">Face</span>
-          <input type="text" id="rl-face" maxlength="8"></label>
-      </div>
-      <!-- Hu 2026-08-27: the face SHELF is back - the eight colourable glyphs for a symbol rule,
-           the picture set for a picture rule. It regressed to a bare input when the rule editor
-           replaced the old per-marker picker; the shelf was the original design. The input stays
-           for pictures only, so any emoji can still be typed. -->
-      <div class="grp-row face-row" id="rl-faces" hidden></div>
-      <div class="grp-row" id="rl-paint-row">
-        <label class="grp-field" id="rl-colour-wrap"><span>Colour</span>
-          <input type="color" id="rl-colour"></label>
-        <label class="grp-field"><span>Size</span>
-          <input type="number" id="rl-size" min="1" max="100"></label>
-        <label class="grp-field"><span>Fade %</span>
-          <input type="number" id="rl-fade" min="0" max="100"></label>
-      </div>
-      <div id="rl-turn-wrap" hidden>
-        <span class="field-label">Sequence order</span>
-        <div id="rl-turn" class="cycle-list"></div>
-      </div>
-      <div id="rl-annotations">
-        <div class="grp-subhead">Marker text</div>
+      <section class="field-section" aria-labelledby="rl-applies">
+        <h3 id="rl-applies">Rule and matching markers</h3>
+        <p class="hint">Rule changes save immediately.</p>
+        <div id="rl-sharing" hidden></div>
+        <div id="rl-preview" class="look-preview" role="group" aria-label="Style preview"></div>
+        <div class="grp-row">
+          <label class="grp-field"><span>Name</span>
+            <input type="text" id="rl-name" maxlength="40"></label>
+        </div>
+        <div class="grp-row">
+          <label class="grp-field"><span>Which markers</span>
+            <select id="rl-selector"></select></label>
+          <label class="grp-field" id="rl-n-wrap"><span id="rl-n-label">How many</span>
+            <input type="number" id="rl-n" min="1" max="100000"></label>
+          <label class="grp-field" id="rl-unit-wrap"><span>Unit</span>
+            <select id="rl-unit"></select></label>
+        </div>
+      </section>
+      <section class="field-section" aria-labelledby="rl-look">
+        <h3 id="rl-look">Shape and colour</h3>
+        <div class="grp-row">
+          <label class="grp-field"><span>Form</span><select id="rl-form"></select></label>
+          <label class="grp-field" id="rl-shape-wrap"><span>Shape</span>
+            <select id="rl-shape"></select></label>
+          <label class="grp-field" id="rl-face-wrap"><span id="rl-face-label">Face</span>
+            <input type="text" id="rl-face" maxlength="8"></label>
+        </div>
+        <!-- Hu 2026-08-27: the face SHELF is back - the eight colourable glyphs for a symbol rule,
+             the picture set for a picture rule. It regressed to a bare input when the rule editor
+             replaced the old per-marker picker; the shelf was the original design. The input stays
+             for pictures only, so any emoji can still be typed. -->
+        <div class="grp-row face-row" id="rl-faces" hidden></div>
+        <div class="grp-row" id="rl-paint-row">
+          <label class="grp-field" id="rl-colour-wrap"><span>Colour</span>
+            <input type="color" id="rl-colour"></label>
+          <label class="grp-field"><span>Size</span>
+            <input type="number" id="rl-size" min="1" max="100"></label>
+          <label class="grp-field"><span>Fade %</span>
+            <input type="number" id="rl-fade" min="0" max="100"></label>
+        </div>
+        <div id="rl-turn-wrap" hidden>
+          <span class="field-label">Sequence order</span>
+          <div id="rl-turn" class="cycle-list"></div>
+        </div>
+      </section>
+      <div class="field-section" id="rl-annotations">
+        <h3>Marker text</h3>
         <div class="grp-row">
           <label class="grp-field"><span>Caption</span><select id="rl-caption"></select></label>
           <label class="grp-field"><span>Caption position</span><select id="rl-caption-at"></select></label>
@@ -508,7 +527,7 @@
         </div>
         <label class="grp-field"><span>Number</span><select id="rl-number"></select></label>
       </div>
-      <div class="grp-row">
+      <div class="grp-row section-actions">
         <span class="spacer"></span>
         <button type="button" id="rl-erase" class="btn small danger">Delete rule…</button>
       </div>
@@ -612,7 +631,7 @@
       <button class="option-card" id="pc-set">Set a passcode…</button>
       <button class="option-card" id="pc-remove" hidden>Remove the passcode…</button>
     </div>
-    <p class="about-text muted">The passcode is a screen, not encryption — the log itself stays readable in this browser’s storage and in any backup file. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same. The cover hides the app from a glance when you switch away; what the system shows in its own task switcher is up to the system.</p>
+    <p class="about-text muted">The passcode protects the screen at startup. Your log stays readable in local storage and backups. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same.</p>
 
     <h2 class="panel-title" id="ph-yourdata">Your data</h2>
     <p class="hint" id="device-copy"></p>
@@ -620,7 +639,6 @@
     <div class="option-grid">
       <button class="option-card" id="btn-export">Back up to a file</button>
       <button class="option-card" id="btn-import">Restore from a file…</button>
-      <button class="option-card danger-card" id="btn-erase">Erase everything</button>
     </div>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
     <p class="about-text muted">
@@ -658,19 +676,24 @@
     </div>
     <p class="about-text muted" id="storage-health"></p>
     <p class="hint">
-      Two limits worth knowing. The safety copy lives on this device, so it protects you from
-      mistakes inside the app — not from losing the device or clearing your browsing data; keep
-      using <strong>Back up to a file</strong> for that. And no browser lets a page open your file
-      manager or highlight a file, so Jabbity cannot do that: to find a backup on disk, use
-      <strong>Back up to a file</strong> and then your browser's own download list, which offers
-      <em>Show in folder</em>.
+      Safety copies stay on this device. Use <strong>Back up to a file</strong> to keep a separate
+      copy before switching phones, uninstalling the app or clearing its data.
     </p>
+
+    <h2 class="panel-title">Remove local data</h2>
+    <p class="hint">Export a backup before clearing this installation.</p>
+    <button class="option-card danger-card" id="btn-erase">Erase everything</button>
 
     <h2 class="panel-title">About</h2>
     <p class="about-text">
-      Jabbity records a timestamped marker for every tap on the body map. The newest marker is rung&nbsp;1;
-      older markers move down the ladder. Everything is stored on this device only.
-      Press a marker to log to it; long-press or right-click opens its menu, where the full details live.
+      Jabbity keeps groups, markers, records and reminders on this device.
+      Hold a marker on the map to open its menu. In <strong>Details</strong> you can edit the marker,
+      check earlier records and set reminders.
+    </p>
+    <p class="about-text">
+      In <strong>Reminders</strong>, use Agenda for individual times and Schedules for repeating patterns.
+      For review shows locations still needed and skipped items to revisit.
+      Use History in Reminders to check earlier responses.
     </p>
     <p class="about-text muted" id="storage-note"></p>
   </section>
@@ -687,6 +710,7 @@
 <!-- Filter panel (IDEA-22/23/24) -->
 <div id="filter-panel" class="menu filter-panel" hidden>
   <div class="pp-head"><span>Filter</span><button type="button" class="pp-x" id="fp-close" aria-label="Close">&#215;</button></div>
+  <div class="menu-section-label">Date and time</div>
   <div class="fp-row">
     <button class="btn small" data-range="today">Today</button>
     <button class="btn small" data-range="7">7 days</button>
@@ -697,16 +721,18 @@
   <label class="field"><span>To</span><input type="date" id="fp-to"></label></div>
   <div class="fp-row"><label class="field"><span>Time from</span><input type="time" id="fp-tfrom"></label>
   <label class="field"><span>Time to</span><input type="time" id="fp-tto"></label></div>
+  <div class="menu-section-label">Marker status</div>
   <div class="fp-row">
     <button type="button" data-status aria-pressed="true" id="fp-active">Active</button>
     <button type="button" data-status aria-pressed="true" id="fp-arch">Archived</button>
   </div>
-  <div class="fp-row"><span class="hint" style="margin:0">Groups</span></div>
+  <div class="menu-section-label">Groups</div>
   <div id="fp-groups" class="fp-groups"></div>
   <!-- Hu: Clear all joins the row with "open with this" and Save. Save right-most and right
        aligned, Clear all immediately to its left. -->
   <div class="fp-row" id="fp-save-row" hidden>
-    <input type="text" id="fp-view-name" placeholder="Name this view" maxlength="30">
+    <div class="menu-section-label">Save this view</div>
+    <input type="text" aria-label="View name" id="fp-view-name" placeholder="Name this view" maxlength="30">
     <button type="button" data-status aria-pressed="false" id="fp-view-default">Open with this view</button>
     <span class="spacer"></span>
     <button class="btn small" id="fp-clear">Clear all</button>
@@ -731,124 +757,99 @@
          pointer gesture, so the strip carries no role and the two REAL controls beside it -
          the pin and the reset - are ordinary buttons that work from the keyboard. -->
     <div class="card-strip" id="marker-card-strip">
+      <h2 id="modal-title">Marker details</h2>
       <span class="card-grab" aria-hidden="true"></span>
       <button type="button" id="marker-card-pin" class="strip-btn" title="Keep this page here"
               aria-pressed="false">Pin</button>
       <button type="button" id="marker-card-reset" class="strip-btn" hidden
               title="Put this page back to the middle and unpin it">Recentre</button>
     </div>
-    <h2 id="modal-title">Marker details</h2>
     <form id="detail-form">
-      <!-- HU'S ORDER. The page reads top to bottom the way the model does: what this marker IS,
-           then what it has recorded, then how it is drawn, then where it is, then the id - which
-           is looked up when a report names one, not read first.
+      <div id="marker-sections">
+        <section class="field-section" aria-labelledby="marker-identity">
+          <h3 id="marker-identity">Identity and notes</h3>
+          <div class="field-row">
+            <label class="field"><span>Group</span><select id="f-group"><option value="">None</option></select></label>
+            <button type="button" id="f-group-page" class="btn small">Open group</button>
+          </div>
 
-           REORDERED on Hu's item 6, and the two moves both put a fact above the thing that
-           depends on it. THE GROUP LEADS, above even the label: it decides the style, the
-           numbering, the visibility default and whether a tap records against this marker at
-           all, while a label is a name the user may never set. AND THE STYLE IS STATED BEFORE
-           THE SIZE, because the size controls modify what the style gives - "Use the style's"
-           and "As a % of what its style gives" both name the style in their own copy, so
-           standing above it they answered a question the page had not asked yet.
+          <label class="field"><span>Label</span>
+            <input type="text" id="f-label" list="label-options" maxlength="60" placeholder="Optional label">
+          </label>
+          <datalist id="label-options"></datalist>
 
-           There is no builder for this page. openModal fills fields that already exist, and
-           fills them in a different order from this one, so THIS markup is the order - editing
-           app.js would not move a thing. -->
-      <div class="field-row">
-        <label class="field"><span>Group</span><select id="f-group"><option value="">None</option></select></label>
-        <button type="button" id="f-group-page" class="btn small">Its group&hellip;</button>
+          <label class="field"><span>Note</span><textarea id="f-note" rows="2" placeholder="Optional note"></textarea></label>
+          <p class="hint">Leaving this page saves your edits. Cancel discards unsaved fields.</p>
+        </section>
+        <section class="field-section" aria-labelledby="marker-records">
+          <h3 id="marker-records">Records and reminders</h3>
+          <div class="field">
+            <span id="f-events-head">Records</span>
+            <ul id="f-events" class="ev-list"></ul>
+            <button type="button" id="f-all-records" class="btn small" aria-controls="f-events" aria-expanded="false" hidden>View all records</button>
+            <button type="button" id="f-add-record" class="btn small">+ Add a record</button>
+            <p class="hint">Record changes save immediately.</p>
+          </div>
+          <div id="f-skip-history" hidden></div>
+        </section>
+        <section class="field-section" aria-labelledby="marker-position">
+          <h3 id="marker-position">Position</h3>
+          <div class="field-row">
+            <label class="field"><span>Side</span>
+              <select id="f-side"><option value="front">Front</option><option value="back">Back</option></select>
+            </label>
+            <label class="field"><span>Ladder rung</span><input type="number" id="f-rung" min="1" step="1"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>X %</span><input type="number" id="f-x" min="0" max="100" step="0.01"></label>
+            <label class="field"><span>Y %</span><input type="number" id="f-y" min="0" max="100" step="0.01"></label>
+          </div>
+          <p class="hint">Leave both coordinates blank to keep this marker off the map.</p>
+        </section>
+        <section class="field-section" aria-labelledby="marker-appearance">
+          <h3 id="marker-appearance">Appearance</h3>
+          <div class="field-row">
+            <label class="field"><span>Style</span><select id="f-style"></select></label>
+            <button type="button" id="f-style-page" class="btn small">Open style</button>
+          </div>
+          <p class="hint" id="m-style-src"></p>
+          <div id="m-style-sample" class="look-preview"></div>
+          <button type="button" data-status aria-pressed="false" id="f-pin">Lock its number (<code id="f-pin-num">&ndash;</code>) so no other marker takes it</button>
+          <button type="button" data-status aria-pressed="false" id="f-size-own">Give this marker its own size</button>
+          <div class="field-row">
+            <div id="f-size"></div>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Measured</span>
+              <select id="f-size-mode">
+                <option value="static">As a fixed size</option>
+                <option value="dynamic">As a % of what its style gives</option>
+              </select>
+            </label>
+            <button type="button" id="f-size-reset" class="btn small">Use the style&rsquo;s</button>
+          </div>
+          <label class="field"><span>On the body map</span>
+            <select id="f-visible">
+              <option value="auto">As its group says</option>
+              <option value="force">Show it &mdash; even if its group is hidden</option>
+              <option value="hidden">Hide it</option>
+            </select>
+          </label>
+        </section>
+        <section class="field-section" aria-labelledby="marker-manage">
+          <h3 id="marker-manage">Manage marker</h3>
+          <details class="field-extra">
+            <summary>Marker ID</summary>
+            <code id="f-id" class="ro-id"></code>
+          </details>
+          <button type="button" data-status aria-pressed="false" id="f-archived">Archived</button>
+          <div class="grp-row">
+            <button type="button" id="f-duplicate" class="btn" title="A new marker with all of these values, timed now">Duplicate</button>
+            <button type="button" id="f-delete" class="btn danger">Delete</button>
+          </div>
+        </section>
       </div>
-
-      <label class="field"><span>Label</span>
-        <input type="text" id="f-label" list="label-options" maxlength="60" placeholder="Optional &mdash; reused labels appear as suggestions">
-      </label>
-      <datalist id="label-options"></datalist>
-
-      <label class="field"><span>Note</span><textarea id="f-note" rows="2" placeholder="Optional note"></textarea></label>
-
-      <!-- THE RECORDS OF THIS MARKER. Since a marker's own date became an immutable create
-           stamp, this is the only place an event's date can be corrected - and for an orphan it
-           is the only place it can be attached to a marker at all. ADDING one from here has
-           never existed: a record could only ever be made by tapping the body, so a dose taken
-           away from the app could not be entered afterwards at all. -->
-      <div class="field">
-        <span id="f-events-head">Records</span>
-        <ul id="f-events" class="ev-list"></ul>
-        <button type="button" id="f-add-record" class="btn small">+ Add a record</button>
-      </div>
-
-      <!-- STYLE. Which one, whose it is, and what it draws for THIS marker at THIS position -
-           a preview drawn by different code from the thing it previews is a preview that can lie,
-           so this one goes through the same resolver the body map does.
-
-           THE PICKER TAKES THE GROUP ROW'S SHAPE, one row down: a select, and the button that
-           leads to the thing the select names. styleId was declared on a marker from the day the
-           style model landed, resolved by styleFor, swept when a style is deleted and pinned by
-           the suite - and nothing in the app could write it. The field was finished; it had no
-           door. Its FIRST option is the empty value, because null is already how the record
-           spells "ask my group" - so the way back is the field's own default, not a new flag. -->
-      <div class="field-row">
-        <label class="field"><span>Style</span><select id="f-style"></select></label>
-        <button type="button" id="f-style-page" class="btn small">Its style&hellip;</button>
-      </div>
-      <p class="hint" id="m-style-src"></p>
-      <div id="m-style-sample" class="look-preview"></div>
-
-      <!-- THE NUMBER LOCK. Absent from Hu's field list for item 6, and kept on Hu's own ruling
-           that the omission was not a deletion. It sits with the style block because a marker's
-           number is drawn BY its style - the rules decide whether a number appears at all, and
-           this decides which number it would be. -->
-      <button type="button" data-status aria-pressed="false" id="f-pin">Lock its number (<code id="f-pin-num">&ndash;</code>) so no other marker takes it</button>
-
-      <!-- SIZE. A value, and whether that value is fixed or a FACTOR applied to whatever the
-           winning rule gives - so a marker set half again as big stays half again as big when
-           its style changes, rather than becoming a number that no longer means anything.
-           TWO ROWS, as Hu's list has them: the slider and its number get the width to themselves,
-           and the two controls that say what that number MEANS sit beneath. All three on one flex
-           row put a slider, a select and a button across the width of a phone. -->
-      <button type="button" data-status aria-pressed="false" id="f-size-own">Give this marker its own size</button>
-      <div class="field-row">
-        <div id="f-size"></div>
-      </div>
-      <div class="field-row">
-        <label class="field"><span>Measured</span>
-          <select id="f-size-mode">
-            <option value="static">As a fixed size</option>
-            <option value="dynamic">As a % of what its style gives</option>
-          </select>
-        </label>
-        <button type="button" id="f-size-reset" class="btn small">Use the style&rsquo;s</button>
-      </div>
-
-      <!-- VISIBILITY. The last level of the cascade, and the one Stage 3 left without a control
-           because this page had not been rebuilt yet. -->
-      <label class="field"><span>On the body map</span>
-        <select id="f-visible">
-          <option value="auto">As its group says</option>
-          <option value="force">Show it &mdash; even if its group is hidden</option>
-          <option value="hidden">Hide it</option>
-        </select>
-      </label>
-
-      <div class="field-row">
-        <label class="field"><span>Side</span>
-          <select id="f-side"><option value="front">Front</option><option value="back">Back</option></select>
-        </label>
-        <label class="field"><span>Ladder rung</span><input type="number" id="f-rung" min="1" step="1"></label>
-      </div>
-      <div class="field-row">
-        <label class="field"><span>X %</span><input type="number" id="f-x" min="0" max="100" step="0.01"></label>
-        <label class="field"><span>Y %</span><input type="number" id="f-y" min="0" max="100" step="0.01"></label>
-      </div>
-      <p class="hint">Leave X and Y empty to log an entry with no spot yet &mdash; you can place it on the map later.</p>
-
-      <button type="button" data-status aria-pressed="false" id="f-archived">Archived</button>
-      <label class="field"><span>ID</span><code id="f-id" class="ro-id"></code></label>
-
       <div class="card-actions">
-        <button type="button" id="f-duplicate" class="btn" title="A new marker with all of these values, timed now">Duplicate</button>
-        <button type="button" id="f-delete" class="btn danger">Delete</button>
-        <span class="spacer"></span>
         <button type="button" id="f-cancel" class="btn" title="Close without keeping the changes">Cancel</button>
         <button type="submit" id="f-save" class="btn primary">Save</button>
       </div>
@@ -1047,9 +1048,12 @@
 <script defer src="app/settings.js"></script>
 
 <script defer src="app/reminder-model.js"></script>
+<script defer src="app/activity.js"></script>
 <script defer src="app/record-reminders.js"></script>
 <script defer src="app.js"></script>
 <script defer src="app/navigation.js"></script>
+<script defer src="app/reminder-preferences.js"></script>
+<script defer src="app/review-list.js"></script>
 <script defer src="app/reminder-editor.js"></script>
 <script defer src="app/agenda.js"></script>
 <script defer src="app/reminders.js"></script>

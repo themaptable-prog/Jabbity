@@ -21,11 +21,11 @@
   const dateKey=iso=>toLocalInput(iso).slice(0,10);
   const nowISO=()=>new Date().toISOString();
   const recordOf=g=>g.eid && state.events.find(v=>v.eid===g.eid);
-  const matches=g=>(!filter.gid || g.gid===filter.gid) && (!filter.mid || g.mid===filter.mid)
+  const matches=g=>(!filter.sourceId || (g.rid||'primary')===filter.sourceId) && (!filter.gid || g.gid===filter.gid) && (!filter.mid || g.mid===filter.mid || g.schedule?.targetMid===filter.mid)
     && (!filter.eid || g.eid===filter.eid);
   const sourceLabel=g=>g.eid?'record':g.mid?'marker':'group';
   const asTitle=g=>g.name || groupById(g.gid)?.name || 'Reminder';
-  const kindName={moved:'Moved',snoozed:'Snoozed',ignored:'Ignored',actioned:'Done',deleted:'Deleted'};
+  const kindName={moved:'Moved',snoozed:'Snoozed',ignored:'Skipped',actioned:'Completed',deleted:'Deleted'};
   function context(g) {
     const group=groupById(g.gid);
     if (!group) return '';
@@ -43,11 +43,18 @@
     return button('Open '+sourceLabel(g),()=>visit(g),'visit-source');
   }
   function editGroup(gid) {
-    if (!window.visitReminderSource({gid})) return;
-    const anchor=$('grp-detail').querySelector('.sch-label');
-    anchor?.scrollIntoView({block:'start'});
+    const g=groupById(gid);
+    if (g) edit(g);
   }
-  function reset() { limit=pageSize; from=''; delete filter.when; }
+  function mountEditor(form) {
+    clearTimeout(timer);
+    add.hidden=alerts.hidden=true;
+    editor=form;
+    root.replaceChildren(editor);
+    $('app-main').scrollTop=0;
+    root.querySelector('h3').focus({preventScroll:true});
+  }
+  function reset() { limit=pageSize; from=''; delete filter.manageAt;delete filter.when;delete filter.responseId;delete filter.sourceId; }
   function showList(next) {
     editor=null;
     queueMicrotask(()=>window.dispatchEvent(new Event('jabbity:editor-closed')));
@@ -58,19 +65,14 @@
     add.focus({preventScroll:true});
   }
   function edit(source,initial=filter) {
-    clearTimeout(timer);
-    if (source && !source.rid) { editGroup(source.gid);return; }
-    add.hidden=alerts.hidden=true;
-    editor=reminderEditor(source,initial,showList);
-    root.replaceChildren(editor);
-    $('app-main').scrollTop=0;
-    root.querySelector('h3').focus({preventScroll:true});
+    mountEditor(reminderEditor(source,initial,showList));
   }
   function seriesButtons(g) {
     const box=el('div','agenda-actions');
     const single=singleReminder(g.schedule);
     box.append(button(!g.rid?'Edit group schedule':single?'Edit reminder':'Edit series',()=>edit(g),'edit-schedule'));
-    if (g.rid && (!single || g.schedule.pausedAt)) {
+    if (g.schedule.needsTypeReview) box.append(note(reminderProblems(g)));
+    else if (!single || g.schedule.pausedAt) {
       const sc=g.schedule;
       const paused=sc.pausedAt;
       box.append(button(paused?'Resume series':'Pause series',async()=>{
@@ -98,36 +100,101 @@
   function controls(g,row) {
     const sc=g.schedule;
     const single=singleReminder(sc);
+    const activity=isActivityReminder(g), owner=reminderOwner(g);
+    const replacement=changedReminderTarget(g,row.at);
+    const target=replacement || activityTarget(g,row.at);
     const box=el('div','agenda-controls');
-    const scope=el('h4',null,single?'One-time reminder':'This reminder only');
-    box.append(scope,note('Done and Ignore clear this time without adding a record.'+(single?'':' Other times stay unchanged.')));
     const direct=el('div','agenda-actions');
-    const safe=()=>liveReminder(g)?.schedule===sc && (!g.rid || g.schedule===sc);
-    const one=(kind,to=null)=>{
-      if (!safe()) { toast('This schedule changed. Review it again.');refresh();return; }
-      answerReminder(g,row.at,kind,to);
+    box.append(el('h4',null,single?'One-time reminder':'This reminder only'));
+    const one=(kind,to=null,options={})=>{
+      if (liveReminder(g)?.schedule!==sc) { toast('This schedule changed. Review it again.');refresh();return false; }
+      const ok=answerReminder(g,row.at,kind,to,{when:row.when,...(replacement?{}:{mid:target.mid,step:target.step,lap:target.lap,pos:target.pos}),...options});
+      if (ok) {
+        refresh();
+        if (activity && kind==='actioned') {
+          const r=latestReminderResponse(g,row.at);
+          const ev=r?.eid && pendingRecord(r.eid);
+          if (ev) {
+            openReminders({gid:g.gid,mode:'review',responseId:r.id});
+            toast('Recorded · Place now or return later');
+          }
+        }
+      }
+      return ok;
     };
-    direct.append(button('Done',()=>one('actioned'),'primary mark-done'),button('Ignore',()=>one('ignored'),'mark-ignored'));
-    box.append(direct);
-    const choices=el('div','agenda-actions');
-    const base=()=>Math.max(Date.now(),Date.parse(row.when));
-    for (const [caption,n] of [['10 min',10],['1 hour',60],['1 day',1440]]) {
-      choices.append(button('+'+caption,()=>{
-        const when=new Date(base());
-        if (n===1440) when.setDate(when.getDate()+1); else when.setTime(when.getTime()+n*60000);
-        one('snoozed',when.toISOString());
-      },'snooze'));
+    if (row.blocked) {
+      box.append(note('An earlier turn is unresolved. Respond to it before completing or skipping this time.'),
+        button('Review current turn',()=>openReminders({gid:g.gid,mode:Date.parse(row.blockedWhen)>Date.now()?'upcoming':'due',when:Date.parse(row.blockedWhen),sourceId:row.blockedRid||'primary',manageAt:row.blockedBy})));
+    } else {
+      let label='Complete review';
+      let effect='This closes the reminder without adding a record.';
+      const logged=activity && owner.type==='tally';
+      if (activity) {
+        label=({series:'Complete',countdown:'Complete step '+target.step,circuit:'Complete site '+(target.pos||''),tally:'Log amount'})[owner.type];
+        effect=({series:'Complete logs the time now. Place the marker now or later in For review.',
+          circuit:'Complete records this site. Skip advances to the next site without logging a use.',
+          countdown:'Complete uses one step. Skip keeps the remaining count.',
+          tally:'Log one amount. Skip adds nothing to the total.'})[owner.type];
+      }
+      box.append(note(effect));
+      let amount;
+      const problem=reminderProblems(g);
+      if (problem) box.append(button(problem,()=>edit(g),'review-problem'));
+      const currentName=[responseDetail({...target,gid:g.gid}),target.unit].filter(Boolean).join(' · ');
+      if (replacement && !problem) box.append(note('The original target changed. Current target · '+currentName));
+      const respond=async(kind,options={})=>{
+        if (replacement && !problem) {
+          const action=kind==='ignored'?'Skip':'Complete';
+          if (!await confirmBox(action+' this reminder for '+currentName+' instead of its original target?',action+' for current target')) return;
+          Object.assign(options,{retarget:true,mid:target.mid,step:target.step,lap:target.lap,pos:target.pos,unit:target.unit});
+        }
+        one(kind,null,options);
+      };
+      if (logged) {
+        amount=el('input','reply-amount');
+        amount.type='number'; amount.inputMode='numeric';amount.min='1';amount.max=String(Jab.limits.TALLY_MAX);
+        amount.value=replacement?'':target.amount || '';
+        if (amount.value) label='Log '+target.amount+' '+target.unit;
+        box.append(reminderField('Amount in '+target.unit+' for this time',amount));
+      }
+      const done=button(label,()=>{
+        if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Enter an amount from 1 to '+amount.max);return;}
+        respond('actioned',amount?{amount:amount.valueAsNumber,unit:target.unit}:{});
+      },'primary mark-done');
+      done.disabled=!!problem;
+      if (amount) amount.oninput=()=>{done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
+      const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
+      skip.disabled=!!problem && owner.type==='circuit';
+      direct.append(done,skip);
+      box.append(direct);
+      const delay=nextSnooze(g,row.at);
+      const base=()=>Math.max(Date.now(),Date.parse(row.when));
+      const snooze=async n=>{
+        if (!Number.isInteger(n) || n<1 || n>525600) return toast('Choose a whole number of minutes.');
+        const to=new Date(base()+n*60000).toISOString();
+        const other=reminderInstances(g,nowISO(),2).upcoming.find(r=>r.at!==row.at && Date.parse(r.when)<=Date.parse(to));
+        if (other && !await confirmBox('Another time is scheduled for '+reminderDate(other.when)+'. Snooze this one until '+reminderDate(to)+'? Both times will remain scheduled.','Snooze this one')) return;
+        one('snoozed',to);
+      };
+      if (delay) {
+        const until=new Date(base()+delay*60000).toISOString();
+        const caption=dateKey(until)===dateKey(nowISO())?fmtTime(until):reminderDate(until);
+        box.append(button('Snooze '+reminderDuration(delay)+' · '+caption,()=>snooze(delay),'snooze'));
+      }
+      const custom=el('details','agenda-custom');
+      custom.open=!delay;
+      const minutes=el('input','custom-minutes');
+      minutes.type='number';minutes.min='1';minutes.max='525600';minutes.inputMode='numeric';minutes.value=delay||10;
+      custom.append(el('summary','','Custom snooze'),reminderField('Minutes for this time',minutes),
+        button('Apply delay',()=>snooze(minutes.valueAsNumber)));
+      box.append(custom);
     }
-    box.append(el('h4',null,'Snooze'),note(Date.parse(row.when)>Date.now()?'Adds time to this reminder.':'Starts from now.'),choices);
     const form=el('form','agenda-move');
     const input=el('input','move-time');
-    input.type='datetime-local';
-    input.required=true;
-    input.value=toLocalInput(new Date(base()+3600000).toISOString()).slice(0,16);
+    input.type='datetime-local';input.required=true;
+    input.value=toLocalInput(new Date(Math.max(Date.now(),Date.parse(row.when))+3600000).toISOString()).slice(0,16);
     input.setAttribute('aria-label','New date and time');
-    const submit=el('button','btn','Move time');
-    submit.type='submit';
-    form.append(input,submit);
+    const submit=el('button','btn','Move time');submit.type='submit';form.append(input,submit);
     form.onsubmit=async e=>{
       e.preventDefault();
       const to=reminderInputTime(input.value);
@@ -138,13 +205,11 @@
     };
     box.append(el('h4',null,'Choose a different time'),form);
     if (single) box.append(button('Delete reminder',()=>deleteReminderSeries(g),'remove-reminder'));
-    else {
-      box.append(button('Delete this one',()=>removeOne(g,row),'remove-reminder'));
-      const other=el('div','agenda-other');
-      other.append(el('h4',null,g.rid?'Entire series':'Entire group schedule'),
-        note(reminderInterval(sc)+'. Changes here affect all remaining times in this schedule.'),seriesButtons(g));
-      box.append(other);
-    }
+    else box.append(button('Delete this one',()=>removeOne(g,row),'remove-reminder'));
+    const other=el('div','agenda-other');
+    other.append(el('h4',null,'Schedule'),note(reminderInterval(sc)+' · '+describeSnooze(snoozeRuleFor(g))),
+      button('View schedule',()=>openReminders({gid:g.gid,mode:'schedules',sourceId:g.rid || 'primary'}),'view-schedule'));
+    box.append(other);
     return box;
   }
   function seriesCard(g,now) {
@@ -152,7 +217,18 @@
     const next=nextDue(g,now), due=reminderInstances(g,now,1).due.length;
     const status=g.schedule.pausedAt?'Paused':scheduleStopped(g)?'Group complete':next?'Next · '+reminderDate(next):due?'Awaiting action':'Finished';
     card.append(el('h3',null,asTitle(g)),note(context(g)),el('p','agenda-rhythm',reminderInterval(g.schedule)),note(status),
-      note(g.rid?'Independent · mark done or ignore each time.':g.schedule.anchor==='rolling'?'Restarts after the last group record.':'Logging a group record can complete the current time.'));
+      note(isActivityReminder(g)?'Logs activity · '+reminderOwner(g).type:'Review only · no new activity'),
+      note('Snooze · '+describeSnooze(snoozeRuleFor(g))));
+    const owner=reminderOwner(g);
+    card.append(note((owner.reviewSkips ?? state.settings.reviewSkips[owner.type])?'Skips go to For review and History.':'Skips stay in History only.'));
+    if (g.schedule.timeZone) card.append(note('Calendar · '+g.schedule.timeZone+' · Times shown on this device'));
+    if (reminderProblems(g)) card.append(note(reminderProblems(g)));
+    const preview=el('details','agenda-custom');
+    preview.append(el('summary','','Next times and history'));
+    for (const r of reminderInstances(g,now,3).upcoming)
+      preview.append(button(reminderDate(r.when),()=>openReminders({gid:g.gid,mode:'upcoming',when:Date.parse(r.when),sourceId:g.rid||'primary'})));
+    preview.append(button('Schedule history',()=>openReminders({gid:g.gid,mode:'history',sourceId:g.rid||'primary'})));
+    card.append(preview);
     const bar=seriesButtons(g);
     bar.prepend(sourceButton(g));
     if (next && !window.JabbityNative?.notifications) bar.append(button('Save calendar file',()=>window.jabbityCalendar(g)));
@@ -162,6 +238,7 @@
   function cardFor(row) {
     const g=row.g;
     const card=el('article','agenda-item');
+    card.dataset.at=row.at;
     const info=el('div','agenda-info');
     const timing=el('div','agenda-timing');
     const stamp=el('time','agenda-time',fmtTime(row.when));
@@ -169,7 +246,16 @@
     timing.append(stamp);
     if (kindName[row.kind]) timing.append(el('span','agenda-tag',kindName[row.kind]));
     info.append(el('h3',null,asTitle(g)),note(context(g)));
-    if (row.at!==row.when) info.append(note('Originally '+reminderDate(row.at)));
+    if (mode!=='history') {
+      if (row.at!==row.when) info.append(note('Originally '+reminderDate(row.at)));
+      if (row.blocked) info.append(note('Waiting on an earlier turn'));
+      else if (isActivityReminder(g)) {
+        const t=activityTarget(g,row.at);
+        const group=reminderOwner(g);
+        const suffix=t.step && group.start ? 'of '+group.start+' · '+Math.max(0,group.start-courseProgress(group))+' remaining' : t.unit ? (t.amount?'Log '+t.amount+' '+t.unit:'Enter '+t.unit) : '';
+        info.append(note([responseDetail({...t,gid:g.gid}),suffix].filter(Boolean).join(' · ')||'Log activity'));
+      } else info.append(note('Review only'));
+    }
     const brief=el('div','agenda-brief');
     brief.append(timing,info);
     card.append(brief);
@@ -189,43 +275,70 @@
       manage.setAttribute('aria-expanded','false');
       actions.append(manage);
     }
-    actions.append(sourceButton(g));
-    if (mode==='history' && row.manual && !scheduleStopped(g) && !scheduleBreak(g.schedule,row.at) && scheduleSlotDuration(reminderClock(g),row.at)!==null) {
-      const sc=g.schedule;
-      actions.append(button('Reopen', async()=>{
-        if (!await confirmBox('Reopen the original time, '+reminderDate(row.at)+'? Past times return to Due. Future times can alert again.','Reopen')) return;
-        const live=liveReminder(g);
-        if (live?.schedule===sc) commitReminder(live,'schedule',{...sc,changes:sc.changes.filter(c=>c.at!==row.at)},'Reminder reopened');
-      }));
-    }
+    const r=row.response;
+    if (r) card.dataset.response=r.id;
+    if (mode==='history') {
+      if (r) {
+        info.append(note('Originally due '+reminderDate(r.at)));
+        if (responseDetail(r)) info.append(note(responseDetail(r)));
+        if (r.skippedAt) info.append(note('Corrected from skip · '+reminderDate(r.skippedAt)));
+        if (r.to) info.append(note('Changed to '+reminderDate(r.to)));
+        if (r.kind==='actioned' && r.eid) {
+          const ev=state.events.find(e=>e.eid===r.eid);
+          if (ev) {
+            info.append(note('Record · '+reminderDate(ev.at)));
+            if (ev.placedAt) info.append(note('Placed · '+reminderDate(ev.placedAt)));
+            if (ev.pendingLocation) actions.append(button('Place marker',()=>placePendingRecord(ev.eid),'place-pending'));
+            else actions.append(sourceButton({gid:ev.gid,mid:ev.mid,eid:ev.eid}));
+            addCompletionUndo(actions,r);
+          }
+        }
+        if (r.kind==='ignored') actions.append(reviewSkipButtons(r,r.review));
+      }
+      if (row.manual && g.schedule && !scheduleStopped(g) && !scheduleBreak(g.schedule,row.at) && scheduleSlotDuration(reminderClock(g),row.at)!==null) {
+        actions.append(button('Reopen',async()=>{
+          if (await confirmBox('Restore the original time on '+reminderDate(row.at)+'? Past times return to Due. Future times can alert again.','Reopen')) {
+            reopenReminder(g,row.at); refresh();
+          }
+        }));
+      }
+      if (!actions.childElementCount && groupById(g.gid)) actions.append(sourceButton(g));
+    } else actions.append(sourceButton(g));
     card.append(actions);
     return card;
   }
   function history(sources) {
     const rows=[];
-    const groups=new Map(state.groups.map(g=>[g.gid,g]));
     const events=new Map(state.events.map(v=>[v.eid,v]));
-    // Merging a group converts its main schedule to a follow-up but also
-    // retains the original event link. Present each answer only once.
+    const key=(g,at)=>JSON.stringify([g.gid,g.rid||null,g.sid||g.schedule?.sid||null,at]);
     const logged=new Set();
-    for (const o of state.occurrences) {
-      const owner=groups.get(o.gid);
-      if (!owner) continue;
-      const event=events.get(o.eid);
-      const g={...owner,eid:event?.eid,mid:event?.mid};
-      if (matches(g)) {
-        rows.push({g,at:o.at,when:o.at,kind:o.handled});
-        if (o.sid) logged.add(JSON.stringify([o.gid,o.sid,o.at,o.handled]));
-      }
+    for (const r of state.responses) {
+      const source=sources.find(g=>sameReminderSource(g,r));
+      if (!source && !matches(r) || filter.responseId && filter.responseId!==r.id) continue;
+      const g=source || {gid:r.gid,name:r.title,rid:r.rid};
+      logged.add(key(r,r.at));
+      rows.push({g,at:r.at,when:r.changedAt,kind:r.kind,response:r,
+        manual:!!source && !isActivityReminder(source) && ['actioned','ignored'].includes(r.kind)});
     }
-    for (const g of sources) for (const c of g.schedule.changes || []) {
-      if (c.to || c.kind==='deleted' || logged.has(JSON.stringify([g.gid,g.schedule.sid,c.at,c.kind]))) continue;
-      rows.push({g,at:c.at,when:c.at,kind:c.kind,manual:true});
+    if (!filter.responseId) {
+      for (const o of state.occurrences) {
+        const owner=groupById(o.gid);
+        if (!owner || logged.has(key(o,o.at))) continue;
+        const event=events.get(o.eid);
+        const g={...owner,eid:event?.eid,mid:event?.mid};
+        if (!matches(g)) continue;
+        rows.push({g,at:o.at,when:o.at,kind:o.handled});
+        logged.add(key(o,o.at));
+      }
+      for (const g of sources) for (const c of g.schedule.changes || []) {
+        if (logged.has(key(g,c.at)) || c.kind==='deleted') continue;
+        rows.push({g,at:c.at,when:c.changedAt||c.at,kind:c.kind,manual:!c.to});
+      }
     }
     return rows.sort((a,b)=>Date.parse(b.when)-Date.parse(a.when));
   }
   function loadRows(now,sources) {
-    const after=from ? fromLocalInput(from+'T00:00') : null;
+    const after=filter.when && mode==='upcoming' ? new Date(filter.when).toISOString() : from ? fromLocalInput(from+'T00:00') : null;
     const start=after && Date.parse(after)>Date.parse(now) ? new Date(Date.parse(after)-1).toISOString() : now;
     const upcoming=[],due=[];
     let next=Infinity;
@@ -236,9 +349,17 @@
       const later=mode==='upcoming' && start!==now?collectReminderTimes(g,start,limit+1,0).upcoming:times.upcoming;
       for (const r of later) upcoming.push({...r,g});
       for (const r of times.due) due.push({...r,g});
+      if (mode==='due' && filter.when && filter.when<=Date.parse(now) && !times.due.some(r=>Date.parse(r.when)===filter.when)) {
+        // A delivered alert can be older than the first page of a busy
+        // fixed schedule. Locate its still-open slot by the alert time.
+        if (g.schedule.anchor==='grid') {
+          for (const r of collectReminderTimes(g,new Date(filter.when).toISOString(),0,Jab.limits.MAX_MISSED_SHOWN).due)
+            if (Date.parse(r.when)===filter.when) due.push({...r,g});
+        }
+      }
     }
     upcoming.sort((a,b)=>Date.parse(a.when)-Date.parse(b.when));
-    due.sort((a,b)=>Date.parse(b.when)-Date.parse(a.when));
+    due.sort((a,b)=>Number(!!a.blocked)-Number(!!b.blocked)||Date.parse(b.when)-Date.parse(a.when));
     return {upcoming,due,next};
   }
   function changeMode(to) {
@@ -251,15 +372,27 @@
     if (filter.gid && !groupById(filter.gid)) filter={};
     const now=nowISO();
     const sources=reminderSources().filter(matches);
+    if (mode==='schedules') {
+      const order=new Map(state.groups.map((g,i)=>[g.gid,i]));
+      sources.sort((a,b)=>order.get(a.gid)-order.get(b.gid));
+    }
     const {upcoming,due,next}=loadRows(now,sources);
     const tabs=el('div','agenda-tabs');
     tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Reminder lists');
     const count=due.length>=Jab.limits.MAX_MISSED_SHOWN ? Jab.limits.MAX_MISSED_SHOWN+'+' : due.length;
-    for (const [key,text] of [['upcoming','Upcoming'],['due','Due'+(count?' · '+count:'')],['schedules','Schedules'],['history','History']]) {
-      const b=button(text,()=>changeMode(key));
+    const review=reviewItems(filter,due);
+    const agenda=mode==='upcoming'||mode==='due';
+    for (const [key,text] of [['agenda','Agenda'],['review','For review'+(review.count?' · '+review.count:'')],['schedules','Schedules'],['history','History']]) {
+      const b=button(text,()=>changeMode(key==='agenda'?'upcoming':key));
       b.dataset.agenda=key;
-      b.setAttribute('aria-pressed',String(mode===key));
+      b.setAttribute('aria-pressed',String(key==='agenda'?agenda:mode===key));
       tabs.append(b);
+    }
+    const sub=el('div','agenda-sub');
+    if (agenda) for (const [k,text] of [['upcoming','Upcoming'],['due','Due'+(count?' · '+count:'')]]) {
+      const b=button(text,()=>changeMode(k));
+      b.setAttribute('aria-pressed',String(k===mode));
+      b.dataset.agenda=k;sub.append(b);
     }
     const filters=el('div','agenda-filters');
     const group=el('select');
@@ -278,7 +411,25 @@
       if (from) filters.append(button('Today',()=>{from='';refresh();}));
     }
     const list=el('div','agenda-list');
-    root.replaceChildren(tabs,filters,list);
+    root.replaceChildren(tabs,...(agenda?[sub]:[]),filters,list);
+    if (filter.sourceId || filter.responseId) filters.append(button('Clear selection',()=>changeMode(mode)));
+    if (mode==='review') {
+      renderReviewItems(list,review,filter,edit);
+      if (Number.isFinite(next)) {
+        const tick=()=>{
+          if (document.hidden || views.reminders.hidden || editor) return;
+          if (next>Date.now() || root.querySelector('.agenda-correct[open]') || !$('confirm-overlay').hidden)
+            timer=setTimeout(tick,Math.min(60000,Math.max(1000,next-Date.now()+50)));
+          else refresh();
+        };
+        timer=setTimeout(tick,Math.min(60000,Math.max(100,next-Date.now()+50)));
+      }
+      if (filter.responseId) requestAnimationFrame(()=>{
+        const item=[...list.children].find(c=>c.dataset.response===filter.responseId);
+        if (item) {item.classList.add('review-highlight'); item.scrollIntoView({block:'center'});}
+      });
+      return;
+    }
     if (filter.mid || filter.eid) {
       const scope=el('div','agenda-scope');
       scope.append(note('Filtered to this '+sourceLabel(filter)),button('Show whole group',()=>{filter={gid:filter.gid};reset();refresh();}));
@@ -292,15 +443,17 @@
         list.append(button('Show all '+mode,()=>changeMode(mode)));
       } else {
         list.append(note('That alert is no longer pending. Showing all '+mode+' reminders.'));
-        delete filter.when;
+        delete filter.manageAt;delete filter.when;
+        if (mode==='upcoming') rows=loadRows(now,sources).upcoming;
       }
     }
     if (mode==='schedules') {
       const gid=filter.gid || state.settings.activeGid || state.groups[0].gid;
       if (!filter.eid && !filter.mid) {
         const entry=el('div','agenda-scope');
-        entry.append(note('Use a group schedule to link reminders to logging. Use + Reminder for an independent follow-up.'),
-          button('Group schedules',()=>filter.gid?editGroup(gid):openGroups()));
+        entry.append(button(filter.gid?(groupById(gid).schedule?'Edit group schedule':'Add group schedule'):'Choose a group',()=>filter.gid?editGroup(gid):openGroups()),
+          button('App defaults',()=>window.reminderPreferences()),button('Group defaults',()=>window.reminderPreferences(gid)));
+        if (!filter.gid) entry.lastChild.hidden=true;
         list.append(entry);
       }
     }
@@ -308,12 +461,15 @@
       const empty=el('div','agenda-empty');
       empty.append(el('h3',null,({upcoming:'No upcoming reminders',due:'Nothing due',schedules:'No schedules yet',history:'No answers yet'})[mode]));
       empty.append(note(({upcoming:due.length?'Check Due for unanswered times.':'Use + Reminder to set a date and time.',
-        due:'Upcoming shows the next times.',schedules:'Add a reminder for a group, marker or record.',history:'Done and ignored reminders appear here by original date.'})[mode]));
+        due:'Upcoming shows the next times.',schedules:'Add a reminder for a group, marker or record.',history:'Your responses appear here by time of action.'})[mode]));
       list.append(empty);
     }
     let day='';
     for (const row of rows.slice(0,limit)) {
-      if (mode==='schedules') { list.append(seriesCard(row,now)); continue; }
+      if (mode==='schedules') {
+        if (day!==row.gid) { day=row.gid;list.append(el('h3','agenda-date',groupById(day).name)); }
+        list.append(seriesCard(row,now)); continue;
+      }
       const key=dateKey(row.when);
       if (day!==key) {
         day=key;
@@ -321,6 +477,15 @@
         list.append(el('h3','agenda-date',day===dateKey(now)?'Today · '+caption:caption));
       }
       list.append(cardFor(row));
+    }
+    if (filter.manageAt) {
+      const card=[...list.children].find(c=>c.dataset.at===filter.manageAt);
+      delete filter.manageAt;
+      if (card) requestAnimationFrame(()=>{
+        if (!card.isConnected) return;
+        card.querySelector('.manage-reminder')?.click();
+        card.querySelector('.reply-amount')?.focus({preventScroll:true});
+      });
     }
     if (rows.length>limit) list.append(button('Show more',()=>{limit+=pageSize;refresh();},'agenda-more'));
     // Refresh at the next boundary without resetting an open time picker.
@@ -342,6 +507,8 @@
     filter={gid,mid,eid};
     reset();
     if (when) filter.when=when;
+    if (options.manageAt) filter.manageAt=options.manageAt;
+    filter.responseId=options.responseId;filter.sourceId=options.sourceId;
     mode=options.mode || 'upcoming';
     if (!options.mode && gid) {
       const now=nowISO(), sources=reminderSources().filter(matches);
@@ -356,6 +523,16 @@
     $('app-main').scrollTop=0;
   }
   window.openReminders=openReminders;
+  window.editGroupSchedule=gid=>{
+    if (appLocked || !groupById(gid)) return;
+    openReminders({gid,mode:'schedules'});editGroup(gid);
+  };
+  window.reminderPreferences=(gid=null)=>{
+    if (appLocked) return;
+    if (views.reminders.hidden) openReminders({gid,mode:'schedules'});
+    mountEditor(preferenceEditor(gid,showList));
+  };
+  $('reminder-defaults-link').onclick=()=>window.reminderPreferences();
   window.newReminder=(options={})=>{
     if (appLocked) return;
     openReminders(options);

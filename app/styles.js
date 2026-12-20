@@ -146,7 +146,7 @@ function renderStyles() {
   for (const x of state.styles) {
     if (styFitFilter !== 'all' && !fitsType(x, styFitFilter)) continue;
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'grp-item';
+    b.type = 'button'; b.className = 'grp-item'; b.dataset.sid = x.sid;
     /* the groups list's own shape: a leading face, a column that takes the free width and
        truncates, then the chevron. Without the middle column the name and its sub-line lay
        out SIDE BY SIDE, because .grp-item is a row-direction flex. */
@@ -163,7 +163,7 @@ function renderStyles() {
     const chev = document.createElement('span');
     chev.className = 'grp-item-chev'; chev.textContent = '›';
     b.append(styleSampleRow(x, 4, true), mid, chev);
-    b.addEventListener('click', () => openStyleDetail(x.sid));
+    b.addEventListener('click', () => openStyleDetail(x.sid, true));
     host.appendChild(b);
   }
 }
@@ -204,7 +204,8 @@ function renderStyleDetail(st) {
        the button read doubled - the shipped rules are named after their own selectors, so
        'The newest one - the newest one' was what the page actually drew. */
     open.textContent = r.name;
-    open.addEventListener('click', () => openRuleDetail(rid));
+    open.dataset.ruleIndex = i;
+    open.addEventListener('click', () => openRuleDetail(rid, null, i));
     const why = document.createElement('span');
     why.className = 'grp-status';
     why.textContent = isDead
@@ -674,19 +675,31 @@ function scrollStyleEditor() {
   else $('app-main').scrollTop = 0;
 }
 
-function openStyleDetail(sid) {
+let styleListPosition = null;
+let rulePosition = null;
+
+function openStyleDetail(sid, fromList = false) {
+  styleListPosition = fromList ? $('app-main').scrollTop : null;
   openStyleSid = sid; openRuleRid = null;
   renderStyles(); scrollStyleEditor();
 }
 
 function closeStyleDetail() {
+  const sid = openStyleSid;
   openStyleSid = null; openRuleRid = null;
   renderStyles(); scrollStyleEditor();
+  if (styleListPosition !== null && !$('view-settings').hidden && !$('set-styles').hidden) {
+    $('app-main').scrollTop = styleListPosition;
+    const row = [...$('sty-list').children].find(node => node.dataset.sid === sid);
+    row?.focus({preventScroll:true});
+  }
+  styleListPosition = null;
 }
 
 /* a rule is only ever reached THROUGH a style, and renderStyles now enforces that - so opening
    one names the style it is being opened from rather than relying on the caller having set it. */
-function openRuleDetail(rid, sid) {
+function openRuleDetail(rid, sid, index) {
+  rulePosition = index == null ? null : {index, top:$('app-main').scrollTop};
   openRuleRid = rid;
   if (sid) openStyleSid = sid;
   if (!styleById(openStyleSid)?.rules.includes(rid)) {
@@ -696,7 +709,16 @@ function openRuleDetail(rid, sid) {
   renderStyles(); scrollStyleEditor();
 }
 
-function closeRuleDetail() { openRuleRid = null; renderStyles(); scrollStyleEditor(); }
+function closeRuleDetail() {
+  openRuleRid = null;
+  renderStyles(); scrollStyleEditor();
+  if (rulePosition && !$('view-settings').hidden && !$('set-styles').hidden) {
+    $('app-main').scrollTop = rulePosition.top;
+    const button = $('sty-detail-body').querySelector('[data-rule-index="' + rulePosition.index + '"]');
+    button?.focus({preventScroll:true});
+  }
+  rulePosition = null;
+}
 
 /* DELETING NEVER LOSES A LOOK. A style's wearers fall back to the default one; a rule leaves
    the styles that listed it, and if that empties a style the floor shows through. Neither can

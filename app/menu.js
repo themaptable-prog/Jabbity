@@ -51,6 +51,7 @@ function menuButton(label, fn, danger) {
 function attachOrphans(run) {
   const evs = (run && run.all) ? run.all : [];
   if (!evs.length) return;
+  if (offerPendingPlacement(evs)) return;
   const rows = actives().filter(m => orphanTarget(evs, m)).map(m => ({
     id: m.id,
     label: markerName(m) + ' \u00b7 ' + ((groupOf(m) || {}).name || 'no group')
@@ -88,7 +89,20 @@ function orphanTarget(evs, m) {
   });
 }
 
+// A pending position belongs to exactly one completion, even when History
+// has combined several nearby records into one visible row.
+function offerPendingPlacement(evs) {
+  const pending = evs.filter(v => v.pendingLocation);
+  if (!pending.length) return false;
+  if (pending.length === 1) placePendingRecord(pending[0].eid);
+  else openChooser('Which record needs a position?', pending.map(v => ({
+    gid: v.eid, label: (groupById(v.gid)?.name || 'Record') + ' · ' + fmtDay(v.at) + ' · ' + fmtClock(v.at)
+  })), eid => placePendingRecord(eid));
+  return true;
+}
+
 function attachOrphansTo(evs, mid) {
+  if (evs?.length && offerPendingPlacement(evs)) return false;
   const m = byId(mid);
   if (!evs?.length || !orphanTarget(evs, m)) return false;
   const events = new Map(state.events.map(v => [v.eid, v]));
@@ -126,6 +140,8 @@ function openChooser(title, rows, onPick, opts) {
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   const h = document.createElement('h2');
+  h.id = 'chooser-title';
+  card.setAttribute('aria-labelledby', h.id);
   h.textContent = title;
   card.appendChild(h);
   const list = document.createElement('div');
@@ -156,7 +172,23 @@ function openChooser(title, rows, onPick, opts) {
   act.appendChild(cancel);
   card.appendChild(act);
   ov.appendChild(card);
-  ov.addEventListener('pointerdown', evt => { if (evt.target === ov) close(); });
+  // A map pointerup can open this overlay before the browser dispatches
+  // its follow-up click. Only accept a pointer click that started here.
+  // Keyboard and assistive activations have detail zero.
+  let pressed = null;
+  const target = evt => evt.target.closest('button') || evt.target;
+  ov.addEventListener('pointerdown', evt => { pressed = target(evt); }, true);
+  ov.addEventListener('pointercancel', () => { pressed = null; }, true);
+  ov.addEventListener('click', evt => {
+    const startedHere = target(evt) === pressed;
+    pressed = null;
+    if (evt.detail && !startedHere) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+      return;
+    }
+    if (evt.target === ov) close();
+  }, true);
   document.body.appendChild(ov);
 }
 
@@ -195,6 +227,13 @@ function openGroupPicker(e, title, onPick) {
   openChooser(title, rows, onPick);
 }
 
+function menuSection(title) {
+  const label = document.createElement('div');
+  label.className = 'menu-section-label';
+  label.textContent = title;
+  menu.appendChild(label);
+}
+
 function openMenu(id, cx, cy) {
   const e = byId(id); if (!e) return;
   setActive(id);
@@ -207,6 +246,8 @@ function openMenu(id, cx, cy) {
   const isTally = !!(gT && gT.type === 'tally');
   head.textContent = isTally ? gT.name : ('Rung ' + rungOf(id) + ' · ' + fmtShort(reportedIso(e)));
   menu.appendChild(head);
+  menuSection('Record');
+  menu.appendChild(menuButton('Details…', () => { closeMenu(); openModal(id); }));
 
   /* B1, Hu's ruling: no popup when the marker is placed - the value is pre-filled, and the
      quick way to raise or lower it is here, on the long press that already opens this menu.
@@ -236,6 +277,11 @@ function openMenu(id, cx, cy) {
     menu.appendChild(row);
   }
 
+  if (e.gid) {
+    menuSection('Reminders');
+    menu.appendChild(recordReminderButton({ gid: e.gid, mid: id }));
+  }
+  menuSection('Position');
   menu.appendChild(menuButton('Move', () => {
     movingId = id;
     $('move-banner-text').textContent = 'Tap the new spot for this marker';
@@ -253,7 +299,7 @@ function openMenu(id, cx, cy) {
       save(); renderAll(); closeMenu();
       toast(e.pin !== null ? 'Number ' + e.pin + ' locked to this marker' : 'Number unlocked');
     }));
-  // H1: the three copy actions you specified
+  menuSection('Copy or change group');
   menu.appendChild(menuButton('Create from copy', () => {
     const c = copyEntryInto(e, e.gid, {});
     if (!c) return;
@@ -280,7 +326,7 @@ function openMenu(id, cx, cy) {
       }
     });
   }));
-  if (e.gid) menu.appendChild(recordReminderButton({ gid: e.gid, mid: id }));
+  menuSection('Archive or remove');
   menu.appendChild(menuButton('Archive', () => {
     archiveEntry(id);
     save(); renderAll(); closeMenu();
@@ -291,7 +337,6 @@ function openMenu(id, cx, cy) {
     if (!await deleteEntryAsking(id)) return;
     save(); renderAll(); toastU('Deleted');
   }, true));
-  menu.appendChild(menuButton('Details…', () => { closeMenu(); openModal(id); }));
   placeMenu(cx, cy);
 }
 
@@ -335,7 +380,9 @@ function openGroupMenu(gid, anchorEl) {
   status.className = 'menu-step';
   status.textContent = groupStatusText(g);
   menu.appendChild(status);
+  menuSection('Reminders');
   menu.appendChild(recordReminderButton({ gid }));
+  menuSection('Group');
 
   menu.appendChild(menuButton('Its settings\u2026', () => {
     /* no closeMenu() here: showView does it for every non-body view, and a mutant proved a
@@ -354,6 +401,7 @@ function openGroupMenu(gid, anchorEl) {
 function placeMenu(cx, cy) {
   closeInfo();          // the mirror of openInfo's closeMenu(): one popover on screen at a time
   menu.hidden = false;
+  menu.scrollTop = 0;
   const f = fixedPlacer(menu);
   const maxL = Math.max(8, f.vw - f.w - 8);
   const maxT = Math.max(8, f.vh - f.h - 8);

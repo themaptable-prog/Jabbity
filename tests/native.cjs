@@ -15,7 +15,7 @@ const headers = Object.entries({
   SystemBars: 'setStyle',
   Share: 'share',
   LocalNotifications: 'getAll areEnabled listChannels checkPermissions requestPermissions ' +
-    'checkExactNotificationSetting changeExactNotificationSetting schedule cancel ' +
+    'checkExactNotificationSetting changeExactNotificationSetting registerActionTypes schedule cancel ' +
     'removeAllDeliveredNotifications addListener removeListener'
 }).map(([name, methods]) => ({
   name,
@@ -70,6 +70,7 @@ function phone(android) {
       case 'LocalNotifications.listChannels': return {channels:[{id:'default', importance:state.blocked ? 0 : 3}]};
       case 'LocalNotifications.changeExactNotificationSetting': state.exact = 'granted'; break;
       case 'LocalNotifications.checkExactNotificationSetting': return {exact_alarm:state.exact};
+      case 'LocalNotifications.registerActionTypes': state.types=options.types; break;
       case 'LocalNotifications.getAll':
         assert.equal(options.state, 'SCHEDULED');
         return {notifications:[...queue.values()]};
@@ -186,11 +187,22 @@ async function run(platform) {
     assert.equal(await panel.locator('.alert-error').textContent(), '');
     assert.ok(!calls.includes('LocalNotifications.changeExactNotificationSetting'));
     assert.equal(new Set([...queue.values()].map(n => n.schedule.at)).size, 60);
+    assert.equal(calls.filter(method=>method==='LocalNotifications.registerActionTypes').length,1);
+    assert.ok(calls.indexOf('LocalNotifications.registerActionTypes')<calls.indexOf('LocalNotifications.schedule'));
+    assert.deepEqual(os.types[0].actions,['Complete','Snooze','Skip'].map(title=>({
+      id:title.toLowerCase(),title,foreground:true,requiresAuthentication:true
+    })));
+    assert.equal(new Set([...queue.values()].map(n=>n.extra.token)).size,60);
+    const gid=await page.evaluate(()=>state.groups[0].gid);
     for (const n of queue.values()) {
       assert.equal(n.isExactNotification, false);
       assert.equal(n.schedule.allowWhileIdle, true);
       assert.ok(Date.parse(n.schedule.at) > Date.now());
       assert.equal(n.extra.when, Date.parse(n.schedule.at));
+      assert.equal(n.actionTypeId,os.types[0].id);
+      assert.match(n.extra.token,/^[0-9a-f]{32}$/);
+      assert.deepEqual(Object.keys(n.extra).sort(),['exact','token','when']);
+      assert.ok(!JSON.stringify(n).includes(gid));
       assert.ok(!JSON.stringify(n).includes('Private group'));
       if (!android) assert.equal(n.sound, 'reminder.wav');
     }
@@ -207,6 +219,7 @@ async function run(platform) {
     await wait('test alert', () => queue.size === 61);
     const test = queue.get(2147483646);
     assert.ok(test && Date.parse(test.schedule.at) >= before + 14000);
+    assert.equal(test.actionTypeId,undefined);
     const group = panel.locator('.alert-group[data-status]');
     await group.click();
     assert.equal(await group.getAttribute('aria-pressed'),'false');
@@ -238,12 +251,14 @@ async function run(platform) {
       save();
     });
     await wait('bounded resume', async () => queue.size === 4 && (await panel.locator('.alert-status').innerText()).includes('3 alert times queued'));
+    const first=[...queue.values()].filter(n=>n!==test).sort((a,b)=>a.extra.when-b.extra.when)[0];
     // Two groups have exactly the same three due times. Keep a single alert for each.
     await page.evaluate(() => { newGroup('series', 'Also private', state.groups[0].schedule); save(); });
     await panel.locator('.alert-group').nth(1).waitFor();
     await tap('Check again');
     await idle();
     assert.equal(queue.size, 4);
+    assert.ok([...queue.values()].every(n=>!n.extra.token && !n.actionTypeId),'A shared alert offered direct replies');
     // A separate one-off shares no identity with the group's three times.
     // Installing, snoozing and removing it must change the OS queue as well.
     const extraAt=await page.evaluate(()=>{
@@ -270,9 +285,157 @@ async function run(platform) {
     await page.locator('#confirm-yes').click();
     await page.locator('#confirm-yes').click();
     await wait('delete independent alert',()=>queue.size===4 && !hasTime(extraAt+600000));
-    await panel.locator('#alert-options summary').click();
+
+    const alertAt=t=>[...queue.values()].find(n=>n.extra.when===t);
+    const reply=(actionId,notification)=>emit('localNotificationActionPerformed',{actionId,notification});
+    const counts=()=>page.evaluate(()=>[state.responses.length,state.events.length]);
+    const setTime=t=>page.clock.setFixedTime(new Date(t));
+    // An alert originally meant for one group now shares its time. A stale
+    // reply, a generic alert and a test alert must all wait for review.
+    const initial=await counts();
+    await setTime(first.extra.when+1000);
+    await reply('complete',first);
+    await reply('skip',alertAt(first.extra.when));
+    await reply('complete',test);
+    assert.deepEqual(await counts(),initial);
+    assert.equal(await panel.locator('[data-agenda=due]').getAttribute('aria-pressed'),'true');
+
+    const due=await page.evaluate(()=>{
+      state.groups[1].schedule=null;
+      const g=state.groups[0], due=Date.now()+600000;
+      g.schedule=Jab.clean('schedule',{sid:'private-session',startAt:new Date(due).toISOString(),endsAfter:1});
+      g.snooze={steps:[2,4],end:'ask'};
+      save();return due;
+    });
+    await wait('single activity',()=>alertAt(due)?.extra.token);
+    await idle();
+    const original=alertAt(due);
+    assert.ok(!JSON.stringify(original).includes('private-session'));
+    await setTime(due+1000);
+    await reply('tap',original);
+    await reply('dismiss',original);
+    await reply('complete',{...original,extra:{when:due}});
+    assert.deepEqual(await counts(),initial);
+    await page.evaluate(()=>showLock());
+    await reply('snooze',original);
+    assert.deepEqual(await counts(),initial,'Recording while locked');
+    await page.evaluate(()=>hideLock());
+    const second=due+1000+120000;
+    await wait('first group delay',()=>alertAt(second)?.extra.token);
+    await idle();
+    const snoozed=alertAt(second);
+    assert.notEqual(snoozed.extra.token,original.extra.token);
+    await reply('complete',original);
+    assert.deepEqual(await counts(),[initial[0]+1,0],'Replayed first alert');
+
+    await setTime(second+1000);
+    await page.evaluate(()=>newReminder({gid:state.groups[0].gid}));
+    await reply('snooze',snoozed);
+    assert.equal(await page.evaluate(()=>reminderEditing()),true);
+    assert.deepEqual(await counts(),[initial[0]+1,0]);
+    await page.evaluate(()=>reminderBack());
+    const third=second+1000+240000;
+    await wait('second delay after editing',()=>alertAt(third)?.extra.token);
+    await idle();
+    const latest=alertAt(third);
+    await setTime(third+1000);
+    // The app can launch after the OS has removed a delivered request.
+    queue.delete(latest.id);
+    await page.reload();
+    await loaded();
+    await idle();
+    await reply('snooze',latest);
+    assert.deepEqual(await counts(),[initial[0]+2,0],'Ask for delay must not silently choose a time');
+    await reply('complete',latest);
+    assert.deepEqual(await counts(),[initial[0]+3,1]);
+    assert.equal(await panel.locator('[data-agenda=review]').getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await page.evaluate(()=>state.responses.slice(-3).map(r=>[r.kind,Date.parse(r.at),Date.parse(r.when)])),
+      [['snoozed',due,due],['snoozed',due,second],['actioned',due,third]]);
+    assert.ok(await page.evaluate(()=>pendingRecord(state.responses.at(-1).eid)));
+    if (android) {
+      assert.ok(await page.evaluate(()=>placePendingRecord(state.responses.at(-1).eid)));
+      await emit('backButton');
+      assert.equal(await page.evaluate(()=>pendingPlacement),null);
+    }
+    await reply('complete',latest);
+    assert.deepEqual(await counts(),[initial[0]+3,1],'Duplicate completion');
+    await idle();
+
+    const {start,ring,sites,tally}=await page.evaluate(()=>{
+      const start=Date.now()+3600000;
+      const schedule=(sid,minutes,extra={})=>({sid,startAt:new Date(start+minutes*60000).toISOString(),
+        repeats:[{every:1,unit:'minutes'}],endsAfter:1,...extra});
+      const g=newGroup('circuit','Private ring',schedule('ring',0,{endsAfter:2}));
+      g.rotation.state='placing';
+      const sites=[20,30].map(x=>addEntry(x,40,{gid:g.gid,noEvent:true}).id);
+      closeCircuit(g);setLoopCount(g,1);
+      const ask=newGroup('tally','Manual amount',schedule('ask',2,{amountMode:'ask'}));
+      ask.schedule.targetMid=addEntry(25,20,{gid:ask.gid,noEvent:true}).id;
+      const course=newGroup('countdown','Course',schedule('course',3));
+      course.start=2;
+      const tally=newGroup('tally','Private tally',schedule('fixed',4,{endsAfter:2,amountMode:'fixed',amount:5}));
+      tally.schedule.targetMid=addEntry(25,30,{gid:tally.gid,noEvent:true}).id;
+      const overlap=newGroup('series','Same schedule',schedule('overlap',6,{endsAfter:2}));
+      changeReminderInstance(overlap,overlap.schedule.startAt,'moved',new Date(start+7*60000).toISOString());
+      save();
+      return {start,ring:g.gid,sites,tally:tally.gid};
+    });
+    const at=n=>start+n*60000;
+    await wait('ordered alerts',()=>alertAt(start)?.extra.token && alertAt(at(4))?.extra.token);
+    await idle();
+    const stale=alertAt(start),blockedTurn=alertAt(at(1)),manual=alertAt(at(2));
+    assert.equal(blockedTurn.actionTypeId,undefined);
+    assert.equal(manual.actionTypeId,undefined);
+    assert.equal(alertAt(at(7)).actionTypeId,undefined,'Two times in the same series overlap');
+    assert.ok(sites.every(mid=>!JSON.stringify(stale).includes(mid)));
+    // Change only the projected site. Same notification id, different token.
+    await page.evaluate(gid=>{groupById(gid).rotation.order.reverse();save();},ring);
+    await wait('retargeted alert',()=>alertAt(start)?.extra.token && alertAt(start).extra.token!==stale.extra.token);
+    await idle();
+    await setTime(start+1000);
+    await reply('complete',stale);
+    assert.deepEqual(await counts(),[initial[0]+3,1]);
+    await reply('skip',alertAt(start));
+    await wait('next site actionable',()=>alertAt(at(1))?.extra.token);
+    await idle();
+    assert.deepEqual(await page.evaluate(()=>{const r=state.responses.at(-1);return [r.kind,r.mid,r.review,r.pos];}),
+      ['ignored',sites[1],true,1]);
+    await setTime(at(1)+1000);
+    await reply('complete',blockedTurn);
+    assert.deepEqual(await counts(),[initial[0]+4,1]);
+    await reply('complete',alertAt(at(1)));
+    assert.equal(await page.evaluate(()=>state.events.at(-1).mid),sites[0]);
+    await idle();
+    await setTime(at(2)+1000);
+    await reply('complete',manual);
+    assert.deepEqual(await counts(),[initial[0]+5,2]);
+    await setTime(at(3)+1000);
+    await reply('complete',alertAt(at(3)));
+    assert.deepEqual(await page.evaluate(()=>[state.events.at(-1).courseStep,state.events.at(-1).pendingLocation]),[1,true]);
+    await idle();
+    const fixed=alertAt(at(4)),nextFixed=alertAt(at(5));
+    await setTime(at(4)+1000);
+    await page.evaluate(gid=>{groupById(gid).schedule.amount=7;save();},tally);
+    await reply('complete',fixed);
+    assert.deepEqual(await counts(),[initial[0]+6,3],'Changed amount must require review');
+    await wait('updated tally amount',()=>alertAt(at(5))?.extra.token!==nextFixed.extra.token);
+    await idle();
+    const current=alertAt(at(5));
+    await setTime(at(5)+1000);
+    await reply('complete',current);
+    assert.deepEqual(await counts(),[initial[0]+7,4]);
+    assert.deepEqual(await page.evaluate(gid=>{
+      const event=state.events.at(-1);
+      return [event.mid===groupById(gid).schedule.targetMid,event.amount];
+    },tally),[true,7]);
+    await page.evaluate(()=>undo());
+    await reply('complete',current);
+    assert.deepEqual(await counts(),[initial[0]+6,3],'Undo must not reactivate a spent notification');
+    await page.evaluate(()=>openReminders({alerts:true}));
+    await idle();
     await tap('Turn off alerts');
     await wait('cancel including test', async () => queue.size === 0 && await button('Enable phone alerts').isVisible());
+    assert.equal(await page.evaluate(()=>localStorage.getItem('jabbity.alerts.v1.replies')),null);
 
     // Web storage loss, then an interrupted native write. Both should recover a valid copy.
     const recover = async () => {
@@ -299,7 +462,7 @@ async function run(platform) {
     await wait('native erase', async () => !hasCopy('Private group') && !hasCopy('{partial') &&
       await page.evaluate(() => localStorage.getItem('jabbity.erase-pending') === null));
     assert.deepEqual(errors, []);
-    console.log(platform + ' bridge passed permission, scheduling, routing, recovery, sharing and erase checks.');
+    console.log(platform + ' bridge passed permissions, scheduling, guarded replies, routing, recovery, sharing and erase checks.');
   } finally { await browser.close(); }
 }
 

@@ -114,7 +114,8 @@ function amountUnit(v, g) {
 function reportFacts(d) {
   const active = d.markers.filter(m => !m.archived).length;
   const facts = {
-    records: d.events.length, orphans: d.orphans.length,
+    records: d.events.length, orphans: d.orphans.filter(v => !v.pendingLocation).length,
+    pending: d.orphans.filter(v => v.pendingLocation).length,
     markers: d.markers.length, active: active, archived: d.markers.length - active,
     first: d.events.length ? d.events[0].at : null,
     last: d.events.length ? d.events[d.events.length - 1].at : null,
@@ -214,7 +215,7 @@ function csvText(d, opts) {
       const g = d.groups.get(v.gid);
       const m = mById.get(v.mid);
       const label = m ? (labelOf(m))
-        : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
+        : v.pendingLocation ? 'Location needed' : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
       lines.push([
         'event', '', label, m ? m.side : '', g ? g.name : '', v.at,
         Number.isFinite(v.amount) ? v.amount : 1,
@@ -343,6 +344,7 @@ function renderReports() {
   tile(facts.records, plural(facts.records, 'record'));
   tile(facts.active, plural(facts.active, 'active marker'));
   if (facts.archived) tile(facts.archived, 'archived');
+  if (facts.pending) tile(facts.pending, 'location needed');
   if (facts.orphans) tile(facts.orphans, plural(facts.orphans, 'kept orphan'));
   tile(facts.perWeek, 'per week');
   if (facts.first) tile(fmtDay(facts.first) + ' \u2013 ' + fmtDay(facts.last), 'span');
@@ -457,7 +459,7 @@ function reportRows(d) {
     const g = d.groups.get(v.gid);
     const m = mById.get(v.mid);
     const label = m ? (labelOf(m))
-      : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
+      : v.pendingLocation ? 'Location needed' : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
     rows.push({ kind: 'event', cells: [
       'event', '', label, m ? m.side : '', g ? g.name : '', v.at,
       Number.isFinite(v.amount) ? v.amount : 1,

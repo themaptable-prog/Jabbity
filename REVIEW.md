@@ -1,35 +1,34 @@
-# Jabbity reliability review
+# Jabbity v2026.12.20.1
 
-**20 December 2026 · Version 2.199.0**
+This release builds on [c95db56](https://github.com/themaptable-prog/Jabbity/commit/c95db5693fdf2021d43536952aeff77502b9e592). The [earlier run](https://github.com/themaptable-prog/Jabbity/actions/runs/50568029300) skipped both mobile jobs. The [following run](https://github.com/themaptable-prog/Jabbity/actions/runs/50574007015) produced both previews. These runs used the previous source. The new workflow still requires publication to GitHub.
 
-This update starts from [8b5c0a6](https://github.com/themaptable-prog/Jabbity/commit/8b5c0a6fd530840e0050df4e410c951a20785b1d), the uploaded 2.198.0 preview. Its [GitHub run](https://github.com/themaptable-prog/Jabbity/actions/runs/50568029300) passed verification. The two mobile jobs had conditions that allowed manual runs only.
+## What changed
 
-## Changes in this update
+| Area | Behaviour in this release |
+| --- | --- |
+| Schedule and reminder | The same editor handles one-off reminders, recurring follow-ups and main schedules. It shows the group, target, action, timing, end, default delays and upcoming times. The Agenda keeps the original occurrence time through multiple moves and snoozes. |
+| Completion | A single save links the answer, activity, progress and review work. A rejected save leaves the reminder open. Series and Countdown completions can await placement. Attaching the location preserves time and order. |
+| Circuit | One unresolved turn stays active. A skip records the site and lap, advances the cursor and leaves use times and totals intact. Correcting a skipped turn records a use at the chosen time and keeps the next site in place. |
+| Countdown | The completed count survives archiving. Skip leaves the step open. Alerts stop at zero. A course with no more scheduled times can be extended or paused early. |
+| Tally | Each scheduled amount belongs to one marker and unit. A different marker cannot close that reminder. A missing amount or changed target requires attention. |
+| Corrections | Review-only acknowledgements can be reopened. Undo completion is available while the reply remains the most recent edit in this session. Later edits remove that shortcut so it cannot silently reverse unrelated changes. |
+| Defaults | Choose Simple, Gradual, Longer or a custom sequence. Inherit from the app or override at group or schedule level. Each occurrence tracks its own snoozes. Review skipped Circuit sites by default. |
+| Phone actions | Eligible notifications offer Complete, Snooze and Skip. The device receives an opaque action token. Jabbity checks the current time, source, target and prior responses before recording. Ambiguous or stale replies open the app for review. |
+| Calendar | Calendar rhythms remember their original zone so travel does not disconnect responses. A legacy local schedule acquires the device zone when first saved or answered. Elapsed intervals still use elapsed time. |
+| Phone layout | Scrollable editors have named sections and separated controls. Marker details show recent records with access to older entries. Buttons communicate On, Off and unavailable states. Existing scale and one-handed settings remain available. |
+| Storage | Schema 13 includes answers, snooze rules and placement status. Schema 12 logs migrate without inventing records. Older follow-ups remain review-only. A move between group types pauses affected activity reminders until reviewed. |
+| Builds | The app and files use a date and daily release number. Pushes and pull requests request both previews alongside checks. The default manual choice is Both previews. The signed Android option runs its own checks on the default branch. |
 
-| Area | Earlier behaviour | Change |
-| --- | --- | --- |
-| Reminder ownership | A single group schedule could not represent an independent follow-up to a particular record. | Attach one-off or repeating reminders to a group, marker or record. Use the bell in History and marker details to navigate both ways. |
-| One time or all times | Adjusting a group rhythm was too broad for one exception. | Keep each original time as its identity. Moving or snoozing it changes only its delivery time. Each item can be answered separately even when two times coincide. |
-| Completion | Logging, manual acknowledgement and skipping needed distinct outcomes. | Main schedules can follow logs. Independent reminders use their own manual answers. History shows done and ignored times, with reopening where applicable. |
-| Destructive edits | The consequences for linked records and future times were unclear. | Show the scope and impact of timing changes. Ask twice for reminder deletion. Keep the log on series removal. Recheck the source before applying confirmed edits. |
-| Recovery | New reminders and answers could otherwise be lost during restore, merge or undo. | Validate the added fields, keep compatibility with existing schema 12 logs and include the new data in backups, native recovery and undo. Failed reminder saves roll back. |
-| Phone alerts | Editing one time or muting a group could leave an outdated queue. | Use the same schedule engine for the list, map, calendar export and private native alerts. Refresh after saves, returns to the app and clock boundaries. Tapping an alert respects the passcode. |
-| Phone layout | Small checkboxes, inconsistent controls and tightly packed navigation made states difficult to read. | Use On and Off buttons with explicit disabled and mixed styles, five main destinations, a slightly larger standard touch layout and accessible controls at higher scale. Remove the app-switch cover while preserving startup passcodes. |
-| Builds | Both mobile jobs skipped on a normal push. | Pushes to main build the Android preview and iPhone Simulator app after verification. Pull requests run verification only. Signed Android releases remain manual. |
+## Verification and limits
 
-## Verification for 2.199.0
+The source contains 18 automated suites. They cover mobile interactions in Chromium and WebKit, simulated native actions, failed saves, recovery, migration, undo, duplicate replies, ordered turns, three time zones, offline startup, layouts and release metadata. Local checks also cover workflow syntax, trigger selection, generated projects and APK packaging.
 
-- All twelve automated suites cover new and existing flows. Chromium and WebKit exercised reminder creation, single edits, both cancellation points, history, pausing, queue changes through simulated native bridges, offline startup, and touch and keyboard controls.
-- The scheduling suites include 70 instance checks and 36 engine cases, including calendar changes, overlapping times and handled slots. Storage tests cover legacy records, restore, merge conflicts, undo, invalid input and limits.
-- The Android and iOS projects were generated with build number 2. The workflow passed local validation. The supplied Android preview uses the same preview identity as the previous APK.
-- The earlier Android test alert was confirmed by the user. The updated build still needs a physical phone check. This workspace did not run Xcode or Apple signing, publish the source, or run the new GitHub jobs. See the [phone test checklist](SETUP.md#check-real-notifications-on-each-phone).
+The Android test alert worked on the earlier build. The new replies and actual background delivery still need testing on phones. Project generation on Linux cannot verify compilation in Xcode. The GitHub iPhone artifact is an unsigned Simulator app. Follow [SETUP.md](SETUP.md) for a signed device build.
 
-## Limits and upgrade notes
-
-- Device notifications cover the next **60 distinct times across all groups**. Reopen the app before the end of that window and after changing time zones. A schedule with 60 hourly times covers far less time than one with 60 daily times. The browser offers in-app reminders and static calendar exports.
-- Each group supports up to 500 independent reminders. Each schedule can store up to 10,000 individual time changes. The log also has a shared limit of 10,000 group occurrence answers. Storage can fill earlier. The map summarises recent misses. The Due list lets you page back through unresolved times.
-- Make a file backup before upgrading. Older versions do not understand independent reminders or per-time changes. Keep the earlier backup if you might need to go back. Use the same device and app installation when updating. A browser and an APK do not share a log.
-- The passcode guards the interface. Files and backups can contain sensitive data. Keep a separate private copy. There is no automatic cross-device sync.
+- The native queue holds 60 distinct upcoming times across enabled groups. Return to Jabbity before it runs out. The web edition offers an in-app agenda and static calendar export.
+- The map summarises recent missed times. **Due** pages through the unresolved schedule. Storage and change limits may be reached before a long-running schedule ends.
+- The supplied APK installs separately as Jabbity Preview 3. Back up from the previous installation, restore in the new one and verify counts before enabling alerts. Keep the original JSON for the previous app.
+- Backups contain readable data. Keep copies private. The startup passcode protects the interface. Jabbity has no account or automatic cross-device sync.
 
 ## Earlier review for 2.198.0
 

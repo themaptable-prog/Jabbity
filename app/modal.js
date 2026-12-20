@@ -32,6 +32,79 @@
 let modalId = null;
 
 let modalSizeCtl = null;
+let modalAllRecords = false;
+let modalAllSkips = false;
+const RECENT_MARKER_RECORDS = 3;
+
+function revealModalRecord(eid) {
+  if (!modalId || modalAllRecords || [...$('f-events').children].some(li => li.dataset.eid === eid)) return;
+  modalAllRecords = true;
+  renderModalEvents(modalId);
+}
+
+$('f-all-records').addEventListener('click', () => {
+  if (!modalId) return;
+  modalAllRecords = !modalAllRecords;
+  renderModalEvents(modalId);
+  const target = modalAllRecords ? $('f-events').children[RECENT_MARKER_RECORDS]?.querySelector('.ev-when') : $('f-all-records');
+  target?.focus({ preventScroll:true });
+  target?.scrollIntoView({ block:'nearest' });
+});
+
+function renderMarkerSkips(mid) {
+  const host = $('f-skip-history');
+  const skips = (state.responses || []).filter(r => r.mid === mid && r.kind === 'ignored')
+    .sort((a,b) => Date.parse(b.changedAt)-Date.parse(a.changedAt));
+  host.replaceChildren();
+  host.hidden = !skips.length;
+  if (!skips.length) return;
+  const label = document.createElement('strong');
+  label.textContent = 'Skipped · ' + skips.length;
+  host.appendChild(label);
+  for (const skip of (modalAllSkips ? skips : skips.slice(0,RECENT_MARKER_RECORDS))) {
+    const row = document.createElement('div');
+    row.className = 'marker-skip';
+    row.dataset.skipId = skip.id;
+    const text = document.createElement('span');
+    text.textContent = [skip.lap ? 'Lap '+skip.lap : '', skip.pos ? 'Site '+skip.pos : '',
+      'Due '+fmtShort(skip.at), 'Skipped '+fmtShort(skip.changedAt)].filter(Boolean).join(' · ');
+    const visit = document.createElement('button');
+    visit.className = 'btn small';
+    visit.type = 'button';
+    visit.textContent = skip.review ? 'Review skip' : 'View history';
+    visit.addEventListener('click', () => {
+      if (!dismissModal()) return;
+      window.openReminders({gid:skip.gid, responseId:skip.id, mode:skip.review ? 'review' : 'history'});
+    });
+    row.append(text,visit);
+    host.appendChild(row);
+  }
+  if (skips.length > RECENT_MARKER_RECORDS) {
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'btn small';
+    all.setAttribute('aria-expanded',String(modalAllSkips));
+    all.textContent = modalAllSkips ? 'Show recent skips' : 'View all skips';
+    all.addEventListener('click', () => {
+      modalAllSkips = !modalAllSkips;
+      renderMarkerSkips(mid);
+      host.scrollIntoView({block:'start'});
+    });
+    host.appendChild(all);
+  }
+}
+
+function revealModalSkip(id) {
+  if (!modalId) return false;
+  modalAllSkips = true;
+  renderMarkerSkips(modalId);
+  const row = [...$('f-skip-history').children].find(el => el.dataset.skipId === id);
+  if (!row) return false;
+  row.classList.add('reminder-source');
+  row.querySelector('button')?.focus({preventScroll:true});
+  row.scrollIntoView({block:'center'});
+  return true;
+}
 
 /* The size control stays usable while dimmed — touching it is how you claim an own size. */
 function syncSizeCtl() {
@@ -59,7 +132,14 @@ function renderModalEvents(id) {
   }
   const evs = eventsOfMarker(id).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
   const head = $('f-events-head');
-  if (head) head.textContent = evs.length === 1 ? '1 record' : evs.length + ' records';
+  renderMarkerSkips(id);
+  const expand = $('f-all-records');
+  const many = evs.length > RECENT_MARKER_RECORDS;
+  expand.hidden = !many;
+  expand.textContent = modalAllRecords ? 'Show recent records' : 'View all records (' + evs.length + ')';
+  expand.setAttribute('aria-expanded', String(modalAllRecords));
+  if (head) head.textContent = many && !modalAllRecords ? 'Latest ' + RECENT_MARKER_RECORDS + ' of ' + evs.length + ' records'
+    : evs.length === 1 ? '1 record' : evs.length + ' records';
   if (!evs.length) {
     const none = document.createElement('li');
     none.className = 'ev-none';
@@ -68,7 +148,7 @@ function renderModalEvents(id) {
     return;
   }
   const g = m ? groupOf(m) : null;
-  for (const v of evs) {
+  for (const v of (modalAllRecords ? evs : evs.slice(0,RECENT_MARKER_RECORDS))) {
     const li = document.createElement('li');
     li.className = 'ev-row';
     li.dataset.eid = v.eid;
@@ -233,6 +313,12 @@ function openModal(id) {
      middle of an edit, which is the same fault the clear-side avoids, from the other side.
      A pin says where the page OPENS, not where it must stay while you work in it. */
   const wasShut = $('modal-overlay').hidden;
+  if (wasShut || modalId!==id) {
+    modalAllRecords = modalAllSkips = false;
+    $('marker-sections').querySelector('.field-extra').open = false;
+  }
+  $('modal-title').textContent = [groupOf(e)?.name,markerName(e) || 'Marker details'].filter(Boolean).join(' · ');
+  $('modal-title').title = $('modal-title').textContent;
   closeMenu();
   setActive(id);
   modalId = id;
@@ -310,7 +396,8 @@ function openModal(id) {
   syncRungField();
   $('modal-overlay').hidden = false;
   if (wasShut) {
-    $('marker-card').scrollTop = 0;
+    $('toast').hidden = true;
+    $('marker-sections').scrollTop = 0;
     fitMarkerCard(state.settings.markerCardPin || {x:0, y:0});
   }
   syncMarkerCardStrip();
@@ -560,9 +647,10 @@ function applyModal(e) {
 function addRecordFromModal() {
   const e = byId(modalId);
   if (!e) return false;
-  const v = addEvent(e);
-  if (!v) return false;
-  save();
+  const g = groupOf(e);
+  const commit = g ? beginMapActivity(g) : save;
+  const v = addEvent(e, {noMatch:isCircuit(g)});
+  if (!v || !commit()) return false;
   renderModalEvents(e.id);      // it takes an ID; the object matched no events at all
   renderAll();
   toastU('Record added \u2014 open it to correct the time');

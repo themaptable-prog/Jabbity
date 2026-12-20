@@ -74,7 +74,7 @@ function loadUndo() {
   try {
     const raw = localStorage.getItem(UNDO_KEY);
     const o = raw ? JSON.parse(raw) : null;
-    const arr = (o && o.v === SCHEMA && Array.isArray(o.stack)) ? o.stack : null;
+    const arr = (o && acceptsStoreVersion(o.v) && Array.isArray(o.stack)) ? o.stack : null;
     if (arr && arr.every(x => typeof x === 'string')) histPast = arr.slice(-HISTORY_MAX);
   } catch (err) { /* start with an empty stack */ }
 }
@@ -92,7 +92,7 @@ function snapNow() {
     e: state.entries, g: state.groups, y: state.styles, l: state.rules, v: state.events,
     /* snapNow is also the CHANGE DETECTOR - it compares serialised text - so a collection
        left out of it means handling an occurrence is not a change and pushes no undo step */
-    o: state.occurrences,
+    o: state.occurrences, r: state.responses,
     a: state.settings.activeGid || null, s: state.settings.activeSetGid || null
   });
 }
@@ -122,7 +122,7 @@ function applyHistory(from, to) {
   let target, reverse;
   try {
     const o = JSON.parse(from[from.length - 1]);
-    target = decodeRecords({ entries: o.e, groups: o.g, rules: o.l, styles: o.y, events: o.v, occurrences: o.o });
+    target = decodeRecords({ entries: o.e, groups: o.g, rules: o.l, styles: o.y, events: o.v, occurrences: o.o, responses: o.r });
     target.schema = SCHEMA;
     target.settings = o.p ? restoreSettings(o.p, current.settings) : JSON.parse(JSON.stringify(current.settings));
     target.settings.activeGid = typeof o.a === 'string' ? o.a : null;

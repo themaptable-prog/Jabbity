@@ -38,8 +38,9 @@ function nextInSet(g) {
   /* ONE ANSWER. This asked cycleModeSet and completed - two more names for the same idea,
      which is how a looping ring could go on handing out sites while its card said it was done. */
   if (!mem.length || g.loop === 'complete') return null;
-  if (!r.lastId) return mem[0];
-  const i = mem.findIndex(e => e.id === r.lastId);
+  const cursor = r.skipId || r.lastId;
+  if (!cursor) return mem[0];
+  const i = mem.findIndex(e => e.id === cursor);
   if (i === -1) return mem[0];
   if (i === mem.length - 1) return mem[0];   // the wrap; `complete` already returned above
   return mem[i + 1];
@@ -223,8 +224,9 @@ function offerOffOrderCircuit(g, e, nx) {
   ], pick => {
     if (pick === 'move') { recordCircuitEvent(g, e); return; }
     if (pick !== 'oneoff') return;
-    if (!addEvent(e)) return;                 // the group is full; nothing is recorded
-    save(); renderStage(); renderLadder(); renderSchedBanner();
+    const commit = beginMapActivity(g);
+    if (!addEvent(e, { noMatch:true }) || !commit()) return;
+    renderStage(); renderLadder(); renderSchedBanner();
     flashMarker(e.id);
     toast('One-off recorded — ' + markerName(nx) + ' is still next');
   });
@@ -232,22 +234,31 @@ function offerOffOrderCircuit(g, e, nx) {
 
 function recordCircuitEvent(g, e) {
   if (!g || !e || !g.rotation || groupOf(e) !== g || e.archived || !g.rotation.order.includes(e.id)) return false;
-  if (!addEvent(e)) return false;          // the group is full; nothing is recorded
-  advanceSet(g, e.id);
-  save(); renderStage(); renderLadder(); renderSchedBanner();
+  const commit = beginMapActivity(g);
+  const ev = addEvent(e);
+  if (!ev) return false;
+  advanceSet(g, e.id, false, ev.at);
+  if (!commit()) return false;
+  renderStage(); renderLadder(); renderSchedBanner();
   flashMarker(e.id);
   return true;
 }
 
-function advanceSet(g, id) {
+function advanceSet(g, id, skipped = false, actual = new Date().toISOString()) {
   if (!g.rotation) return false;
   const r = g.rotation;
   const mem = setMembers(g);
   const hit = mem.find(e => e.id === id);
   if (!hit) return false;
-  r.lastId = id;
-  r.lastUsedAt = new Date().toISOString();
-  r.usedCount = (r.usedCount || 0) + 1;
+  // Passing a site advances the ring even on its final lap. Only an
+  // actual use changes the last-used marker, time and use count.
+  if (skipped) r.skipId = id;
+  else {
+    r.skipId = null;
+    r.lastId = id;
+    r.lastUsedAt = actual;
+    r.usedCount = (r.usedCount || 0) + 1;
+  }
   /* A LOOP COMPLETES WHEN THE RING COMES BACK ROUND - using the last site is what closes it.
      That is the only event in the model, and everything else is arithmetic on it: the count of
      loops that HAPPENED goes up, and a counted ring spends one of the ones it was given.

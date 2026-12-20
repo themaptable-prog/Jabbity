@@ -26,6 +26,7 @@
    while exactly two are down. */
 'use strict';
 
+let pendingPlacement = null;
 let tallyPlacing = null;          // E3: the group whose marker the next body tap places
 
 /* one placement path for a tally marker, whether it was armed from the group card or is the
@@ -38,6 +39,7 @@ function placeTallyHere(g, evt) {
      used to be the only thing setting the list, and it does not fire now that addEntry always
      builds one, so the empty list has to be asked for. */
   const m = addEntry(pt.x, pt.y, { quiet: true, noEvent: true });
+  if (!m) return;
   /* B1: the value is PRE-FILLED from the group and written onto the marker, so it is a real
      value you can raise or lower from the marker's own menu - not a silent inheritance. No
      popup at the tap point; Hu asked for the quick edit to live on the long press instead. */
@@ -100,7 +102,7 @@ stage.addEventListener('pointerdown', evt => {
     press = null;
     return;
   }
-  const nearId = heatMode === 'none' ? markerNear(evt) : null;
+  const nearId = !pendingPlacement && heatMode === 'none' ? markerNear(evt) : null;
   press = {
     id: evt.pointerId, x: evt.clientX, y: evt.clientY,
     markerId: nearId,
@@ -202,6 +204,11 @@ stage.addEventListener('pointerup', evt => {
     return;
   }
   if (p.moved || p.lpFired) return;
+  if (pendingPlacement) {
+    if (measure.mode !== 'off') toast('Turn off Measure before placing this record.');
+    else placePendingAt(pendingPlacement, toScene(evt));
+    return;
+  }
   if (movingId) { placeMoving(evt); return; }
   /* THE GOLDEN SET (REF-33): WHAT YOU CLICKED DECIDES.
      A marker asks ITS OWN group's state. Empty space asks the ACTIVE group's state. The active
@@ -219,6 +226,8 @@ stage.addEventListener('pointerup', evt => {
    on its kind. If the line is right, the dispatch is right, because they are the same answer.
    `id` is the marker under the pointer, or null for empty space. */
 function clickIntent(id) {
+  if (pendingPlacement) return { kind:'pending-location',
+    text:'Tap the map to add a location to the completed record' };
   const te = id ? byId(id) : null;
   const actG = (state.settings.activeGid && groupById(state.settings.activeGid)) || null;
   const nameOf = g => (g && g.name) || 'this group';
@@ -277,6 +286,11 @@ function clickIntent(id) {
     return { kind: 'circuit-extend', g: actG,
       text: nameOf(actG) + ' is laid out — tap to add more markers to it' };
   }
+  if (actG && state.events.some(v => v.gid === actG.gid && v.pendingLocation)) {
+    return { kind: 'series-place', g: actG, text: countdownDone(actG)
+      ? 'Tap to place a completed step'
+      : 'Tap to place a completed record or log a new activity' };
+  }
   return { kind: 'series-place', g: actG, text: 'Tap to add a new marker and event' };
 }
 
@@ -320,8 +334,9 @@ function clickOnMarker(id, evt) {
          null - which was thrown away here, so the very next line reported the tap as recorded and
          overwrote the refusal that had just been shown. A door that can say no has to be listened
          to. */
-      if (!tallyAdd(te)) { renderStage(); renderLadder(); return; }
-      save(); renderStage(); renderLadder(); renderSchedBanner();
+      const commit = beginMapActivity(tg);
+      if (!tallyAdd(te) || !commit()) { renderStage(); renderLadder(); return; }
+      renderStage(); renderLadder(); renderSchedBanner();
       flashMarker(te.id);
       const gT = groupOf(te);
       toastU('+' + tallyAmountOf(te) + ' \u2014 ' + groupToday(gT) + ' ' + tallyUnit(gT) + ' today');
@@ -365,7 +380,9 @@ function clickOnSpace(evt) {
   if (si.kind === 'circuit-place') { placeIntoCircuit(si.g, evt); return; }
   if (si.kind === 'circuit-extend') { offerExtendCircuit(si.g); return; }
   const pt = toScene(evt);
-  if (pt) addEntry(pt.x, pt.y);
+  if (pt) {
+    if (!offerMapPlacement(activeG, pt)) addEntry(pt.x, pt.y);
+  }
   // FEAT-23 widened the canvas well past the figure box; a clean tap out there must not
   // die silently or the map looks broken
   else toast('Tap on the body \u2014 or just beside it \u2014 to record a spot');
@@ -434,7 +451,15 @@ function placeMoving(evt) {
   renderAll();
 }
 
+window.addEventListener('jabbity:view', ({detail}) => {
+  if (pendingPlacement && detail.to !== 'body') cancelMove(false);
+});
+window.addEventListener('jabbity:saved', () => {
+  if (pendingPlacement && pendingRecord(pendingPlacement)?.gid !== state.settings.activeGid) cancelMove(false);
+});
+
 function cancelMove(rerender) {
+  pendingPlacement = null;
   movingId = null;
   $('move-banner').hidden = true;
   stage.classList.remove('moving');
@@ -444,6 +469,7 @@ function cancelMove(rerender) {
 function beginPlacing(id) {
   const e = byId(id);
   if (!e) return;
+  pendingPlacement = null;
   movingId = id;
   $('move-banner-text').textContent = 'Tap the spot for this entry';
   $('move-banner').hidden = false;
@@ -506,7 +532,7 @@ document.addEventListener('keydown', evt => {
   /* the sheet held a slot in this chain. Its replacement is the chip menu, and `menu` has
      its own branch above - so the chain loses a limb and gains nothing, which is what leaves
      the order below it undisturbed. */
-  else if (movingId) cancelMove(true);
+  else if (movingId || pendingPlacement) cancelMove(true);
   /* the armed tally placement never had a cancel - Escape is it (the banner comes down too) */
   else if (tallyPlacing) { tallyPlacing = null; cancelMove(true); }
   else if (placingActiveGroup()) cancelRotationLayout(placingActiveGroup());

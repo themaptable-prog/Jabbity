@@ -22,12 +22,26 @@ function hasReminderRoom(g, incoming) {
 
 // The caller checks capacity for the entire selection before moving anything.
 function moveLinkedFollowUps(links, destination, mid) {
+  const moved = new Set();
+  let paused = false;
   for (const { g, reminder } of links) {
     reminder.mid = mid;
     if (g === destination) continue;
+    // Moving a Series marker into a Circuit must never authorise logging
+    // the next site. Require an explicit review of the new action first.
+    if (g.type !== destination.type && reminder.schedule.purpose === 'activity') {
+      reminder.schedule = { ...reminder.schedule, needsTypeReview: true,
+        pausedAt: reminder.schedule.pausedAt || new Date().toISOString() };
+      paused = true;
+    }
     g.followUps.splice(g.followUps.indexOf(reminder), 1);
     (destination.followUps ||= []).push(reminder);
+    moved.add(reminder.rid);
   }
+  if (moved.size) for (const r of state.responses) {
+    if (moved.has(r.rid)) r.gid = destination.gid;
+  }
+  if (paused) queueMicrotask(() => toast('Moved activity reminders paused. Check the new group action in For review.'));
 }
 
 // Main schedules answer against a group's occurrence history. Follow-ups
@@ -49,7 +63,7 @@ function scheduleAsFollowUp(src) {
   }
   // A rolling follow-up must not start following the destination group's taps.
   const startAt = sc.anchor === 'rolling' ? lastActionAt(src) || sc.startAt : sc.startAt;
-  const schedule = { ...sc, sid: 'sch-' + mintId(), startAt, changes: [...changes.values()] };
+  const schedule = { ...sc, sid: 'sch-' + mintId(), purpose: 'review', startAt, changes: [...changes.values()] };
   if (scheduleStopped(src) && !schedule.pausedAt) schedule.pausedAt = new Date().toISOString();
   return { rid: 'fu-' + mintId(), mid: null, eid: null, schedule,
     title: (src.name + ' schedule').slice(0, Jab.limits.FOLLOW_UP_TITLE_MAX) };
@@ -62,23 +76,34 @@ function mergeGroupReminders(src, dst, converted) {
   // destination schedule, including legacy schedules without an ID.
   const ids = new Map();
   if (converted) ids.set(src.schedule.sid || null, converted.schedule.sid);
-  for (const o of state.occurrences) {
-    if (o.gid !== src.gid) continue;
-    const old = o.sid || null;
-    if (!ids.has(old)) ids.set(old, 'history-' + mintId());
-    o.gid = dst.gid;
-    o.sid = ids.get(old);
+  function moveHistory(rows) {
+    for (const row of rows) {
+      if (row.gid !== src.gid) continue;
+      row.gid = dst.gid;
+      if (row.rid) continue;
+      const old = row.sid || null;
+      if (!ids.has(old)) ids.set(old, 'history-' + mintId());
+      row.sid = ids.get(old);
+      if (rows === state.responses && converted && row.sid === converted.schedule.sid) row.rid = converted.rid;
+    }
   }
+  moveHistory(state.occurrences);
+  moveHistory(state.responses);
 }
 
 function reminderDeleteNotice(count, records, mids) {
   const names = new Set(records.map(v => v.gid));
   for (const id of mids) names.add(byId(id)?.gid);
-  const schedules = [...names].map(gid => groupById(gid)?.schedule).filter(Boolean);
+  const groups = [...names].map(groupById).filter(Boolean);
+  const schedules = groups.map(g => g.schedule).filter(Boolean);
   const parts = [];
   if (count) {
     parts.push(count === 1 ? '1 linked reminder will continue.' : count + ' linked reminders will continue.');
     parts.push('Reminders for deleted items stay with their group.');
+  }
+  if (schedules.some(s => mids.has(s.targetMid)) ||
+      groups.some(g => g.followUps?.some(f => mids.has(f.schedule.targetMid)))) {
+    parts.push('Choose a new tally marker before recording from its reminders.');
   }
   if (schedules.length) {
     parts.push(schedules.some(s => s.anchor === 'rolling')
@@ -135,7 +160,8 @@ function recordReminderCount({ gid, mid, eid }) {
   if (!g) return 0;
   const list = g.followUps || [];
   if (eid) return list.filter(f => f.eid === eid).length;
-  if (mid) return list.filter(f => f.mid === mid).length;
+  if (mid) return list.filter(f => f.mid === mid || f.schedule.targetMid === mid).length +
+    (g.schedule?.targetMid === mid ? 1 : 0);
   return list.length + (g.schedule ? 1 : 0);
 }
 
@@ -206,6 +232,7 @@ window.visitReminderSource = ({ gid, mid, eid }) => {
     mid = isOrphanEvent(v) ? null : v.mid;
   }
   if (!groupById(gid)) return false;
+  if (v?.pendingLocation) return placePendingRecord(v.eid);
   const m = mid && byId(mid);
   if (mid && (!m || m.gid !== gid)) return false;
   if (modalId && !dismissModal()) return false;
@@ -224,6 +251,7 @@ window.visitReminderSource = ({ gid, mid, eid }) => {
     }
     openModal(mid);
     if (v) {
+      if (typeof revealModalRecord === 'function') revealModalRecord(eid);
       const row = [...$('f-events').children].find(el => el.dataset.eid === eid);
       if (!row) return false;
       row.classList.add('reminder-source');

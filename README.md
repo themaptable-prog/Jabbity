@@ -1,4 +1,4 @@
-# Jabbity 2.199.0
+# Jabbity v2026.12.20.1
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs from a static folder, or as a bundled Android or iPhone app with local notifications. There is no account, server or cross-device sync.
 
@@ -9,11 +9,22 @@ Jabbity records timestamped body-map markers, repeated events, tallies, circuits
 
 ## Reminders
 
-Open the **Reminders** tab and choose **+ Reminder** for a group, marker or individual record. **Manage** separates the current time from the whole series. A bell beside a record opens its reminders. Use **Schedules** for pauses and changes to repeating times. A fixed group schedule can be answered by logging. Independent reminders are completed manually.
+Open **Reminders → Agenda** to see upcoming and due times. **Manage** affects one reminder. **View schedule** opens the repeating pattern for that group, marker or record. The same schedule editor opens from **Settings → Groups**. The editor shows what completion will do, how it repeats, which defaults apply and the next three times.
 
-**Reminders → Phone alerts** controls on-device delivery and group muting. Browser users can export a calendar file in **Schedules**. See the [reminder guide](SETUP.md#use-the-reminders-tab) for details.
+- **Series** records completion immediately. Attach a marker now or return to **For review**.
+- **Circuit** records the expected site. Skipping advances the turn and preserves actual use history. Dismiss the skip from review or correct it with the actual time.
+- **Countdown** counts a completed step immediately. A skipped step stays outstanding and the final placement can happen after alerts stop.
+- **Tally** ties the reminder to one marker and unit. Use its usual amount, a fixed amount or enter a quantity each time.
 
-A push or merge to `main` runs checks, then builds an Android preview APK and an iPhone Simulator app. Pull requests run checks only. Signed Android releases remain a manual choice.
+**Review only** closes a follow-up without creating activity. Earlier follow-ups retain that behaviour on upgrade. Find older answers, including snoozes and skips, under **Reminders → History**. App and group defaults control successive snooze delays and which future skips go into **For review**.
+
+Enable and test **Reminders → Phone alerts** on one installation. The native apps queue the next 60 distinct alert times across groups. Reopen Jabbity to refill the queue. The web app offers in-app reminders and calendar export. See the [setup guide](SETUP.md) for backups, physical-device checks and troubleshooting.
+
+## Releases and GitHub Actions
+
+The app uses **vYYYY.MM.DD.N** with the Sydney release date. The first release of each day is 1. Use `npm run release:next` once when preparing a new release and commit the changed metadata and `sw.js`. Run `node tools/release.mjs` to check the version. Rebuilding a commit keeps its version.
+
+Every push or pull request runs checks and requests both previews in parallel. The [mobile workflow](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml) also defaults to **Both previews** on manual runs. Wait for all checks before using a preview. The iPhone download runs in Simulator on a Mac. Physical devices need a signed build. Signed Android releases require a manual run on the default branch and pass checks before signing.
 
 ## Working on the app
 
@@ -34,12 +45,14 @@ Always run `npm run build` after editing front-end files and commit the updated 
 
 | Where | Responsibility |
 | --- | --- |
-| `index.html` | Screen markup and ordered list of 64 scripts. Keep the schema first and the app boot after its dependencies. |
-| `lib/` | Schema 12, field validation, limits and shared record types. |
+| `index.html` | Screen markup and ordered list of 67 scripts. Keep the schema first and the app boot after its dependencies. |
+| `lib/` | Schema 13, field validation, limits and shared record types. |
 | `app/store.js`, `app/undo.js`, `app/backup.js` | Primary store, undo, recovery, JSON and merge or replace. |
-| `app/events.js`, `markers.js`, `rotation.js`, `history.js`, `rows.js` | Event ownership, history, tallies, circuits and countdowns. Files in this and the following four rows live in `app/`. |
-| `schedule.js`, `schedstrip.js`, `groupcard.js` | Time calculation, live map strip and group editor. |
-| `reminder-model.js`, `reminder-editor.js`, `agenda.js`, `record-reminders.js` | Independent reminders, scoped edits, agenda, source links and group transfers. |
+| `app/events.js`, `markers.js`, `rotation.js`, `history.js`, `rows.js` | Event ownership, history, tallies, circuits and countdowns. |
+| `app/schedule.js`, `app/schedstrip.js`, `app/groupcard.js` | Calendar and elapsed time calculations, live map strip and group editor. |
+| `app/activity.js`, `app/reminder-model.js` | Targets, transaction handling, placement and corrections. |
+| `app/reminder-editor.js`, `app/agenda.js`, `app/record-reminders.js` | Shared editor, scoped edits, source links and group transfers. |
+| `app/reminder-preferences.js`, `app/review-list.js` | Snooze sequences, inherited defaults, skipped turns and decisions. |
 | `toggles.js`, `css/toggles.css` | On, Off, mixed and disabled buttons with keyboard and touch handling. |
 | `reminders.js` | Device permission, notification queue, test alerts, tap routing and web calendar export. |
 | `look.js`, `styles.js`, `preview.js`, `mapdraw.js` | Style rules, previews and map visibility. |

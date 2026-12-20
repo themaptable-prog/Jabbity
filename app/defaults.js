@@ -31,6 +31,8 @@ function defaultView() { return { s: 1, tx: 0, ty: 0 }; }
 function defaultSettings() {
   return {
     theme: 'system',
+    snooze: { steps: [10], end: 'repeat' },
+    reviewSkips: { series: false, circuit: true, countdown: false, tally: false },
     seq: 0,
     view: { front: defaultView(), back: defaultView() },   // FEAT-09, per side
     showLabel: false, showDate: false, showTime: false,    // FEAT-11

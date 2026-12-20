@@ -210,12 +210,16 @@ function deleteGroupNow(gid) {
   state.entries = state.entries.filter(e => e.gid !== gid);
   removeEvents(v => v.gid === gid || ids.has(v.mid));
   state.occurrences = state.occurrences.filter(o => o.gid !== gid);
+  state.responses = state.responses.filter(r => r.gid !== gid);
   if (ids.has(movingId)) cancelMove(false);
   if (ids.has(placePopId)) closePlacePop();
   if (ids.has(activeId)) setActive(null);
   /* a ring in another group cannot go on naming markers that no longer exist */
   for (const og of state.groups) {
-    if (og.rotation) og.rotation.order = og.rotation.order.filter(id => !ids.has(id));
+    if (!og.rotation) continue;
+    og.rotation.order = og.rotation.order.filter(id => !ids.has(id));
+    if (ids.has(og.rotation.lastId)) og.rotation.lastId = null;
+    if (ids.has(og.rotation.skipId)) og.rotation.skipId = null;
   }
   if (state.settings.activeSetGid === gid) state.settings.activeSetGid = null;
   if (state.settings.activeGid === gid) state.settings.activeGid = null;
@@ -257,12 +261,14 @@ async function deleteOrResetGroup(gid) {
   const count = g.followUps?.length || 0;
   if (g.schedule) bits.push('main schedule');
   if (count) bits.push(count + (count === 1 ? ' follow-up reminder' : ' follow-up reminders'));
+  const responses = state.responses.filter(r => r.gid === gid).length;
+  if (responses) bits.push(responses + (responses === 1 ? ' response' : ' responses'));
   const what = bits.join(', ');
   if (!await confirmBox('Delete the group \u201c' + g.name + '\u201d? '
       + (what ? 'This also removes its ' + what + '. ' : 'It holds nothing. ')
-      + 'Its style and rules are not touched.', g.schedule || count ? 'Continue' : 'Delete'))
+      + 'Its style and rules are not touched.', g.schedule || count || responses ? 'Continue' : 'Delete'))
     return false;
-  if ((g.schedule || count) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
+  if ((g.schedule || count || responses) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
       + 'This removes its ' + what + '.', 'Delete group') !== 'yes') return false;
   if (histSnap !== before || g !== groupById(gid) || !deleteGroupNow(gid)) return false;
   /* deleting from inside the "+ group" popup used to leave that popup open, editing a group
@@ -314,7 +320,8 @@ async function mergeGroupInto(srcGid, dstGid) {
   if (src.schedule && !converted) return false;
   const changes = [
     count ? count + (count === 1 ? ' follow-up moves.' : ' follow-ups move.') : '',
-    converted ? 'Its main schedule becomes a separate follow-up.' : '',
+    converted ? 'Its main schedule becomes a separate review reminder. It will not log activities.' : '',
+    dst.type === 'countdown' ? 'The destination course keeps its current count.' : '',
     converted?.schedule.pausedAt ? 'That follow-up stays paused.' : '',
     converted?.schedule.anchor === 'rolling' ? 'It will no longer follow group records.' : '',
     dst.schedule?.anchor === 'rolling' ? 'The destination’s rolling schedule includes the moved records.' : ''

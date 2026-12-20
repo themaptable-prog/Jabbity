@@ -1,0 +1,84 @@
+/* Keep actions visually close to the item they change. The four destinations
+   are always visible, even when the user enlarges the interface. */
+#reminders, #agenda { overflow-wrap:anywhere; }
+#reminders .agenda-tabs .btn { line-height:1.2; }
+.agenda-sub { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+#reminders .agenda-sub button { border-radius:22px; background:transparent; color:var(--muted); border:1px solid var(--line); }
+#reminders .agenda-sub button[aria-pressed=true] { background:var(--tint); border-color:var(--accent); color:var(--accent); }
+#reminders .agenda-sub button:last-child { margin-inline-start:auto; }
+#reminders .agenda-sub button[data-agenda=due] { margin-inline-start:0; }
+#reminders .agenda-editor { padding:0; border:0; background:transparent; }
+.agenda-editor > .agenda-head,.agenda-footer {
+  position:sticky; z-index:3; background:var(--bg); padding-block:8px;
+}
+.agenda-editor > .agenda-head { top:0; border-bottom:1px solid var(--line); }
+.agenda-footer { bottom:0; border-top:1px solid var(--line); padding-bottom:max(10px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))); }
+.agenda-footer .btn { width:100%; }
+body.one-handed .agenda-footer { bottom:var(--hand-lift); }
+#reminders .agenda-editor :is(input,select,summary) {scroll-margin-block:90px;}
+.agenda-section, .agenda-custom[open], .agenda-correct[open], .snooze-edit, .snooze-rows {
+  display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:12px;
+}
+.agenda-section {
+  background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); padding:14px;
+}
+#reminders .agenda-section > h4 {
+  padding:12px 14px; margin:-14px -14px 0; border-radius:var(--radius) var(--radius) 0 0;
+  background:var(--tint); font-size:.97rem; font-weight:660;
+}
+#reminders #reminder-preview { margin:0; padding-inline-start:1.6rem; color:var(--fg); font-variant-numeric:tabular-nums; }
+#reminders #reminder-preview:empty {display:none;}
+#reminders #reminder-preview li::marker { color:var(--accent); font-weight:bold; }
+#reminders .agenda-editor details[open] label { margin-top:12px; }
+#reminders summary { cursor:pointer; padding-block:10px; min-height:44px; font-size:.96rem; font-weight:600; }
+#reminders summary::marker {color:var(--accent);}
+.agenda-custom, .agenda-correct { flex-basis:100%; min-width:0; }
+#reminders .agenda-custom[open],#reminders .agenda-correct[open] { padding-bottom:10px; border-bottom:1px solid var(--line); }
+.snooze-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+#reminders .snooze-row input { flex:1 1 4.6rem; }
+#reminders .snooze-row button { padding:6px; width:44px; font-size:1.23rem; }
+#reminders .snooze-row span {color:var(--muted);}
+#reminders .snooze { color:var(--accent); background:var(--tint); }
+#reminders .agenda-item.review-item, #reminders .agenda-item:has(.agenda-controls) { grid-template-columns:minmax(0,1fr); }
+#reminders .review-item { display:grid; gap:8px; padding-inline-start:15px; border-inline-start:4px solid var(--accent); }
+#reminders .review-item p {margin:0;}
+#reminders .review-highlight { box-shadow:0 0 0 2px var(--accent); }
+#reminders .review-item .agenda-actions { display:flex; flex-wrap:wrap; margin:0; }
+#reminders .agenda-item > .agenda-actions { min-width:0; }
+#reminders .agenda-actions:empty {display:none;}
+#reminders .agenda-controls h4, #reminders .agenda-other h4 {font-size:1rem;}
+#reminders .agenda-controls .agenda-other { background:var(--bg); padding:13px; border-radius:var(--radius); border:0; }
+#reminders .agenda-item .agenda-actions .remove-reminder {flex-basis:100%; margin-top:4px;}
+#reminders .agenda-brief { grid-template-columns:minmax(0,6.7rem) minmax(0,1fr); }
+#reminders .agenda-tag { overflow-wrap:anywhere; max-width:100%; }
+#reminders .agenda-editor .agenda-head h3 { flex:1 1 9rem; }
+#reminders .agenda-empty { border-style:dashed; }
+#reminders .agenda-empty h3 { font-size:1.05rem; }
+#reminders .agenda-section > .agenda-fields { min-width:0; }
+@container (max-width: 392px) {
+  #reminders .agenda-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #reminders .agenda-tabs .btn {min-height:40px;}
+}
+@container (max-width: 295px) {
+  #reminders .agenda-brief { grid-template-columns:minmax(0,1fr); }
+  #reminders .agenda-section { padding:10px; }
+  #reminders .agenda-section > h4 { margin:-10px -10px 0; }
+  #reminders .agenda-head .btn { padding-inline:8px; }
+  #reminders .agenda-timing { display:flex; flex-wrap:wrap; gap:5px; }
+  #reminders .agenda-editor > .agenda-head, .agenda-footer {position:static;}
+  #reminders .snooze-row input { flex-basis:65%; }
+  #reminders .snooze-row button {width:38px;}
+}
+@media(max-height:510px) {
+  #reminders .agenda-editor > .agenda-head, .agenda-footer { position:static; }
+}
+.lad-row[data-pending-eid] .lad-cell { white-space:normal; overflow-wrap:anywhere; }
+#move-banner-text { min-width:0; overflow-wrap:anywhere; }
+#reminders .agenda-fields {display:grid;gap:10px;grid-template-columns:minmax(0,1fr);}
+.extra-interval { display:flex; flex-wrap:wrap; gap:10px; border-top:1px solid var(--line); padding-top:6px; }
+.extra-interval label { flex:1 1 7rem; }
+.extra-interval button { flex-basis:100%; }
+@container (max-width:380px) {
+  #reminders .agenda-move > input { flex-basis:100%; }
+  #reminders .agenda-section input[type=datetime-local] { padding-inline:6px; }
+}

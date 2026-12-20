@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
 import sharp from 'sharp';
+import {projectRelease} from './release.mjs';
 const platform = process.argv[2];
 if (!['android','ios'].includes(platform)) throw Error('Choose android or ios');
 const read = path => readFileSync(path,'utf8');
-const {version} = JSON.parse(read('package.json'));
-const code = Number(process.env.BUILD_NUMBER || 1);
+const {version, packageVersion, build} = projectRelease();
+const code = Number(process.env.BUILD_NUMBER || build);
 if (!Number.isInteger(code) || code < 1 || code > 2100000000) throw Error('Invalid build number');
 execFileSync(process.execPath,['node_modules/@capacitor/cli/bin/capacitor',existsSync(platform)?'sync':'add',platform],{stdio:'inherit'});
 const blue = '#4f7cff';
@@ -29,12 +30,13 @@ if (platform === 'android') {
   if (!read(vars).includes('kotlin_version')) writeFileSync(vars,read(vars).replace('ext {',"ext {\n    kotlin_version = '2.2.20'"));
   const gradle = 'android/app/build.gradle';
   let config = read(gradle).replace(/versionCode \d+/,'versionCode '+code).replace(/versionName "[^"]+"/,'versionName "'+version+'"');
-  if (!config.includes('applicationIdSuffix')) config = config.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".preview" }');
-  if (!config.includes('applicationIdSuffix')) throw Error('Missing debug namespace');
+  config = config.replace('applicationIdSuffix ".preview"','applicationIdSuffix ".preview3"');
+  if (!config.includes('applicationIdSuffix')) config = config.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".preview3" }');
+  if (!config.includes('applicationIdSuffix ".preview3"')) throw Error('Missing debug namespace');
   writeFileSync(gradle,config);
   const debug = 'android/app/src/debug/res/values';
   mkdirSync(debug,{recursive:true});
-  writeFileSync(debug+'/strings.xml','<resources><string name="app_name">Jabbity Preview</string><string name="title_activity_main">Jabbity Preview</string></resources>');
+  writeFileSync(debug+'/strings.xml','<resources><string name="app_name">Jabbity Preview 3</string><string name="title_activity_main">Jabbity Preview 3</string></resources>');
   copyFileSync('mobile/ic_reminder.xml',res+'drawable/ic_reminder.xml');
   const bg = res+'values/ic_launcher_background.xml';
   writeFileSync(bg,read(bg).replace('#FFFFFF',blue));
@@ -52,7 +54,7 @@ if (platform === 'android') {
   for (const f of readdirSync(assets+'Splash.imageset')) if (f.endsWith('.png')) writeFileSync(assets+'Splash.imageset/'+f,splash);
   copyFileSync('mobile/PrivacyInfo.xcprivacy',dir+'PrivacyInfo.xcprivacy');
   const project = 'ios/App/App.xcodeproj/project.pbxproj';
-  let x = read(project).replace(/MARKETING_VERSION = [^;]+;/g,'MARKETING_VERSION = '+version+';')
+  let x = read(project).replace(/MARKETING_VERSION = [^;]+;/g,'MARKETING_VERSION = '+packageVersion+';')
     .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g,'CURRENT_PROJECT_VERSION = '+code+';');
   // Place the manifest next to the asset catalogue in the app target, once.
   if (!x.includes('PrivacyInfo.xcprivacy')) x = x.replace(/^.*Assets\.xcassets.*$/gm,line => line+'\n'+line

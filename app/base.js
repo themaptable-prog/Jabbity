@@ -17,7 +17,7 @@
    happened to be written is not an argument about where it belongs. */
 'use strict';
 
-const APP_VER = '2.199.0';
+const APP_VER = '2026.12.20.1';
 
 const ERROR_BANNER = true;
 
@@ -167,7 +167,10 @@ const isOrphanEvent = v => !v || !v.mid || v.mid === NO_MARKER_ID;
    app-wide look setting, the group's five style fields and the marker's look override are gone.
    An older build would find no appearance at all, so it must refuse this store outright.
    5: one new-group template. 4: the flattened group layer. */
-const SCHEMA = 12;
+// 13 protects unplaced activities, response history, course progress and
+// inherited reminder rules from older clients that would discard them.
+const SCHEMA = 13;
+const acceptsStoreVersion = n => n === SCHEMA || n === 12;
 
 const SITE_NAME = 'Site';
 

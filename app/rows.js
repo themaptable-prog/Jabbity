@@ -103,6 +103,7 @@ function ladderRollup(items, keyOf, rule) {
     // A marker-free run needs its own action. Never let attachment reach
     // live records or combine measurements expressed in different units.
     const k = JSON.stringify([keyOf(it), it.orphan ? it.run.all[0].deadCopy?.id || true : false,
+      it.run?.all[0].pendingLocation ? it.run.eid : null,
       it.run ? amountUnit(it.run, it.g) : null]);
     if (!by.has(k)) by.set(k, { g: it.g, m: it.m, evs: [], empty: null });
     const b = by.get(k);
@@ -157,7 +158,7 @@ function buildRows(opts, ix) {
      row, because a record with no line anywhere cannot be resolved. */
   const detached = new Map();
   for (const v of orphans) {
-    const key = JSON.stringify([v.gid, v.deadCopy?.id || null]);
+    const key = JSON.stringify([v.gid, v.deadCopy?.id || null, v.pendingLocation ? v.eid : null]);
     if (!detached.has(key)) detached.set(key, []);
     detached.get(key).push(v);
   }
@@ -300,7 +301,8 @@ function buildRows(opts, ix) {
   let lastG = null, lastM = null;
   for (const it of folded) {
     const gid = it.g ? it.g.gid : null;
-    const mid = it.orphan ? it.run.all[0].deadCopy?.id || NO_MARKER_ID : it.m?.id || null;
+    const mid = it.run?.all[0].pendingLocation ? it.run.eid
+      : it.orphan ? it.run.all[0].deadCopy?.id || NO_MARKER_ID : it.m?.id || null;
     if (gid !== lastG) { rows.push({ kind: 'group', it: it, rule: rule }); lastG = gid; lastM = null; }
     /* Collapsed, every item IS a marker and takes a marker row. Expanded, a marker row opens on
        change and CARRIES THAT MARKER'S FIRST RUN - emitting a header and an event row beneath it

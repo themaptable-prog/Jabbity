@@ -12,7 +12,10 @@ async function check(engine) {
     await page.goto(process.env.TEST_URL);
     const tap=selector=>page.locator(selector).first().tap();
     const list=page.locator('#agenda .agenda-item');
-    const agenda=mode=>tap('[data-agenda='+mode+']');
+    const agenda=async mode=>{
+      if (['upcoming','due'].includes(mode)) await tap('[data-agenda=agenda]');
+      await tap('[data-agenda='+mode+']');
+    };
     const manage=()=>tap('.manage-reminder');
     const change=async selector=>{await manage();await tap(selector);};
     const slots=()=>page.evaluate(()=>reminderInstances(reminderSources()[0],new Date().toISOString()).upcoming);
@@ -62,8 +65,10 @@ async function check(engine) {
     assert.deepEqual(await slots(),baseline.slice(2));
     assert.equal(await page.evaluate(()=>state.events.length),1);
     await agenda('history');
-    assert.equal(await list.count(),2);
-    assert.match(await list.first().innerText(),/Ignored/);
+    assert.equal(await list.count(),4);
+    assert.match(await list.first().innerText(),/Skipped/);
+    assert.match(await list.nth(2).innerText(),/Moved/);
+    assert.match(await list.nth(3).innerText(),/Snoozed/);
     await list.first().getByText('Reopen').tap();
     await tap('#confirm-yes');
     assert.deepEqual(await slots(),baseline.slice(1));

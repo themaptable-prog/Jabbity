@@ -236,6 +236,7 @@ function removeEvents(matches) {
     return false;
   });
   for (const o of state.occurrences) if (removed.has(o.eid)) o.eid = null;
+  for (const r of state.responses) if (removed.has(r.eid)) r.eid = null;
   for (const g of state.groups) {
     for (const f of g.followUps || []) if (removed.has(f.eid)) f.eid = f.mid = null;
   }
@@ -253,7 +254,10 @@ function setEventTime(record, iso) {
   const g = groupById(ev.gid);
   const prior = slotAnswered(g, ev.at);
   const target = slotAnswered(g, next);
-  if (prior !== target) {
+  // Only legacy Series slots were inferred solely from the time. Editing
+  // a linked record must never transfer the answer to another reminder.
+  if (prior !== target && g?.type === 'series' && !g.schedule?.sid && !ev.pendingLocation && !ev.placedAt
+      && !state.responses.some(r => r.eid === ev.eid && (r.rid || r.sid))) {
     const old = state.occurrences.find(o => o.eid === ev.eid && g && answersSchedule(g, o)
       && o.handled === 'actioned' && o.at === prior);
     const alternate = old && state.events.find(v => v !== ev && v.gid === ev.gid && slotAnswered(g, v.at) === prior);
@@ -264,6 +268,13 @@ function setEventTime(record, iso) {
       return false;
     }
     if (alternate) old.eid = alternate.eid;
+    if (old) {
+      // A legacy manual answer has a matching History row as well.
+      const response = state.responses.find(r=>!r.sid && !r.rid && r.gid===ev.gid &&
+        r.kind==='actioned' && r.eid===ev.eid && r.at===prior);
+      if (response && alternate) Object.assign(response,{eid:alternate.eid,mid:alternate.mid});
+      else if (response) state.responses.splice(state.responses.indexOf(response),1);
+    }
   }
   ev.at = next;
   return true;
@@ -309,7 +320,12 @@ function addEvent(marker, opts) {
   /* RECORDING IS WHAT A SCHEDULE EXPECTS, so recording answers it. Without this the queue
      counted up while the user kept every appointment, and the only way to clear a slot was a
      button that wrote it off with no record behind it. */
-  satisfySchedule(gid, ev.at, ev.eid);
+  // Match the still-current turn before advancing it. A direct reply and
+  // an off-order one-off must never consume a second scheduled time.
+  if (!opts?.noMatch) satisfySchedule(gid, ev.at, ev.eid);
+  if (g?.type === 'countdown' && !countdownDone(g) && courseProgress(g) < Jab.limits.COUNTDOWN_MAX) {
+    g.courseProgress = ev.courseStep = courseProgress(g) + 1;
+  }
   const left = groupEventRoom(gid);
   if (gid && left && left <= 250) {
     toast('“' + (g.name || 'This group') + '” has ' + left.toLocaleString() +

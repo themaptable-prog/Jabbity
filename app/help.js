@@ -181,16 +181,16 @@ Object.assign(INFO, {
     'The star marks the one view History opens with. Only one can hold it.',
 
   /* ---- settings: groups ---- */
-  'grp-defaults': 'The label every marker in this group shows when it has none of its own \u2014 blank means none, and it appears on the map only while Show on each marker \u2192 Label is on.\n' +
-    'Everything about how these markers LOOK is the style above, which is shared: change it and every group wearing it changes with it.',
+  'grp-defaults': 'This label appears on markers that have no label of their own. Leave it blank for no default. Turn on **Label** in Settings → Styles → Show on each marker to see labels on the map.',
 
-  'ph-groups': 'A **Series** records a new spot each time you tap the map. A **Circuit** rotates through sites in order. A **Countdown** has a set number of uses. A **Tally** counts amounts when you tap an existing marker.\nOpen a group to edit it or add a schedule. You can also select “with a schedule” before creating a group. Review the times and phone alert options in Reminders.',
+  'ph-groups': 'A **Series** records a spot each time. A **Circuit** rotates through sites. A **Countdown** tracks completed steps. A **Tally** counts an amount at a marker.\nOpen a group to add or change its schedule. **View reminders** opens the Agenda for this group. **Snooze and skips** changes its defaults.',
 
-  'grp-tally': 'How much one tap on this group\u2019s markers records, and the wording stamped on every event.\n' +
-    'A single marker can carry an amount of its own, so one group can hold a 200 marker and a 50 marker; set here the amount you tap most often. This field only seeds new markers \u2014 changing it does not touch a marker already placed.',
+  'ph-reminders': 'A **schedule** sets the pattern. Each **reminder** is one time on that pattern. Use **Manage** in Agenda to respond to a single time. Check **Schedules** before changing future times.\nOpen **For review** to place markers and revisit skips. **History** keeps the responses, including dismissed skips. Closing a phone alert leaves its reminder unanswered.',
+
+  'grp-tally': 'Choose the usual amount and unit. Hold a marker to give it a different amount.\nA Tally reminder can use the marker amount, set a fixed amount or ask each time. Changing the unit leaves earlier records intact. Check the schedules before logging in a new unit.',
 
 
-  'grp-follow': 'The pulsing ring points to the next site in the circuit. The dotted ring marks the previous site. Tap the next site to record it. A loop is one pass through the sites in order.',
+  'grp-follow': 'The pulsing ring marks the next site. Tap it or complete its reminder to record a use. Skipping a turn moves to the next site and keeps the skip in history. A loop counts one pass through all sites, including skips. The dotted ring marks the last site used.',
 
   /* ---- settings: markers ---- */
   'ph-quick': 'The choices offered on the popup when a marker is placed. Turn on the choices you want to see. The first three appear before \u201cMore times\u201d.\n' +
@@ -202,13 +202,7 @@ Object.assign(INFO, {
   /* START AFRESH IS NOT THE ONE THAT CLEARS THE LOG, and the two sit on the same page under
      names that sound alike. This is written first and says so plainly, because a refused store's
      own toast used to send people here. */
-  'ph-reset-defaults': 'Resets the marker defaults \u2014 the lines under a marker \u2014 its label, its date, its time \u2014 back to how they '
-    + 'arrive on a fresh install. Nothing in your log is touched: not one marker, not one record, not one '
-    + 'group.\n'
-    + 'It is not the one that empties the app. That is Erase everything, further down this page under Your '
-    + 'data, and it takes everything with it.\n'
-    + 'Numbering is not here either. A group decides its own, from its type and its ordering, on the Groups '
-    + 'page; and how a marker LOOKS is a style, on the Styles page.',
+  'ph-reset-defaults': 'Restores the default label, date and time display for markers. This keeps your log, groups and styles. To remove the local log, open Settings → Data → Remove local data.',
 
   'ph-styles': 'A style is a named list of rules, and a rule says two things: which markers it takes, and '
     + 'what they look like. The list reads top down and the FIRST rule that takes a marker decides it '
@@ -232,7 +226,7 @@ Object.assign(INFO, {
 
   'ph-exports': 'Use CSV for a spreadsheet, PNG for a picture or HTML for a report. Check the report scope and export options before sharing. Only a JSON backup from Settings → Data can restore your log.',
 
-  'ph-walk': 'The guided tour, any time. Basic is the three-minute version; Advanced tours everything the app can do.',
+  'ph-walk': 'Run either tour again. Basic covers recording, reminders and backups. Advanced explains group types, schedules, the map and reports.',
 
 
   'ph-tapping': 'A nearby tap selects an existing marker. For a Tally or a Circuit this can register a new event. Set the distance to zero to require a direct hit.',
@@ -242,8 +236,7 @@ Object.assign(INFO, {
   'ph-access': 'Interface scale makes every part of the app bigger \u2014 text, buttons, the body map and its markers together. Use it when the controls are hard to hit rather than hard to read.\n' +
     'One-handed use moves the primary controls to a bottom bar within thumb reach.',
 
-  'ph-autobackup': 'The reminder waits for two things, not one: this many days since your last backup **and** at least ten changes since then. It shows once per session, as a message with a Back up now button.\n' +
-    'Setting the days to 1 does not produce a daily reminder.',
+  'ph-autobackup': 'Choose how often to prompt for a backup. The prompt appears at most once per session, after the chosen number of days and at least ten changes since your last backup.',
 
   'ph-yourdata': 'A local safety copy can help recover changes on this device. Clearing app or browser data can remove it. For a portable copy, use Back up to a file and store that file privately in a separate location.',
 
@@ -257,6 +250,7 @@ Object.assign(INFO, {
 const INFO_ANCHORS = [
   /* Settings */
   ['ph-groups', 'ph-groups', 'these group cards'],
+  ['ph-reminders', 'ph-reminders', 'schedules and reminders'],
   ['ph-tapping', 'ph-tapping', 'tap catching'],
   ['ph-heat', 'ph-heat', 'the heat map'],
   ['ph-access', 'ph-access', 'interface scale'],

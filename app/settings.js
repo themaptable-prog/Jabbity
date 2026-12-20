@@ -131,6 +131,7 @@ function groupRow(g) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'grp-item';
+  row.dataset.gid = g.gid;
   row.appendChild(previewMarkerEl(g, 1));
 
   const mid = document.createElement('span');
@@ -166,18 +167,58 @@ function groupRow(g) {
   chev.textContent = '\u203a';
   row.appendChild(chev);
 
-  row.addEventListener('click', () => openGroupDetail(g.gid));
+  row.addEventListener('click', () => openGroupDetail(g.gid, true));
   return row;
 }
 
-function openGroupDetail(gid) {
+let groupListPosition = null;
+let groupReminderReturn = null;
+
+function rememberGroupControl(gid, control) {
+  groupReminderReturn = {gid, control, top:$('app-main').scrollTop};
+}
+
+// A direct link back from Reminders returns to the schedule section even
+// after the schedule editor has rebuilt the group card.
+function restoreGroupControl() {
+  const saved = groupReminderReturn;
+  if (!saved || saved.gid !== openGroupGid || $('view-settings').hidden || $('set-groups').hidden) return false;
+  groupReminderReturn = null;
+  const button = $('grp-detail').querySelector('.' + saved.control) || $('grp-detail').querySelector('.sch-edit');
+  $('app-main').scrollTop = saved.top;
+  button?.focus({preventScroll:true});
+  button?.scrollIntoView({block:'nearest'});
+  return true;
+}
+
+window.addEventListener('jabbity:view', ({detail:{from,to}}) => {
+  if (from !== 'reminders') return;
+  if (to === 'settings') requestAnimationFrame(restoreGroupControl);
+  else groupReminderReturn = null;
+});
+
+function openGroupDetail(gid, fromList = false) {
+  if (fromList) groupListPosition = $('app-main').scrollTop;
+  else if (gid !== openGroupGid) groupListPosition = null;
+  if (fromList || groupReminderReturn?.gid !== gid) groupReminderReturn = null;
   openGroupGid = gid;
   renderGroups();
+  if (!$('view-settings').hidden && !$('set-groups').hidden) {
+    if ($('set-search').value) showSetPage('Groups');
+    if (!restoreGroupControl()) $('app-main').scrollTop = 0;
+  }
 }
 
 function closeGroupDetail() {
-  openGroupGid = null;
+  const gid = openGroupGid;
+  openGroupGid = groupReminderReturn = null;
   renderGroups();
+  if (groupListPosition !== null && !$('set-groups').hidden && !$('view-settings').hidden) {
+    $('app-main').scrollTop = groupListPosition;
+    const row = [...$('grp-list').children].find(node => node.dataset.gid === gid);
+    row?.focus({preventScroll:true});
+  }
+  groupListPosition = null;
 }
 
 function renderGroups() {

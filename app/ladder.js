@@ -91,6 +91,7 @@ function ladderCells(row, rungs) {
      orphan shows the marker it HAD, so it reads as detached and pending rather than as a marker. */
   const showM = m => {
     if (m && m.id === NO_MARKER_ID) {
+      if (r?.all[0].pendingLocation) return 'Location needed';
       const d = r && r.all && r.all[0] && r.all[0].deadCopy;
       return d && d.name ? 'was ' + d.name : 'no marker';
     }
@@ -196,7 +197,7 @@ function renderRows(list, rows, opts) {
       const tint = tintOf(it.g);
       if (tint) li.style.setProperty('--gcol', tint);
     }
-    if (it.m && !shownIds.has(it.m.id)) li.classList.add('lad-offmap');
+    if (it.m && !it.orphan && !shownIds.has(it.m.id)) li.classList.add('lad-offmap');
     /* flagged, per Hu: an orphan needs resolution, and the row has to look like it does */
     if (it.orphan) li.classList.add('lad-orphan');
     const cells = ladderCells(row, rungs);
@@ -311,7 +312,13 @@ function renderRows(list, rows, opts) {
       li.insertBefore(recordReminderButton(ref, true), li.querySelector('.lad-cell'));
     }
 
-    if (it.orphan && it.run) {
+    const attachment = it.orphan && it.run && (row.kind !== 'group' || row.rule.group);
+    const pending = attachment && it.run.all[0].pendingLocation;
+    if (pending) {
+      li.dataset.pendingEid = it.run.eid;
+      li.addEventListener('click', () => placePendingRecord(it.run.eid));
+      li.title = 'Place a marker for this completed record';
+    } else if (attachment) {
       // The sentinel cannot be placed, focused or edited as a real marker.
       li.addEventListener('click', () => attachOrphans(it.run));
       li.title = 'Press to attach the detached records to a marker';
@@ -342,7 +349,7 @@ function renderRows(list, rows, opts) {
 
     // Give each action its own keyboard target. Making the whole row a
     // button would bury the selection and date controls in its accessible name.
-    const action = it.orphan ? 'Attach record'
+    const action = pending ? 'Place marker' : attachment ? 'Attach record'
       : o.onOpen ? (it.m && it.m.id !== NO_MARKER_ID ? 'Open marker' : '')
       : row.kind === 'group' ? 'Toggle group'
       : row.kind === 'marker' ? 'Find marker' : it.run ? 'Edit record' : '';

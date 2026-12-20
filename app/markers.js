@@ -110,13 +110,18 @@ function addEntry(xPct, yPct, opts) {
      numbers hold still and the number tells you where in the course you are. Placing a
      fourth marker on a course of three used to leave two of them wearing the number 1. */
   const cdG = groupById(opts?.gid || state.settings.activeGid) || homeGroup();
+  const pending = opts?.pendingEvent;
+  if (pending && (!opts.noEvent || pendingRecord(pending.eid) !== pending || pending.gid !== cdG.gid ||
+      !['series','countdown'].includes(cdG.type))) return null;
+  if (cdG.type === 'countdown') cdG.courseProgress = courseProgress(cdG);
   if (!opts?.noEvent && !canRecordInGroup(cdG)) return null;
   if (isCircuit(cdG) && !checkSiteCapacity(cdG, 1)) return null;
-  if (cdG && cdG.type === 'countdown' && countdownDone(cdG)
+  if (!pending && cdG.type === 'countdown' && countdownDone(cdG)
       && Number.isFinite(xPct) && !(opts && opts.gid && opts.gid !== cdG.gid)) {
     return reuseCountdownMarker(cdG, xPct, yPct, opts);
   }
-  state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
+  const commit = beginMapActivity(cdG);
+  if (!pending?.placeSeq) state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
   const hasPos = Number.isFinite(xPct);
   const at0 = new Date().toISOString();
   const e = {
@@ -128,22 +133,43 @@ function addEntry(xPct, yPct, opts) {
     x: hasPos ? round2(clamp(xPct, 0, 100)) : null,
     y: hasPos ? round2(clamp(yPct, 0, 100)) : null,
     label: '', note: '', look: null, size: null,
-    seq: state.settings.placeSeq, pin: null, archived: false,
+    seq: pending?.placeSeq || state.settings.placeSeq, pin: null, archived: false,
     gid: null                     // set below - C4: a marker always belongs to a group
   };
   e.gid = cdG.gid;
   // FEAT-26: through the one join door - pin clash, rotation enrolment, events' gid
   assignGroup(e, e.gid);
-  state.entries.unshift(e); // rung 1; everything else shifts down
+  if (pending) {
+    // Preserve the order reserved at completion even if markers are placed
+    // out of order. Do not disturb the relative order of other markers.
+    let index = 0;
+    state.entries.forEach((prior, i) => {
+      if (!prior.archived && prior.gid === e.gid && prior.seq > e.seq) index = i + 1;
+    });
+    state.entries.splice(index, 0, e);
+    const links = [...state.responses, ...(cdG.followUps || [])].filter(r => r.eid === pending.eid);
+    const previous = links.map(r => r.mid);
+    const prior = {...pending};
+    links.forEach(r => { r.mid = e.id; });
+    Object.assign(pending,{mid:e.id,pendingLocation:false,placedAt:at0});
+    if (!commit(() => {
+      state.entries.splice(index, 1);
+      delete pending.placedAt;
+      delete pending.deadCopy;
+      Object.assign(pending,prior);
+      links.forEach((r,i) => { r.mid = previous[i]; });
+    })) return null;
+  } else {
+    state.entries.unshift(e);
+    // Circuit layout and Tally placement create just a marker.
+    if (!opts?.noEvent) addEvent(e, { at:e.created });
+    if (!commit(() => state.entries.shift())) return null;
+  }
   pulseId = e.id;
   setActive(e.id);
   if (hasPos) { hotId = e.id; clearTimeout(hotTimer); hotTimer = setTimeout(() => { hotId = null; }, 8000); }
   placePopId = null;   // a new marker owns the popup; never leave it pointing at the old one
-  /* THE GOLDEN SET: placing records an event too - EXCEPT the circuit layout state and a tally
-     placement, which pass noEvent and create a marker alone. The event is stamped with the
-     marker's own placement time so the two agree to the millisecond. */
-  if (!(opts && opts.noEvent)) addEvent(e, { at: e.created });
-  save(); renderAll();
+  renderAll();
   // G2: the popup no longer appears on placement. A toast naming the group replaces the
   // only confirmation you had that a marker was recorded, and it carries Undo.
   if (hasPos && !(opts && opts.quiet)) {
@@ -376,16 +402,20 @@ function countdownReuseTarget(g) {
    is addEntry's own housekeeping, kept in step with it deliberately. */
 function reuseCountdownMarker(g, x, y, opts) {
   const e = countdownReuseTarget(g);
-  if (!e || (!opts?.noEvent && !addEvent(e))) return null;
+  if (!e) { toast('This course is complete. Extend it in Groups before adding another step.'); return null; }
+  const commit = beginMapActivity(g);
+  const prior = {side:e.side,x:e.x,y:e.y};
+  if (!opts?.noEvent && !addEvent(e)) return null;
   e.side = side;
   e.x = round2(clamp(x, 0, 100));
   e.y = round2(clamp(y, 0, 100));
+  if (!commit(() => Object.assign(e,prior))) return null;
   pulseId = e.id;
   setActive(e.id);
   hotId = e.id; clearTimeout(hotTimer); hotTimer = setTimeout(() => { hotId = null; }, 8000);
   placePopId = null;   // a reuse owns the popup too; never leave it pointing at the old marker
   invalidateSlots();
-  save(); renderAll();
+  renderAll();
   /* toastU, not toast: this is the ONE placement that overwrites. The position this marker held
      on the last lap is not recoverable any other way, so the way back is offered where the
      overwrite is announced. */
@@ -400,7 +430,7 @@ function countdownDone(g) {
   if (!g || g.type !== 'countdown') return false;
   const total = Number.isFinite(g.start) ? g.start : 0;
   if (!total) return false;
-  return seriesActives().filter(e => e.gid === g.gid).length >= total;
+  return courseProgress(g) >= total;
 }
 
 function cycle(list, idx) { return list[((idx % list.length) + list.length) % list.length]; }
@@ -416,6 +446,26 @@ let slotCache = null;
 
 function invalidateSlots() { slotCache = null; groupCountCache = null; }
 
+// Pending completions reserve their place in the numbering without adding
+// a visible marker. Keep any user-defined ladder order for descending Series.
+function numberedOrder(g, list, pending) {
+  const bySequence = (a,b) => (a.seq || 0) - (b.seq || 0);
+  if (g?.type === 'countdown' || orderingOf(g) === 'increasing') {
+    return list.concat(pending || []).sort(bySequence);
+  }
+  if (!pending) return list;
+  // Inserting a pending marker puts it after all later markers in this
+  // group. Merge from the bottom to apply the same rule in one pass.
+  const order = [];
+  pending.sort(bySequence);
+  let index = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    while (pending[index] && pending[index].seq < list[i].seq) order.push(pending[index++]);
+    order.push(list[i]);
+  }
+  return order.concat(pending.slice(index)).reverse();
+}
+
 /* F1/F2: numbering runs PER GROUP. "The next integer" in the copy rule means the next one
    in the incoming marker's own group, which is also what keeps two groups from disturbing
    each other's numbers. A pinned marker reserves its number within its own group only. */
@@ -428,16 +478,19 @@ function slots() {
     if (!byGroup.has(k)) byGroup.set(k, []);
     byGroup.get(k).push(e);
   }
+  const unplaced = new Map();
+  for (const ev of state.events) {
+    if (!ev.pendingLocation || !ev.placeSeq || !byGroup.has(ev.gid)) continue;
+    if (!unplaced.has(ev.gid)) unplaced.set(ev.gid, []);
+    unplaced.get(ev.gid).push({seq:ev.placeSeq});
+  }
   for (const [gid, list] of byGroup) {
     const g = gid ? groupById(gid) : null;
     /* A COUNTDOWN IS WALKED ALONG ITS COURSE. "Starts at its start, each next one lower" is
        about the order they were PLACED, so a countdown always walks placement order and its
        ordering decides only which way the numbers run. A series walks the ladder when it is
        decreasing, because there the newest is meant to be first. */
-    const byPlacement = () => list.slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
-    const order = (g && g.type === 'countdown') ? byPlacement()
-                : orderingOf(g) === 'increasing' ? byPlacement()
-                : list;
+    const order = numberedOrder(g, list, unplaced.get(gid));
     const reserved = new Set(list.filter(e => Number.isFinite(e.pin)).map(e => e.pin));
     /* Q6/Q8: the group's own ladder - position 1 is this GROUP's newest, whatever the ordering
        does to the numbering order. The per-group position rule and the per-group map cap both
@@ -475,7 +528,7 @@ function slots() {
         if (num === last) break;
         last = num;
       } while (reserved.has(num));
-      map.set(e.id, { num, idx: i - 1, gid, gpos });
+      if (e.id) map.set(e.id, { num, idx: i - 1, gid, gpos });
     }
   }
   slotCache = map;

@@ -1,4 +1,4 @@
-/* Jabbity schema 12. The log, portable backups and undo all pass through the
+/* Jabbity schema 13. The log, portable backups and undo all pass through the
    same decoder. localStorage is the authoritative copy for this installation. */
 'use strict';
 
@@ -87,6 +87,7 @@ function cleanRotation(g, type) {
   const out = {
     order: ordIn.slice(-MAX_ORDER),          // B4: the NEWEST survive a trim, not the oldest
     lastId: typeof src.lastId === 'string' ? src.lastId : null,
+    skipId: typeof src.skipId === 'string' && ordIn.includes(src.skipId) ? src.skipId : null,
     /* THE GOLDEN SET (REF-33): a circuit is in exactly one of two states. PLACING lays the ring
        out and records no events; RUNNING is the loop, where clicking a marker records one and
        moves the next and last round. `target` is the known count, or null for "keep going until
@@ -115,7 +116,11 @@ function cleanTallyCfg(t) {
   };
 }
 
-function cleanGroups(arr) {
+function cleanGroups(arr, entries = []) {
+  // Before schema 13, the number of active markers was the course progress.
+  // Reused markers can have several events, so counting taps would invent steps.
+  const activeCounts = new Map();
+  for (const m of entries) if (!m.archived) activeCounts.set(m.gid, (activeCounts.get(m.gid) || 0) + 1);
   if (!Array.isArray(arr)) return [];
   const seen = new Set();
   if (arr.length > MAX_GROUPS) noteTrim(arr.length - MAX_GROUPS + ' group(s)');  // B4: never silent
@@ -151,6 +156,7 @@ function cleanGroups(arr) {
         : g.suppress,
       /* the course total is the countdown's and nothing else's */
       start: type === 'countdown' ? g.start : null,
+      courseProgress: type === 'countdown' ? (g.courseProgress ?? activeCounts.get(gid) ?? 0) : null,
       /* the loop and the laps are the circuit's */
       /* THE RING'S ONE ANSWER. A non-circuit carries the default and never reads it. */
       loop: type === 'circuit' ? g.loop : 'continuous',
@@ -205,7 +211,7 @@ function homeOrphans() {
 
 function defaultState() {
   return { schema: SCHEMA, entries: [], events: [], settings: defaultSettings(),
-           groups: [], styles: [], rules: [], occurrences: [] };
+           groups: [], styles: [], rules: [], occurrences: [], responses: [] };
 }
 
 function cleanEvents(raw, entries, groups) {
@@ -245,7 +251,7 @@ function cleanEvents(raw, entries, groups) {
        sentinel here, and hand the resolved value in. */
     const rawMid = typeof x.mid === 'string' && x.mid ? x.mid : null;
     const mid = rawMid && known.has(rawMid) ? rawMid : (rawMid ? NO_MARKER_ID : null);
-    const dead = (x.deadCopy && typeof x.deadCopy === 'object') ? x.deadCopy
+    const dead = x.pendingLocation ? null : (x.deadCopy && typeof x.deadCopy === 'object') ? x.deadCopy
                : (mid === NO_MARKER_ID && rawMid ? { id: rawMid } : undefined);
 
     const ev = Jab.clean('event', Object.assign({}, x, {
@@ -255,7 +261,7 @@ function cleanEvents(raw, entries, groups) {
       eid: typeof x.eid === 'string' && x.eid ? x.eid : newEid()
     }), ctx);
     if (!ev) continue;                       // no date, or no id: not a record
-    if (mid === NO_MARKER_ID) ev.mid = NO_MARKER_ID;
+    if (mid === NO_MARKER_ID || ev.pendingLocation) ev.mid = NO_MARKER_ID;
     // Count using the same group membership the event will have after restore.
     const parent = byMarker.get(mid);
     if (parent) ev.gid = parent.gid;
@@ -334,6 +340,10 @@ function cleanView(v) {
 function applySettings(obj, t) {
   if (!obj) return;
   if (THEMES.includes(obj.theme)) t.theme = obj.theme;
+  if (obj.snooze != null) t.snooze = Jab.clean('snooze', obj.snooze) || t.snooze;
+  for (const type of Jab.vocab.TYPES) {
+    if (typeof obj.reviewSkips?.[type] === 'boolean') t.reviewSkips[type] = obj.reviewSkips[type];
+  }
   if (Number.isFinite(obj.seq)) t.seq = obj.seq;
   if (obj.view) { t.view = { front: cleanView(obj.view.front), back: cleanView(obj.view.back) }; }
   for (const k of ['showLabel', 'showDate', 'showTime', 'autoBackupOn']) {
@@ -396,10 +406,23 @@ function applySettings(obj, t) {
   if (Number.isFinite(obj.changesSince)) t.changesSince = Math.max(0, Math.round(obj.changesSince));
 }
 
+// A log usually shares a single zone across many reminders. Validate it
+// once per session to avoid building date formatters on every save.
+const verifiedScheduleZones = new Set();
+function validScheduleZone(zone) {
+  if (zone === undefined || verifiedScheduleZones.has(zone)) return true;
+  if (typeof zone !== 'string' || !zone || zone.length > Jab.def('schedule').fields.timeZone.max) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    verifiedScheduleZones.add(zone);
+    return true;
+  } catch (err) { return false; }
+}
+
 // Reject malformed reminders before schema defaults or list limits can
 // silently invent a new due time, reactivate a deleted slot or truncate a list.
 // Pre-reminder schema 12 groups have no followUps, changes or sid fields.
-function validateStoredReminders(groups, occurrences) {
+function validateStoredReminders(groups, occurrences, responses = [], events = [], settings = {}) {
   const reminderIds = new Set();
   const isId = x => typeof x === 'string' && x.trim().length > 0;
   const dateOk = x => typeof x === 'string' && Number.isFinite(Date.parse(x));
@@ -417,8 +440,25 @@ function validateStoredReminders(groups, occurrences) {
     const day = new Date(date + 'T00:00:00Z');
     return Number.isFinite(day.getTime()) && day.toISOString().startsWith(date);
   }
+  const validSnooze = cfg => cfg == null || !!Jab.clean('snooze', cfg);
+  const validId = v => v == null || isId(v);
+  const validText = (v, max) => v == null || (typeof v === 'string' && v.length <= max);
+  const validInt = (v, min, max) => v == null || (Number.isSafeInteger(v) && v >= min && v <= max);
+  if (!validSnooze(settings.snooze) || (settings.reviewSkips != null &&
+      (typeof settings.reviewSkips !== 'object' || Array.isArray(settings.reviewSkips) ||
+        Jab.vocab.TYPES.some(k => k in settings.reviewSkips && typeof settings.reviewSkips[k] !== 'boolean')))) {
+    throw new Error('Invalid reminder defaults');
+  }
   function validateSchedule(sc) {
-    if (!sc || (sc.sid != null && !isId(sc.sid)) || !dateOk(sc.startAt)
+    if (!sc || !validId(sc.sid) || !dateOk(sc.startAt)
+        || !validSnooze(sc.snooze) || !validId(sc.targetMid)
+        || !validScheduleZone(sc.timeZone)
+        || (sc.needsTypeReview !== undefined && typeof sc.needsTypeReview !== 'boolean')
+        || (sc.needsTypeReview && !sc.pausedAt)
+        || (sc.purpose !== undefined && !timing.purpose.values.includes(sc.purpose))
+        || (sc.amountMode !== undefined && !timing.amountMode.values.includes(sc.amountMode))
+        || (sc.amountMode === 'fixed' && sc.amount == null)
+        || !validInt(sc.amount, 1, Jab.limits.TALLY_MAX) || !validText(sc.unit, Jab.limits.UNIT_MAX)
         || !Array.isArray(sc.repeats) || !sc.repeats.length || sc.repeats.length > Jab.limits.MAX_REPEATS
         || (sc.anchor !== undefined && !timing.anchor.values.includes(sc.anchor))
         || (sc.dayClock !== undefined && !timing.dayClock.values.includes(sc.dayClock))
@@ -450,6 +490,10 @@ function validateStoredReminders(groups, occurrences) {
     }
   }
   for (const g of groups) {
+    if (!validSnooze(g.snooze) || !validInt(g.courseProgress, 0, Jab.limits.COUNTDOWN_MAX) ||
+        !validId(g.rotation?.skipId) || (g.reviewSkips != null && typeof g.reviewSkips !== 'boolean')) {
+      throw new Error('Invalid group progress or reminder rules');
+    }
     if (g.schedule != null) validateSchedule(g.schedule);
     if (g.followUps === undefined) continue;
     if (!Array.isArray(g.followUps) || g.followUps.length > Jab.limits.MAX_FOLLOW_UPS) {
@@ -464,6 +508,30 @@ function validateStoredReminders(groups, occurrences) {
       reminderIds.add(reminder.rid);
       validateSchedule(reminder.schedule);
     }
+  }
+  const groupTypes = new Map(groups.map(g => [g.gid, g.type]));
+  for (const v of events) {
+    if ((v.pendingLocation != null && typeof v.pendingLocation !== 'boolean')
+        || (v.pendingLocation && ((v.mid && v.mid !== NO_MARKER_ID) || v.placedAt != null
+          || !['series', 'countdown'].includes(groupTypes.get(v.gid))))
+        || !validInt(v.placeSeq, 0, Number.MAX_SAFE_INTEGER) || !validInt(v.courseStep, 1, Jab.limits.COUNTDOWN_MAX)
+        || (v.placedAt != null && !instant(v.placedAt))) throw new Error('Invalid placement');
+  }
+  if (!Array.isArray(responses)) throw new Error('Missing response history');
+  const responseIds = new Set();
+  for (const r of responses) {
+    if (!r || !isId(r.id) || responseIds.has(r.id) || !groupTypes.has(r.gid)
+        || !validId(r.sid) || !validId(r.rid) || !validId(r.mid) || !validId(r.eid)
+        || !kinds.includes(r.kind) || !instant(r.at) || !instant(r.when) || !instant(r.changedAt)
+        || (r.skippedAt != null && !instant(r.skippedAt))
+        || (r.kind === 'snoozed' || r.kind === 'moved' ? !instant(r.to) : r.to != null)
+        || (r.review !== undefined && typeof r.review !== 'boolean')
+        || !validText(r.title, Jab.limits.FOLLOW_UP_TITLE_MAX) || !validText(r.unit, Jab.limits.UNIT_MAX)
+        || !validInt(r.step, 1, Jab.limits.COUNTDOWN_MAX) || !validInt(r.lap, 1, Jab.limits.LOOPS_DONE_MAX)
+        || !validInt(r.pos, 1, Jab.limits.MAX_ORDER) || !validInt(r.amount, 1, Jab.limits.TALLY_MAX)) {
+      throw new Error('Invalid or duplicate response');
+    }
+    responseIds.add(r.id);
   }
   // Older answers may refer to a schedule that was removed or replaced.
   for (const answer of occurrences) {
@@ -500,7 +568,7 @@ function decodeRecords(src) {
       throw new Error('Invalid record date or amount');
     }
   }
-  validateStoredReminders(src.groups, src.occurrences);
+  validateStoredReminders(src.groups, src.occurrences, src.responses, src.events, src.settings);
   for (const g of src.groups) {
     if (g.type != null && !Jab.vocab.TYPES.includes(g.type)) throw new Error('Unknown group type');
   }
@@ -508,7 +576,7 @@ function decodeRecords(src) {
     throw new Error('Missing groups');
   }
   const entries = sanitizeEntries(src.entries);
-  const groups = cleanGroups(src.groups);
+  const groups = cleanGroups(src.groups, entries);
   const rules = cleanRuleList(src.rules);
   const styles = cleanStyleList(src.styles, rules);
   const events = cleanEvents(src.events, entries, groups);
@@ -519,7 +587,14 @@ function decodeRecords(src) {
     return live.has(o.gid);
   });
   const occurrences = cleanOccurrences(answers, groups, events);
-  const out = { entries, events, groups, rules, styles, occurrences };
+  const responses = (src.responses || []).map(raw => {
+    const row = Jab.clean('response', raw);
+    for (const key of ['at', 'when', 'changedAt', 'skippedAt', 'to']) {
+      if (row[key]) row[key] = new Date(row[key]).toISOString();
+    }
+    return row;
+  });
+  const out = { entries, events, groups, rules, styles, occurrences, responses };
   for (const key of Object.keys(ids)) {
     const expected = key === 'occurrences' ? answers : src[key];
     if (out[key].length !== expected.length) throw new Error('Invalid or excessive ' + key);
@@ -532,6 +607,9 @@ function decodeStore(src) {
   if (!src.settings || typeof src.settings !== 'object' || Array.isArray(src.settings)) {
     throw new Error('Missing settings');
   }
+  if ((src.store ?? src.schema) === SCHEMA && !Array.isArray(src.responses)) {
+    throw new Error('Missing reminder responses');
+  }
   const s = Object.assign(defaultState(), decodeRecords(src));
   applySettings(src.settings, s.settings);
   return s;
@@ -543,7 +621,7 @@ function load() {
     if (storedBaseline === null) return defaultState();
     const parsed = JSON.parse(storedBaseline);
     if (parsed.schema > SCHEMA) storeTooNew = true;
-    else if (parsed.schema !== SCHEMA) storeTooOld = true;
+    else if (!acceptsStoreVersion(parsed.schema)) storeTooOld = true;
     else return decodeStore(parsed);
   } catch (err) {
     if (storedBaseline === undefined) storageWarned = true;
@@ -584,7 +662,7 @@ function refreshDeadCopies() {
 
 function save(options) {
   if (storeRefused()) { syncSaveBanner(); return false; }
-  try { validateStoredReminders(state.groups, state.occurrences); }
+  try { validateStoredReminders(state.groups, state.occurrences, state.responses, state.events, state.settings); }
   catch (err) {
     if (!options?.transactional) {
       reminderSaveBlocked = storageWarned = true;
