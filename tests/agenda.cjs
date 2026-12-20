@@ -38,7 +38,7 @@ async function check(engine) {
     await page.selectOption('#reminder-ends','count');
     await page.fill('#reminder-count','5');
     await tap('#reminder-save');
-    assert.equal(await list.count(),5);
+    assert.equal(await list.count(),1);
     const baseline=await slots();
     assert.equal(baseline.length,5);
     assert.deepEqual(await page.evaluate(()=>[state.groups[0].followUps[0].eid===state.events[0].eid,state.events.length]),[true,1]);
@@ -49,8 +49,9 @@ async function check(engine) {
     await page.reload();
     await tap('#tab-reminders');
     assert.deepEqual(await slots(),snoozed);
-    assert.match(await list.first().innerText(),/Snoozed/);
+    assert.doesNotMatch(await list.first().innerText(),/Snoozed|Manage|Open group/);
     await manage();
+    assert.match(await list.first().innerText(),/Snoozed/);
     await page.fill('.move-time',times[1]);
     await tap('.agenda-move button');
     await tap('#confirm-no');
@@ -120,9 +121,9 @@ async function check(engine) {
       g.schedule=Jab.clean('schedule',{startAt:new Date(Date.now()+3600000).toISOString(),dayClock:'local'});
       save();
     });
-    assert.equal(await list.count(),20);
-    await tap('.agenda-more');
-    assert.equal(await list.count(),40);
+    assert.equal(await list.count(),1);
+    assert.equal(await page.locator('.agenda-more').count(),0);
+    assert.equal((await slots()).length,60,'collapsed list leaves the scheduling horizon intact');
     const jump=await page.evaluate(()=>toLocalInput(new Date(Date.now()+90*86400000).toISOString()).slice(0,10));
     await page.fill('.agenda-filters input',jump);
     assert.equal(await list.first().locator('time').evaluate(el=>toLocalInput(el.dateTime).slice(0,10)),jump);

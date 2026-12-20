@@ -1,4 +1,4 @@
-/* Jabbity schema 14. The log, portable backups and undo all pass through the
+/* Jabbity schema 15. The log, portable backups and undo all pass through the
    same decoder. localStorage is the authoritative copy for this installation. */
 'use strict';
 
@@ -338,8 +338,19 @@ function cleanView(v) {
   };
 }
 
+// Reusable adjustments contain no dates, markers, group identifiers or
+// links to a past selection. Only the actual occurrence has that identity.
+function validFuturePresets(items) {
+  return Array.isArray(items) && items.length<=8 && items.every(item=>
+    item && typeof item==='object' && Object.keys(item).length===2 &&
+    (item.kind==='shift' && Number.isSafeInteger(item.value) && item.value!==0 &&
+       Math.abs(item.value)<=Jab.limits.SNOOZE_MINUTES_MAX ||
+     item.kind==='clock' && typeof item.value==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(item.value)));
+}
+
 function applySettings(obj, t) {
   if (!obj) return;
+  if (validFuturePresets(obj.futurePresets)) t.futurePresets=obj.futurePresets.map(({kind,value})=>({kind,value}));
   if (THEMES.includes(obj.theme)) t.theme = obj.theme;
   if (obj.snooze != null) t.snooze = Jab.clean('snooze', obj.snooze) || t.snooze;
   for (const type of Jab.vocab.TYPES) {
@@ -445,6 +456,9 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
   const validId = v => v == null || isId(v);
   const validText = (v, max) => v == null || (typeof v === 'string' && v.length <= max);
   const validInt = (v, min, max) => v == null || (Number.isSafeInteger(v) && v >= min && v <= max);
+  if (settings.futurePresets!==undefined && !validFuturePresets(settings.futurePresets)) {
+    throw new Error('Invalid future adjustment presets');
+  }
   if (!validSnooze(settings.snooze) || (settings.reviewSkips != null &&
       (typeof settings.reviewSkips !== 'object' || Array.isArray(settings.reviewSkips) ||
         Jab.vocab.TYPES.some(k => k in settings.reviewSkips && typeof settings.reviewSkips[k] !== 'boolean')))) {
@@ -491,6 +505,7 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
     }
   }
   for (const g of groups) {
+    if (g.notes!=null && typeof g.notes!=='string') throw new Error('Invalid group notes');
     if (!validSnooze(g.snooze) || !validInt(g.courseProgress, 0, Jab.limits.COUNTDOWN_MAX) ||
         !validId(g.rotation?.skipId) || (g.reviewSkips != null && typeof g.reviewSkips !== 'boolean')) {
       throw new Error('Invalid group progress or reminder rules');

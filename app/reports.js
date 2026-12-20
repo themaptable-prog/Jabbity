@@ -438,7 +438,7 @@ function csvEscape(v) {
 function reportFigure(sideName, dIn) {
   const d = dIn || reportData();
   const only = new Set(d.markers.map(m => m.id));
-  const markup = stageSvgMarkup(sideName, true, only);
+  const markup = stageSvgMarkup(sideName, true, only, d.events);
   /* how many of THIS SIDE's markers the picture could not carry. A marker on the other side is
      not missing - it is on the other figure - so it is not counted here. */
   const mine = d.markers.filter(m => m.side === sideName);
@@ -463,8 +463,8 @@ function runPngExport(sideName) {
      the report's own list - one page, two answers, which is the fault this whole beat is about.
      It stays opaque: the card's figure is transparent so it wears the card's theme, and an image
      file has no card behind it. */
-  const svg = stageSvgMarkup(sideName, false,
-    new Set(reportData().markers.map(m => m.id)));
+  const d = reportData();
+  const svg = stageSvgMarkup(sideName, false, new Set(d.markers.map(m => m.id)), d.events);
   const blob = new Blob([svg], { type: 'image/svg+xml' });
   const url = URL.createObjectURL(blob);
   const img = new Image();

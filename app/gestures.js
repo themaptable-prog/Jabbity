@@ -204,6 +204,7 @@ stage.addEventListener('pointerup', evt => {
     return;
   }
   if (p.moved || p.lpFired) return;
+  if (hiddenPlacementGroup()) { openBodyGroupPicker(); return; }
   if (pendingPlacement) {
     if (measure.mode !== 'off') toast('Turn off Measure before placing this record.');
     else placePendingAt(pendingPlacement, toScene(evt));
@@ -225,7 +226,14 @@ stage.addEventListener('pointerup', evt => {
    rule: clickIntent decides, the feedback line reads its text, and the two click routes switch
    on its kind. If the line is right, the dispatch is right, because they are the same answer.
    `id` is the marker under the pointer, or null for empty space. */
+function hiddenPlacementGroup() {
+  const gid = pendingPlacement ? pendingRecord(pendingPlacement)?.gid : movingId && byId(movingId)?.gid;
+  return gid && !groupShown(gid) ? groupById(gid) : null;
+}
+
 function clickIntent(id) {
+  const hidden = hiddenPlacementGroup();
+  if (hidden) return {kind:'choose-group', text:'Show ' + hidden.name + ' to place the marker'};
   if (pendingPlacement) return { kind:'pending-location',
     text:'Tap the map to add a location to the completed record' };
   const te = id ? byId(id) : null;
@@ -234,7 +242,7 @@ function clickIntent(id) {
 
   /* the golden set's ONE exception, and it is tested before the marker's own group: while the
      ACTIVE group is laying out a circuit, ANY marker offers to end that layout. */
-  if (te && circuitPlacing(actG)) {
+  if (te && circuitPlacing(actG) && groupShown(actG.gid)) {
     return { kind: 'close-circuit', g: actG, e: te,
       text: 'Tap any marker to close the ' + nameOf(actG) + ' circuit at ' +
         actG.rotation.order.length + ' marker' + (actG.rotation.order.length === 1 ? '' : 's') };
@@ -273,7 +281,10 @@ function clickIntent(id) {
   // empty space: the ACTIVE group answers, because this is where a new marker goes
   if (measure.mode !== 'off') return { kind: 'busy', text: 'The measure tool is using the map' };
   if (replay.on) return { kind: 'busy', text: 'Replay is using the map' };
-  if (actG && actG.type === 'tally') {
+  if (!actG || !groupShown(actG.gid)) {
+    return { kind:'choose-group', text:actG ? 'Group off · Tap to choose a group' : 'Tap to choose a group' };
+  }
+  if (actG.type === 'tally') {
     return { kind: 'tally-marker', g: actG,
       text: 'Tap to add a new marker to ' + nameOf(actG) + ' — no event is recorded' };
   }
@@ -281,7 +292,7 @@ function clickIntent(id) {
     if (actG.loop === 'complete') return { kind: 'circuit-done', g: actG, text: circuitDoneText(actG) };
     if (circuitPlacing(actG)) {
       return { kind: 'circuit-place', g: actG,
-        text: 'Adding markers to ' + nameOf(actG) + ' — no events recorded. Tap a marker to close the circuit, or press any group' };
+        text: 'Adding markers to ' + nameOf(actG) + ' · Tap a marker to finish layout' };
     }
     /* IT SAID "is complete" HERE, meaning its LAY-OUT is finished - and the loop state now
        uses complete to mean the run has ended and takes no more work. One word, two opposite
@@ -300,7 +311,7 @@ function clickIntent(id) {
       ? 'Tap to place a site and enter an amount'
       : 'Tap to place a site and record ' + quantityText(quantityOf(actG, null)) };
   }
-  return { kind: 'series-place', g: actG, text: 'Tap to add a new marker and event' };
+  return { kind: 'series-place', g: actG, text: 'Tap to log a site' };
 }
 
 /* WHAT A FINISHED RING SAYS, in one place because it is said in three: the intent line before
@@ -325,7 +336,7 @@ function renderClickIntent() {
    running -> record an event and advance the ring; placing -> offer to close the circuit. */
 function clickOnMarker(id, evt) {
   const te = byId(id);
-  if (!te) return;
+  if (!te || !groupShown(te.gid)) return;
   /* activeId is declared "the marker last touched or changed" and clickOnMarker was not one of
      setActive's callers - so the ring moved when you PLACED, duplicated, or opened a marker's
      page or menu, and not when you touched one on the map. The most ordinary gesture there is
@@ -369,6 +380,7 @@ function clickOnSpace(evt) {
   // E3: with a tally group selected, tapping the body places NOTHING - a tally marker is
   // placed once, from its group card, and after that you tap the MARKER to count
   const activeG = state.settings.activeGid && groupById(state.settings.activeGid);
+  if (!activeG || !groupShown(activeG.gid)) { openBodyGroupPicker(); return; }
   if (tallyPlacing && activeG && activeG.gid === tallyPlacing) {
     tallyPlacing = null;                 // E3: placed once, from the card, then never again
     placeTallyHere(activeG, evt);
@@ -532,6 +544,7 @@ document.addEventListener('keydown', evt => {
   /* A16: the walkthrough is an overlay like any other and Escape had no way to dismiss it. */
   if (!$('confirm-overlay').hidden) { settleConfirm(false); return; }
   if (!$('wt-overlay').hidden) { closeWalkthrough(); return; }
+  if (window.bodyGroupPickerOpen?.()) { closeChooser(); return; }
   if (!$('filter-panel').hidden) { closeFilterPanel(); return; }
   if (!$('tally-value-pop').hidden) { closeTallyValuePop(false); return; }
   if (!$('place-pop').hidden) { closePlacePop(); return; }

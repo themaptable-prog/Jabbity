@@ -120,7 +120,8 @@
   }
   function routeWhenReady() {
     while (routes.length && !appLocked && !window.reminderEditing?.() &&
-        !window.quantityPromptOpen?.() && !window.updateDialogOpen?.() && $('wt-overlay').hidden &&
+        !window.quantityPromptOpen?.() && !window.bodyGroupPickerOpen?.() &&
+        !window.updateDialogOpen?.() && $('wt-overlay').hidden &&
         $('modal-overlay').hidden && $('confirm-overlay').hidden) {
       // Do not replace an override being typed with a second phone action.
       // Recheck the queued reply against the live record once editing ends.
@@ -180,6 +181,45 @@
     ? 'Alerts hide group names and notes. Complete, Snooze and Skip open Jabbity. Shared times or changed details need review first. Reopen Jabbity to refresh the next 60 alert times, especially after changing time zones. Phone settings can delay or silence an alert.'
     : 'For alerts with the app closed, use the Android or iPhone app. Calendar exports are static copies of up to 30 upcoming times. Replacing or pausing a schedule here will not update your calendar. Remove old copies before importing again.','hint');
   panel.append(top,list,note);
+  // Offer the relevant next step without asking the OS for permission just
+  // because a reminder was saved. The existing controls own all permission
+  // requests, including the separate Android precise-alarm setting.
+  const hint=$('alert-hint'), options=$('alert-options');
+  const reason=elem('span'), action=elem('strong');
+  function hintState() {
+    if (!enabled) return ['Phone alerts off','Set up',toggle];
+    if (error) return ['Check phone alerts','Review',retry];
+    if (!permission) return null;
+    if (permission!=='granted') return ['Alerts blocked','Review',prompt.hidden ? retry : prompt];
+    if (android && !exact) return ['Precise alarms off','Set up',timing];
+    return null;
+  }
+  function drawHint() {
+    if (!api) return;
+    const setup=hintState();
+    const now=new Date().toISOString();
+    hint.hidden=!setup || (!views.reminders.hidden && (options.hidden || options.open)) ||
+      !reminderSources().some(g=>(!enabled || !muted.has(g.gid)) && (nextDue(g,now) || currentDue(g,now)));
+    if (hint.hidden) return;
+    if (reason.textContent!==setup[0]) reason.textContent=setup[0];
+    if (action.textContent!==setup[1]) action.textContent=setup[1];
+  }
+  if (api) {
+    hint.append(reason,action);
+    hint.addEventListener('click',()=>{
+      const setup=hintState();
+      if (!setup || appLocked || window.reminderEditing?.()) return;
+      // Keep any amounts, dates and filters a user already entered in the agenda.
+      if (views.reminders.hidden) window.openReminders({alerts:true});
+      else options.open=true;
+      $('app-main').scrollTop=0;
+      const target=setup[2].disabled ? options.querySelector('summary') : setup[2];
+      target.focus();
+    });
+    const watch=new MutationObserver(drawHint);
+    watch.observe(options,{attributes:true,attributeFilter:['hidden','open']});
+    watch.observe(views.reminders,{attributes:true,attributeFilter:['hidden']});
+  }
   function draw() {
     if (!api) {
       title.textContent='In-app reminders';
@@ -188,19 +228,28 @@
     } else {
       title.textContent=error ? 'Check your reminders' : !enabled ? 'Phone alerts are off'
         : working ? 'Checking alerts…' : permission !== 'granted' ? 'Notifications blocked' : 'Phone alerts are on';
-      info.textContent=!enabled ? 'Turn on private alerts for all scheduled groups on this phone. You can mute individual groups below.'
-        : permission !== 'granted' ? 'Allow notifications for Jabbity in phone settings, then check again.'
+      info.textContent=!enabled ? 'Enable private phone alerts for reminders.'+
+          (android && !exact ? ' Then allow precise alarms for more reliable timing.' : '')+
+          ' You can mute individual groups below.'
+        : permission !== 'granted' ? permission.startsWith('prompt') ?
+          'Request permission and allow notifications for Jabbity.' :
+          'Allow notifications for Jabbity in phone settings, then choose Check again.'
         : (pending.length ? pending.length+' alert times queued. Next at '+dateLabel(pending[0])+'. '+(pending.length===size?'Reopen before '+dateLabel(pending[pending.length-1])+'. ':'') : 'No future alerts confirmed. ')
           + (android ? (exact ? 'Precise alarms allowed.' : 'Android may delay these alerts. Allow precise alarms to improve timing.') : '');
       toggle.textContent=enabled?'Turn off alerts':'Enable phone alerts';
-      toggle.disabled=working;
       test.hidden=!enabled || permission!=='granted';
-      test.disabled=working;
       timing.hidden=test.hidden || !android || exact;
       prompt.hidden=!enabled || !permission.startsWith('prompt');
       retry.hidden=!error && !enabled;
+      // Highlight the next setup step instead of highlighting Turn off alerts.
+      const primary=hintState()?.[2] || (test.hidden ? retry : test);
+      for (const b of actions.children) {
+        b.classList.toggle('primary',b===primary);
+        b.disabled=working;
+      }
       warning.textContent=error;
       result.textContent=testAt>Date.now()?'Test requested for '+fmtClock(testAt)+'. Lock the phone now to check delivery.':'';
+      drawHint();
     }
     $('alert-summary').textContent = !api ? 'Browser only' : error ? 'Check alerts' :
       !enabled ? 'Off' : permission !== 'granted' ? 'Blocked' : 'On · '+pending.length+' queued';
@@ -252,7 +301,7 @@
     }
     enabled=on;
     muted=set;
-    window.refreshReminders?.();
+    window.refreshReminders?.(true);
     request(true);
   }
   async function toggleAlerts(askAgain) {
@@ -264,7 +313,7 @@
       permission=status.display;
       remember(true,muted);
     } catch (_) { fail('Could not request notification permission. Check phone settings.'); }
-    finally { toggle.disabled=working; prompt.disabled=false; }
+    finally { toggle.disabled=prompt.disabled=working; }
   }
   function notification(id, at, body) {
     return {id,title:'Jabbity',body,foreground:true,isExactNotification:exact,
@@ -416,6 +465,7 @@
       if (document.hidden) return;
       if (api && enabled && pending.length && Date.parse(pending[0])<=Date.now()) request();
       else if (!panel.closest('[hidden]')) draw();
+      else if (!hint.hidden) drawHint();
     },30000);
   }
   document.addEventListener('visibilitychange',resume);

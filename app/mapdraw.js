@@ -119,3 +119,89 @@ function appendMarkerBody(g, f, r) {
     }
   }
 }
+
+// A report can contain a different set of records from the live map. A
+// replay can have two markers used at the same instant but on different steps.
+// Neither should display the value of a later, out-of-scope record.
+function markerLabelIndex(ix, reportEvents, timeline) {
+  if (Array.isArray(reportEvents)) return eventIndex(reportEvents);
+  if (!timeline.on) return ix;
+  const lastUse = new Map();
+  for (let i = 0; i <= timeline.i && i < timeline.steps.length; i++) {
+    const step = timeline.steps[i];
+    if (step.fire) lastUse.set(step.id, step.at);
+  }
+  return eventIndex(state.events.filter(v => Date.parse(v.at) <= lastUse.get(v.mid)));
+}
+
+// Measure without inserting text into the live stage and forcing layout for
+// each marker. The small central band keeps both halves of a value readable
+// across the edge of a shape and preserves the full decimal precision.
+let markerMeasureContext;
+function fitMarkerAmount(t, size, centre) {
+  markerMeasureContext ||= document.createElement('canvas').getContext('2d');
+  const ctx = markerMeasureContext;
+  if (ctx) ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+  const width = ctx ? ctx.measureText(t.textContent).width : t.textContent.length * size * .65;
+  const max = FIG_W * .74;
+  if (width > max) {
+    t.setAttribute('textLength', max);
+    t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  }
+  if (centre) {
+    const w = Math.min(width, max) + 6;
+    const band = svgEl('rect', { x: -w / 2, y: -size * .66, width: w, height: size * 1.32,
+      rx: 3, 'pointer-events': 'none' });
+    band.style.fill = centre.ring ? 'var(--bg2)' : centre.colour;
+    centre.g.appendChild(band);
+  }
+}
+
+function appendMarkerText(g, f, e, r, lines) {
+  const onFace = f.form === 'symbol' ? f.glyph : lines.centre ||
+    (markerNumberAt(f, e) === 'on' ? f.num : '');
+  if (f.form !== 'picture' && onFace) {
+    // A short, high-contrast band extends a small shape where necessary.
+    // Never truncate a unit, round an amount or reduce it to a tiny glyph.
+    const amount = !!lines.centre;
+    const size = amount ? clamp(r * .72, 10.5, 12) : r * (f.form === 'symbol' ? 1.15 : 1);
+    const t = svgEl('text', { class: 'glyph' + (amount ? ' marker-quantity' : ''),
+      x: 0, y: 0, dy: '0.36em', 'font-size': size });
+    const ring = f.shape === 'ring';
+    t.style.fill = ring ? f.colour : textOn(f.colour);
+    t.textContent = onFace;
+    if (amount) {
+      if (ring) t.style.fill = 'var(--fg)';
+      fitMarkerAmount(t, size, { g, ring, colour: f.colour });
+    }
+    g.appendChild(t);
+  }
+
+  // Keep labels clear of the active, next and last-use rings. With quantities
+  // off, preserve the original spacing of existing markers.
+  let gap = 0;
+  if (lines.amountAt) {
+    if (g.querySelector('.due-ring,.last-ring')) gap = 11;
+    else if (g.querySelector('.active-ring')) gap = 8;
+    else if (g.querySelector('.ring')) gap = 4.5;
+    if (lines.centre) gap += Math.max(0, 8 - r);
+  }
+  for (const slot of ['below', 'above']) {
+    const rows = lines[slot];
+    const below = slot === 'below';
+    rows.forEach((text, i) => {
+      const amount = lines.amountAt === slot && i === rows.length - 1;
+      const offset = r + gap + i * (lines.amountAt ? 13 : 7);
+      const size = !lines.amountAt ? 6 : amount ? 10.5 : 8;
+      const t = svgEl('text', { class: 'marker-text' + (amount ? ' marker-quantity' : ''),
+        x: 0, y: below ? offset + size + 1 : -offset - (lines.amountAt ? 5 : 3),
+        'font-size': size, 'paint-order': 'stroke' });
+      t.textContent = text;
+      if (amount) {
+        t.setAttribute('font-weight', '700');
+        fitMarkerAmount(t, size);
+      }
+      g.appendChild(t);
+    });
+  }
+}

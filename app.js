@@ -779,7 +779,7 @@ wireSizeHandle('size-h-right', (d, evt) => {
 /* placeTallyHere moved to app/gestures.js */
 /* nextDueId and lastUsedId stood here - the followed set's two indicator globals. Retired
    2026-08-26: the rings are derived per circuit inside renderStage, and no checkbox gates them. */
-function renderStage() {
+function renderStage(reportEvents) {
   /* ONE INDEX FOR THE WHOLE PAINT, built here and handed to everything below. This is the render
      the ruling was made for: it runs on every pointermove of a marker nudge, and at 200 markers
      with 8000 records and one age rule it walked the record list 800 times a frame - 6.4 million
@@ -789,6 +789,7 @@ function renderStage() {
      It lives exactly as long as this function does, which is the whole of R2: there is no
      invalidation step to forget, because there is nothing that outlives the paint. */
   const ix = eventIndex();
+  const labelIndex = markerLabelIndex(ix, reportEvents, replay);
   /* the intent line describes the STATE, so it repaints with the state. It hung off applyView -
      the camera - which a group change never calls, so switching to a tally group left the line
      still promising "a new marker and event". renderStage is what every state change goes
@@ -923,35 +924,8 @@ function renderStage() {
       g.appendChild(t);
     } else {
       appendMarkerBody(g, f, r);
-      /* the group's own copy: gL is declared further down, and the number drawn ON the face
-         has to obey the suppressor too or the setting would only half work */
-      const supN = numberSuppressed(e);
-      const onFace = f.form === 'symbol' ? f.glyph
-                   : (!supN && numberAt(f) === 'on') ? f.num : '';
-      if (onFace) {
-        const t = svgEl('text', { class: 'glyph', x: 0, y: 0, dy: '0.36em',
-                                  'font-size': r * (f.form === 'symbol' ? 1.15 : 1) });
-        t.style.fill = f.shape === 'ring' ? f.colour : textOn(f.colour);
-        t.textContent = onFace;
-        g.appendChild(t);
-      }
     }
-
-    // FEAT-11: optional label / date / time beneath the marker
-    const txt = markerTextLines(f, e, st, undefined, ix);
-    const anno = { above: txt.above };
-    const lines = txt.below;
-    lines.forEach((text, i) => {
-      const t = svgEl('text', { class: 'marker-text', x: 0, y: r + 7 + i * 7, 'font-size': 6 });
-      t.textContent = text;
-      g.appendChild(t);
-    });
-    /* above the marker, nearest line first - the slot the date and the number default to */
-    anno.above.forEach((text, i) => {
-      const t = svgEl('text', { class: 'marker-text', x: 0, y: -(r + 3) - i * 7, 'font-size': 6 });
-      t.textContent = text;
-      g.appendChild(t);
-    });
+    appendMarkerText(g, f, e, r, markerTextLines(f, e, st, undefined, labelIndex));
 
     g.appendChild(svgEl('circle', { class: 'hit', cx: 0, cy: 0, r: Math.max(r + 4, 9) }));
     layer.appendChild(g);
@@ -1518,7 +1492,7 @@ function inlineStageStyles(clone, original) {
   }
 }
 
-function stageSvgMarkup(sideName, transparent, only) {
+function stageSvgMarkup(sideName, transparent, only, reportEvents) {
   /* BUG-62 / BUG-60 / A22: an export is a report of the RECORD, not a photograph of the screen.
      This used to clone whatever renderStage last painted, so every session-only view control
      reached the PNG, the printed sheet and the snapshot: a hidden group vanished from the
@@ -1556,7 +1530,7 @@ function stageSvgMarkup(sideName, transparent, only) {
   const camCapped = mapDrawUncapped;
   mapDrawUncapped = true;
   if (sideName) side = sideName;
-  renderStage();
+  renderStage(reportEvents);
 
   const clone = stage.cloneNode(true);
   inlineStageStyles(clone, stage);

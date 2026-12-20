@@ -159,7 +159,7 @@ function groupRow(g) {
   if (state.settings.activeGid === g.gid) {
     const badge = document.createElement('span');
     badge.className = 'grp-item-badge';
-    badge.textContent = 'taking taps';
+    badge.textContent = groupShown(g.gid) ? 'active' : 'active · off';
     row.appendChild(badge);
   }
   const chev = document.createElement('span');

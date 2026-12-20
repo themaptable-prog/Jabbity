@@ -32,7 +32,7 @@ async function run(engine) {
     await page.reload();
     const migration=await page.evaluate(()=>[state.schema,storeRefused(),updateDataStatus()?.status,state.events.map(v=>[v.amount,v.quantity===undefined]),
       state.responses[0]?.eid===state.events[0]?.eid,!!state.events[0]?.pendingLocation,state.events[2]?.mid===NO_MARKER_ID]);
-    assert.deepEqual(migration,[14,false,'verified',[[1,true],[1,true],[1,true],[250,true]],true,true,true]);
+    assert.deepEqual(migration,[15,false,'verified',[[1,true],[1,true],[1,true],[250,true]],true,true,true]);
     const backup=async()=>{
       const [dl,ok]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>exportUpdateBackup())]);
       assert.equal(ok,true);
@@ -114,7 +114,7 @@ async function run(engine) {
       return [check.status,check.markers,check.records,check.pending,check.responses,check.reminders];
     }),['prepared',2,4,1,1,1]);
     const prepared=await backup();
-    assert.equal(prepared.store,14);assert.equal(prepared.events[0].quantity.unit,'mL');
+    assert.equal(prepared.store,15);assert.equal(prepared.events[0].quantity.unit,'mL');
     const simulateUpdate=()=>page.evaluate(()=>{
       const copy=JSON.parse(localStorage.getItem(UPDATE_COPY_KEY));
       copy.info.version='2026.12.20.1';

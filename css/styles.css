@@ -96,3 +96,29 @@
   #sty-detail-body .rule-row .cycle-ord { grid-column: 1; grid-row: 3; }
   #sty-detail-body .rule-row .btn:first-of-type { grid-column: 1 / -1; grid-row: 1; }
 }
+
+/* This separate layer keeps amounts readable on triangular and diamond
+   markers, whose face clips its own contents. */
+#rl-quantity-help { margin: 0; line-height: 1.45; }
+.mini-centre {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  max-width: 100%;
+}
+.mini-centre > * { grid-area: 1 / 1; }
+.mini-quantity {
+  z-index: 1;
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  border-radius: 4px;
+  padding: 1px 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: center;
+}
+#m-style-sample .mini-cell { max-width: 100%; }
+#m-style-sample .mini-anno { white-space: normal; overflow-wrap: anywhere; text-align: center; }

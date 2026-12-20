@@ -1,17 +1,30 @@
-/* The map strip is an in-app status display. Device notifications are scheduled
-   independently and don't rely on this visible-page refresh timer. */
+/* This is a summary only. Scheduling on the device still queues the full
+   alert horizon, including independent reminders at the same instant. */
 'use strict';
 
-function ignoreMissed(g, schedule, shown, target) {
-  // Two reminders can have the same displayed time after a move. Verify
-  // both times and the saved schedule, then answer only the original slot.
-  if (liveReminder(g)?.schedule !== schedule ||
-      !mapScheduleTimes(g).missedInstances.some(v => v.at === shown.at && v.when === shown.when)) {
-    renderSchedBanner();
-    return false;
+// Return the actionable turn even if a snooze moved it beyond a projection.
+// A blocked turn is never a promise that a particular marker is next.
+function agendaSummary(source,now=new Date().toISOString(),turn=undefined) {
+  if (scheduleStopped(source)) return null;
+  if (orderedReminder(source)) {
+    const active=turn===undefined?activeReminderStep(source,now):turn;
+    if (!active || !sameReminderTurn(source,active.at,active)) return null;
+    const {g,...slot}=active;
+    return slot;
   }
-  return window.answerReminder(g, shown.at, 'ignored', null,
-    { when:shown.when, sid:schedule.sid, mid:target?.mid, step:target?.step, pos:target?.pos, lap:target?.lap });
+  const times=collectReminderTimes(source,now,1,1);
+  return times.due[0] || times.upcoming[0] || null;
+}
+
+function manageAgendaSlot(source,slot) {
+  if (!slot || liveReminder(source)?.schedule!==source.schedule) {
+    renderSchedBanner();
+    toast('This reminder changed. Check its current time.');
+    return;
+  }
+  const when=Date.parse(slot.when);
+  window.openReminders({gid:source.gid,sourceId:source.rid||'primary',
+    mode:when<=Date.now()?'due':'upcoming',when,manageAt:slot.at});
 }
 
 let schedRefreshTimer;
@@ -27,73 +40,61 @@ window.addEventListener('pageshow', refreshScheduleStrip);
 window.addEventListener('pagehide', () => clearTimeout(schedRefreshTimer));
 
 function renderSchedBanner(nowIso) {
-  const host = $('sched-banner');
+  const host=$('sched-banner');
   if (!host) return;
-  const now = nowIso || new Date().toISOString();
-  const nowMs = Date.parse(now);
-  const rows = schedGroups(now, reminderSources());
-  const scroll = host.scrollLeft;
-  const focus = host.contains(document.activeElement) ? document.activeElement.dataset.scheduleKey : null;
-  host.textContent = '';
-  host.hidden = rows.length === 0;
-  document.body.classList.toggle('sched-on', rows.length > 0);
+  const now=nowIso || new Date().toISOString();
+  const nowMs=Date.parse(now);
+  const rows=schedGroups(now,reminderSources());
+  const previous=host.contains(document.activeElement) && document.activeElement.dataset.scheduleKey;
   clearTimeout(schedRefreshTimer);
-  if (!rows.length) return;
-
-  // Refresh at the next boundary, or when the displayed age can change.
-  // Avoid a full renderAll() here as it rebuilds an in-progress editor.
-  if (!document.hidden) {
-    let delay = 30000;
-    for (const r of rows) {
-      if (r.next) delay = Math.min(delay, Date.parse(r.next) - nowMs);
-      if (r.due) delay = Math.min(delay, r.expiry - nowMs + 1);
+  host.replaceChildren();
+  // A reminder due right now has priority. Old missed items stay in Due
+  // and do not displace a future time. An ordered turn must be resolved
+  // before the next one can have its own site.
+  let current=null, future=null, missed=null;
+  let delay=30000;
+  for (const row of rows) {
+    const {g,dueInstance,missedInstances,next}=row;
+    if (dueInstance) {
+      if (!current || dueInstance.when>current.slot.when) current={g,slot:dueInstance};
+      delay=Math.min(delay,row.expiry-nowMs+1);
     }
-    schedRefreshTimer = setTimeout(refreshScheduleStrip, Math.max(50, delay));
+    const late=missedInstances.at(-1);
+    if (late && (!missed || late.when>missed.slot.when)) missed={g,slot:late};
+    if (!next) continue;
+    delay=Math.min(delay,Date.parse(next)-nowMs);
+    if (future && next>=future.slot.when) continue;
+    const slot=orderedReminder(g)?agendaSummary(g,now):collectReminderTimes(g,now,1,0).upcoming[0];
+    if (slot && slot.when===next && !slot.blocked) future={g,slot};
   }
-
-  const say = txt => {
-    const el = document.createElement('span');
-    el.className = 'sched-say';
-    el.textContent = txt;
-    host.appendChild(el);
+  const selected=current || future || missed;
+  host.hidden=!selected;
+  document.body.classList.toggle('sched-on',!!selected);
+  if (!document.hidden && rows.length) schedRefreshTimer=setTimeout(refreshScheduleStrip,Math.max(50,delay));
+  if (!selected) return;
+  const {g,slot}=selected;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='sched-next';
+  button.dataset.scheduleKey=JSON.stringify([g.gid,g.rid,g.schedule.sid,slot.at]);
+  const status=selected===current?'Due now':selected===missed?'Overdue':'Next in '+spanText(Date.parse(slot.when)-nowMs);
+  const name=groupById(g.gid)?.name || g.name;
+  const time=localDay(new Date(slot.when))===localDay(new Date(now))?fmtTime(slot.when):fmtShort(slot.when);
+  const part=(cls,text)=>{
+    const node=document.createElement('span');
+    node.className=cls;node.textContent=text;button.append(node);return node;
   };
-  const chip = (key, txt, cls, fn) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'sched-chip' + (cls ? ' ' + cls : '');
-    b.dataset.scheduleKey = key;
-    b.textContent = txt;
-    b.addEventListener('click', fn);
-    host.appendChild(b);
-    if (focus === key) b.focus({ preventScroll: true });
-    return b;
-  };
-
-  const { g, missed, missedInstances, due, next } = rows[0];
-  const review = row => window.openReminders({
-    gid: row.g.gid, mid: row.g.mid, eid: row.g.eid,
-    mode: row.due || row.missed.length ? 'due' : 'upcoming'
-  });
-  const key = group => JSON.stringify([group.gid, group.rid || null]);
-  const count = slots => slots.length + (slots.length === Jab.limits.MAX_MISSED_SHOWN ? '+' : '');
-  const name = chip('g' + key(g), g.name, 'sched-name', () => { setActiveGroup(g.gid); renderAll(); });
-  name.title = 'Select group · ' + g.name;
-  if (due) say('Due now · ' + fmtTime(due));
-  chip('r' + key(g), missed.length ? 'Review · ' + count(missed) + ' missed' : 'Review',
-    missed.length ? 'is-late' : '', () => review(rows[0]));
-  if (missed.length) {
-    const schedule = g.schedule, shown = missedInstances[0];
-    const target = isActivityReminder(g) && activityTarget(g, shown.at);
-    chip('s' + key(g) + shown.at, 'Skip ' + fmtShort(shown.when), '',
-      () => ignoreMissed(g, schedule, shown, target));
-  } else if (!due && next) {
-    say('Next ' + fmtShort(next) + ' · in ' + spanText(Date.parse(next) - nowMs));
+  const label=part('sched-state',selected===future?'Next':status);
+  if (selected===future) {
+    const relative=document.createElement('span');
+    relative.className='sched-relative';
+    relative.textContent=status.slice(4);
+    label.append(relative);
   }
-  const last = lastActionAt(g);
-  if (last && Date.parse(last) <= nowMs) say('Last ' + spanText(nowMs - Date.parse(last)) + ' ago');
-  for (const r of rows.slice(1)) {
-    const label = r.due ? 'Due now' : r.missed.length ? count(r.missed) + ' missed' : fmtShort(r.next);
-    chip('r' + key(r.g), r.g.name + ' · ' + label, r.missed.length ? 'is-late' : '', () => review(r));
-  }
-  host.scrollLeft = scroll;
+  part('sched-owner',name);
+  part('sched-clock',time);
+  button.setAttribute('aria-label',[status,name,g.rid && g.name!==name && g.name,fmtFull(slot.when),'Review reminder'].filter(Boolean).join(' · '));
+  button.onclick=()=>manageAgendaSlot(g,slot);
+  host.append(button);
+  if (button.dataset.scheduleKey===previous) button.focus({preventScroll:true});
 }

@@ -686,7 +686,7 @@ function mergeBackupReminders(groups, incoming) {
       if (existing) {
         // A later answer in the backup closes an earlier snooze. Leaving
         // it open here would invite the user to record the same turn twice.
-        if (existing.to && !change.to) Object.assign(existing, change);
+        if (existing.to && (!change.to || Date.parse(change.changedAt)>Date.parse(existing.changedAt))) Object.assign(existing, change);
         continue;
       }
       if (local.changes.length >= Jab.limits.MAX_OCCURRENCES) throw new Error('Reminder history full');
@@ -778,6 +778,24 @@ function mergeResponseHistory(next, incoming, groups) {
   }
 }
 
+// Returning a reminder to its original time removes its live exception.
+// Its response prevents an older backup from silently reviving the move.
+// Final answers always take precedence over a future time adjustment.
+function reconcileRestoredTimes(next) {
+  const reset=new Map();
+  const key=(g,at)=>JSON.stringify([g.gid,g.rid || null,(g.schedule?.sid ?? g.sid) || null,Date.parse(at)]);
+  for (const r of next.responses) {
+    if (r.kind!=='moved' || Date.parse(r.to)!==Date.parse(r.at)) continue;
+    const id=key(r,r.at);
+    reset.set(id,Math.max(reset.get(id) ?? -Infinity,Date.parse(r.changedAt)));
+  }
+  if (!reset.size) return;
+  for (const g of reminderSources(next.groups)) {
+    g.schedule.changes=g.schedule.changes.filter(c=>!c.to ||
+      (reset.get(key(g,c.at)) ?? -Infinity)<Date.parse(c.changedAt));
+  }
+}
+
 // Build a candidate separate from the live log. A merge either brings every
 // new record over or fails before touching the log.
 function mergedStore(incoming) {
@@ -815,7 +833,16 @@ function mergedStore(incoming) {
     byMarker.set(m.id, m);
     next.settings.placeSeq = Math.max(next.settings.placeSeq, m.seq || 0);
   }
+  for (const source of incoming.groups) {
+    const group=groups.get(source.gid);
+    if (!source.notes || group.notes===source.notes) continue;
+    if (group.notes) {
+      const separator='\n\n— Imported notes —\n';
+      if (!group.notes.split(separator).includes(source.notes)) group.notes+=separator+source.notes;
+    } else group.notes=source.notes;
+  }
   mergeResponseHistory(next, incoming, groups);
+  reconcileRestoredTimes(next);
   const events = new Map(next.events.map(v => [v.eid, v]));
   const placed = new Map();
   for (const v of incoming.events) {
@@ -899,7 +926,7 @@ async function importPayloadText(text) {
       backupCount(incoming.responses.length, 'response')].join(' · ') +
     '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
-      ' and missing reminders, responses, quantities or locations. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
+      ' and missing reminders, responses, quantities or locations. Different group notes are appended. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
     'Replace overwrites the log, reminders and display settings, removing ' +
       backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(incoming.events, state.events, 'eid'), 'record') + ' and ' +
@@ -962,7 +989,8 @@ async function importPayloadText(text) {
     backupCount(next.events.length - (replace ? 0 : current.events.length), 'record')
   ];
   if (reminders) counts.push(backupCount(reminders, 'reminder'));
-  if (changes) counts.push(backupCount(changes, 'reminder change'));
+  if (changes>0) counts.push(backupCount(changes, 'reminder change'));
+  if (changes<0) counts.push(backupCount(-changes, 'restored reminder time'));
   const replies = next.responses.length - (replace ? 0 : current.responses.length);
   if (replies) counts.push(backupCount(replies, 'response'));
   const summary = (replace ? 'Restored ' : 'Added ') + counts.join(', ') +

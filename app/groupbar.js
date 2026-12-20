@@ -1,105 +1,28 @@
-/* ---------- THE ROW OF GROUPS UNDER THE MAP ----------
-   Which group is taking taps, which groups are shown on the body, the long press that opens a
-   group, adding one from the bar, merging two, changing the order, and the three ways a group can
-   be taken away - reset, delete, or refuse because something still points at it.
-
-   THE MEASUREMENT REFUSED THIS TWICE. In C25 and again in C27 it reached SIXTEEN names in the
-   shell - LONG_PRESS_MS, DRIFT_PX, groupLpUntil, circuitPlacing, tallyPlacing, openGroupMenu and
-   the rest - and both times the honest answer was that it waits for the stage's gestures. The
-   gestures left in C30. It reaches FIVE.
-
-   THE TWO LONG-PRESS BINDINGS CAME WITH IT, and adding them is what took seven to five:
-   groupLpUntil and groupLpJust are this bar's own press state, filed under the REPLAY banner
-   because that is where they were typed. groupsChanged was tried too and made it worse - it drags
-   in reconcileGroupRefs and renderReplayGroups, so seven stayed seven. Adding code only helps when
-   it removes crossings, and the test is worth running rather than assuming.
-
-   THE FIVE THAT REMAIN: groupsChanged, renderStage and showView are the shell's repainting and
-   navigating; `selection` is shared with History and the ladder; `replay` is a module that has not
-   moved. None of them is the group bar's to take.
-
-   IT BUILDS ITS OWN CONTROLS INSIDE renderGroupBar, which is why this module has no listener
-   block: the chips are made and wired each time the bar is drawn, not registered once at load. */
+/* The Body group button names one recording target. Map visibility is a
+   separate, session-only choice. History, reports and alerts ignore it. */
 'use strict';
 
-/* FEAT-26: WHICH GROUPS ARE ON THE BODY PAGE.
-   Session-only on purpose, so every group is shown when you open the app - "they're all on by
-   default" - and, per Hu's A2 ruling, HIDING IS BODY-PAGE ONLY: this never reaches History,
-   Reports or an export. Those share only the active-and-archived choice with this page. */
 let bodyHidden = new Set();
-
 const groupShown = gid => !bodyHidden.has(gid || '');
-
 const shownGids = () => state.groups.map(g => g.gid).filter(groupShown);
 
-/* only one group may be the start-up default; the newest claim wins */
 function setDefaultGroup(gid) {
   for (const g of state.groups) g.defaultActive = g.gid === gid;
   save();
 }
 
-/* THE PRESS RULE, stated by the button's state so it holds from any starting point.
-   Hu's spec, and his own worked example of five groups is the test. */
-function pressGroup(gid) {
-  if (groupLpJust()) return;           // that press opened the menu, it was not a tap
-  if (!groupById(gid)) return;
-  /* Hu: "i think we can make it that clicking any group ends the cycle". Any group, including
-     the one laying out - leaving the group row is leaving the layout. */
-  const layingOut = state.groups.find(g => circuitPlacing(g));
-  if (layingOut) closeCircuit(layingOut);
-  const hidden = bodyHidden.has(gid);
-  const active = state.settings.activeGid === gid;
-
-  if (hidden) {                          // hidden -> shown again, and it becomes active
-    bodyHidden.delete(gid);
-    state.settings.activeGid = gid;
-  } else if (!active) {                  // shown, not active -> it becomes active
-    state.settings.activeGid = gid;
-  } else {                               // shown AND active -> hide it, active passes on
-    const shown = shownGids();
-    if (shown.length <= 1) return;       // the last one displayed cannot be hidden
-    const i = shown.indexOf(gid);
-    // to the next group along, wrapping - which is how it carries back up the list once you
-    // are at the right-hand end
-    state.settings.activeGid = shown[(i + 1) % shown.length];
-    bodyHidden.add(gid);
-  }
-  // A30: the badge saying which group is taking taps lives on the Groups page, and this is the
-  // path that moves the taps. setActiveGroup repaints it; the chip press never went through it.
-  save(); renderGroupBar(); renderStage(); renderLadder(); renderGroups();
-}
-
-function showAllGroups() {               // "all" - and it does NOT change the active group
-  bodyHidden.clear();
-  renderGroupBar(); renderStage(); renderLadder();
-}
-
-function showActiveOnly() {              // "active" - hides all but the active group
-  bodyHidden = new Set(state.groups.map(g => g.gid).filter(x => x !== state.settings.activeGid));
-  renderGroupBar(); renderStage(); renderLadder();
-}
-
-/* a group long-press must not also fire the button's click */
-let groupLpUntil = 0;
-
-const groupLpJust = () => Date.now() < groupLpUntil;
-
-/* ---------- FEAT-26: the ladder, the map and groups ----------
-   Two controls, exactly as specified. "Adding to" is a SINGLE choice - only one group can
-   be active while setting markers, so it is a select, not a set of ticks - and every new
-   marker joins it. The shown-groups switches drive the one filter that already governs the
-   map and the ladder, so choosing here narrows both at once. It does NOT reach History.
-   A rotation set that is made the active group also becomes the set being guided: one
-   active group means one, not one per feature. */
-/* Two separate choices, deliberately: activeGid is the ONE group new markers join
-   (FEAT-26), activeSetGid is the set whose rotation is being followed (IDEA-20). Merging
-   them made "use this set" silently swallow every new marker into the rotation order, and
-   made picking a different add-to group switch the rotation off. */
 function setActiveGroup(gid) {
   const g = gid ? groupById(gid) : null;
+  // Explicit choices (including starting a layout or pending placement)
+  // should always bring the destination back into view.
+  if (g) bodyHidden.delete(g.gid);
   state.settings.activeGid = g ? g.gid : null;
+  if (tallyPlacing && tallyPlacing !== state.settings.activeGid) {
+    tallyPlacing = null;
+    cancelMove(false);
+  }
   save();
-  renderGroupBar(); renderStage(); renderGroups();
+  renderGroupBar(); renderStage(); renderLadder(); renderGroups();
 }
 
 function setActiveSet(gid) {
@@ -109,79 +32,252 @@ function setActiveSet(gid) {
 }
 
 function renderGroupBar() {
-  ensureAnyGroup();                   // there is always a group, before anything is drawn
-  ensureStyles();                     // and always a style, before anything resolves
-  if (!state.groups.some(g => g.gid === state.settings.activeGid)) {
-    state.settings.activeGid = homeGroup().gid;
-  }
-  for (const gid of [...bodyHidden]) if (!groupById(gid)) bodyHidden.delete(gid);
+  ensureAnyGroup();
+  ensureStyles();
+  if (!groupById(state.settings.activeGid)) state.settings.activeGid = homeGroup().gid;
+  for (const gid of bodyHidden) if (!groupById(gid)) bodyHidden.delete(gid);
   renderGroupRow($('gb-row'));
-  if (!$('filter-panel').hidden) renderGroupRow($('fp-groups'));   // A3: the same row, in the panel
+  if (!$('filter-panel').hidden) renderGroupRow($('fp-groups'));
 }
 
-/* one row, drawn wherever it is asked for - the body page and the filter panel show the SAME
-   control rather than two views of it, which is Hu's A3 ruling: you should not have to close
-   the filter to change which groups you are looking at. */
+function groupControl(label, cls, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = label;
+  if (onClick) b.addEventListener('click', onClick);
+  return b;
+}
+
+function showGroupDetails(gid) {
+  if (appLocked || !groupById(gid)) return;
+  window.visitReminderSource({gid});
+  $('grp-back').focus({preventScroll:true});
+}
+
 function renderGroupRow(host) {
   if (!host) return;
-  host.textContent = '';
-  const groups = state.groups;
-  // with only one group there is nothing to choose between: just the way to add another
-  const solo = groups.length < 2;
-  $('group-bar').hidden = false;
+  const g = groupById(state.settings.activeGid) || homeGroup();
+  const isBody = host.id === 'gb-row';
+  let trigger = host.querySelector('.group-trigger');
+  if (!trigger) {
+    trigger = groupControl('', 'group-trigger');
+    trigger.id = isBody ? 'body-group' : 'filter-group';
+    trigger.setAttribute('aria-haspopup','dialog');
+    trigger.setAttribute('aria-expanded','false');
+    if (isBody) wireGroupLongPress(trigger);
+    trigger.addEventListener('click', () => openBodyGroupPicker(trigger));
+    host.replaceChildren(trigger);
+  }
+  if (!isBody) {
+    trigger.className = 'btn group-trigger';
+    trigger.textContent = 'Body groups · ' + shownGids().length + ' of ' + state.groups.length + ' on';
+    return;
+  }
+  const visible = groupShown(g.gid);
+  const tint = groupTint(g);
+  trigger.dataset.gid = g.gid;
+  trigger.className = 'group-trigger gb-btn active-g ' + (visible ? 'shown' : 'hidden-g');
+  trigger.title = g.name + ' · Tap to choose groups. Hold for details.';
+  trigger.setAttribute('aria-label', 'Active group · ' + g.name + (visible ? '' : ' · Hidden') + '. Choose groups');
+  trigger.style.setProperty('--gcol', tint || 'var(--accent)');
+  trigger.style.color = visible && tint ? textOn(tint) : '';
+  const name = document.createElement('span');
+  name.textContent = g.name;
+  trigger.replaceChildren(name);
+}
 
-  /* the row explains itself, once, at the end - see INFO.groups */
-  const rowInfo = () => {
-    // A44: a 'gb-info' class was added here that no stylesheet has ever defined.
-    host.appendChild(infoBtn('groups', 'groups'));
+// The existing chooser slot handles Android Back and document Escape.
+// Opening this picker never finishes a circuit or switches a group.
+window.bodyGroupPickerOpen = () => chooserEl?.id === 'body-groups';
+window.addEventListener('jabbity:view', () => {
+  if (window.bodyGroupPickerOpen()) closeChooser();
+});
+window.addEventListener('jabbity:cleared', () => {
+  bodyHidden.clear();
+  if (window.bodyGroupPickerOpen()) closeChooser();
+});
+
+function openBodyGroupPicker(anchor = $('body-group')) {
+  if (appLocked || chooserEl || !$('confirm-overlay').hidden) return;
+  closeInfo();
+  closeMenu();
+  const node = (tag, cls, label) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (label) e.textContent = label;
+    return e;
   };
-  const mk = (label, cls, fn, gid) => {
-    const b2 = document.createElement('button');
-    b2.type = 'button';
-    b2.className = 'gb-btn ' + cls;
-    b2.textContent = label;
-    if (gid) {
-      const g = groupById(gid);
-      /* once, not twice - the same test-then-use idiom, and the same fix. Per group here, so it
-         needs no index of its own. */
-      const gt = groupTint(g);
-      if (gt) {
-        b2.style.setProperty('--gcol', gt);
-        if (groupShown(gid)) b2.style.color = textOn(gt);
-      }
-      b2.setAttribute('aria-pressed', String(groupShown(gid)));
-      if (state.settings.activeGid === gid) b2.setAttribute('aria-current', 'true');
-      wireGroupLongPress(b2, gid);
+  const overlay = node('div', 'overlay');
+  chooserEl = overlay;
+  overlay.id = 'body-groups';
+  const dialog = node('div', 'card');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'body-groups-title');
+  dialog.setAttribute('aria-describedby', 'body-groups-status');
+  const header = node('div', 'bg-head');
+  const title = node('h2', '', 'Groups');
+  title.id = 'body-groups-title';
+  const done = groupControl('Done', 'btn primary bg-done', closeChooser);
+  header.append(title, infoBtn('groups','groups'), done);
+  const status = node('p', 'hint');
+  status.id = 'body-groups-status';
+  status.setAttribute('role','status');
+  const bulk = node('div','bg-bulk');
+  const all = groupControl('All on','btn',()=>setShown(()=>true));
+  const none = groupControl('All off','btn',()=>setShown(()=>false));
+  const solo = groupControl('Active only','btn',()=>setShown(gid=>gid === state.settings.activeGid));
+  const add = groupControl('+ Group','btn bg-add',()=>{
+    closeChooser();
+    addGroupFromBar();
+  });
+  bulk.append(all, none, solo, add);
+  const list = node('div', 'bg-list');
+  const rows = [];
+  const names = node('div','bg-cols');
+  names.setAttribute('aria-hidden','true');
+  for (const label of ['Details','Show','Active']) names.append(node('span','',label));
+  let current;
+  for (const g of state.groups) {
+    const active = g.gid === state.settings.activeGid;
+    const row = node('div', 'bg-choice' + (active ? ' is-active' : ''));
+    row.dataset.gid = g.gid;
+    const details = groupControl('', 'bg-details', () => {
+      closeChooser();
+      showGroupDetails(g.gid);
+    });
+    details.setAttribute('aria-label', g.name + ' · Group details');
+    const dot = node('span', 'bg-dot');
+    dot.style.backgroundColor = groupTint(g);
+    const label = node('span','bg-name',g.name);
+    const kind = g.type[0].toUpperCase() + g.type.slice(1);
+    label.append(node('span','bg-kind',kind + (g.defaultActive ? ' · Startup' : '')));
+    details.append(dot, label);
+    const show = statusButton('',groupShown(g.gid),{
+      ariaLabel:'Show ' + g.name + ' on the map and Ladder', className:'bg-show', compact:true
+    });
+    show.addEventListener('change',()=>{
+      setShown(gid => gid === g.gid ? show.checked : groupShown(gid));
+    });
+    const use = groupControl(active ? 'Active' : 'Use','btn bg-use',()=>{
+      if (appLocked || !groupById(g.gid)) return;
+      closeChooser();
+      const layout = placingActiveGroup();
+      if (layout && layout.gid !== g.gid) closeCircuit(layout);
+      if (movingId && byId(movingId)?.gid !== g.gid) cancelMove(false);
+      setActiveGroup(g.gid);
+    });
+    use.setAttribute('aria-pressed', String(active));
+    use.setAttribute('aria-label', 'Use ' + g.name + ' as the active group');
+    if (active) current = row;
+    row.append(details, show, use);
+    rows.push({gid:g.gid, show});
+    list.append(row);
+  }
+  function refresh() {
+    for (const {gid,show} of rows) show.checked = groupShown(gid);
+    const shown = shownGids();
+    const visible = groupShown(state.settings.activeGid);
+    status.textContent = shown.length + ' of ' + rows.length + ' shown on Body and Ladder. ' +
+      (visible ? 'Use selects a group and shows it.' : 'The active group is off. Show it or choose another to add markers.');
+    all.disabled = shown.length === rows.length;
+    none.disabled = !shown.length;
+    solo.disabled = shown.length === 1 && visible;
+  }
+  function setShown(keep) {
+    bodyHidden = new Set(state.groups.map(g => g.gid).filter(gid => !keep(gid)));
+    if (hotId && !groupShown(byId(hotId)?.gid)) hotId = null;
+    hoverMarkerId = null;
+    const focused = document.activeElement;
+    refresh();
+    if (focused?.disabled) done.focus({preventScroll:true});
+    renderGroupBar(); renderStage(); renderLadder(); renderGroups();
+  }
+  refresh();
+  const controls = node('div','bg-controls');
+  controls.append(header, bulk);
+  dialog.append(controls, status, names, list);
+  overlay.append(dialog);
+  anchor?.setAttribute('aria-expanded','true');
+  overlay.addEventListener('chooser-close',()=>{
+    closeInfo();
+    anchor?.setAttribute('aria-expanded','false');
+    if (!appLocked && anchor?.isConnected && !anchor.closest('[hidden]')) anchor.focus({preventScroll:true});
+    queueMicrotask(()=>window.dispatchEvent(new Event('jabbity:editor-closed')));
+  });
+  overlay.addEventListener('keydown', evt => {
+    // Keep map shortcuts and arrow-key nudges out of the open dialog.
+    if (evt.key === 'Escape') return;
+    evt.stopPropagation();
+    if (evt.key !== 'Tab') return;
+    const controls = [...dialog.querySelectorAll('button:enabled')];
+    const to = (controls.indexOf(document.activeElement) + (evt.shiftKey ? -1 : 1) + controls.length) % controls.length;
+    evt.preventDefault();
+    controls[to].focus();
+  });
+  // A blank-map tap can itself open the picker on pointerup. Ignore its
+  // trailing click even if it lands on one of these newly opened buttons.
+  let down = null;
+  const target = evt => evt.target.closest('button') || evt.target;
+  overlay.addEventListener('pointerdown', evt => { down = target(evt); }, true);
+  overlay.addEventListener('pointercancel', () => { down = null; }, true);
+  overlay.addEventListener('click', evt => {
+    const hit = down === target(evt);
+    down = null;
+    if (appLocked || (evt.detail && !hit)) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+    } else if (evt.target === overlay) closeChooser();
+  }, true);
+  document.body.append(overlay);
+  done.focus({preventScroll:true});
+  current?.scrollIntoView({block:'nearest'});
+}
+
+// A held tap opens details directly. Pointer capture prevents release over
+// an unrelated button on the newly opened group page.
+function wireGroupLongPress(btn) {
+  let timer = null, press = null, spent = false;
+  function stop() {
+    clearTimeout(timer);
+    press = null;
+  }
+  function open() {
+    if (spent || !btn.isConnected || btn.closest('[hidden]')) return;
+    spent = true;
+    stop();
+    showGroupDetails(btn.dataset.gid);
+  }
+  btn.addEventListener('contextmenu', evt => {
+    evt.preventDefault();
+    if (evt.pointerType === 'mouse' || !evt.pointerType) spent = false;
+    open();
+  });
+  btn.addEventListener('pointerdown', evt => {
+    stop();
+    spent = false;
+    if (evt.button !== 0) return;
+    press = {x:evt.clientX, y:evt.clientY, gid:btn.dataset.gid};
+    try { btn.setPointerCapture(evt.pointerId); } catch (_) {}
+    timer = setTimeout(() => {
+      if (press && press.gid === btn.dataset.gid) open();
+    }, LONG_PRESS_MS);
+  });
+  btn.addEventListener('pointermove', evt => {
+    if (press && Math.hypot(evt.clientX - press.x,evt.clientY - press.y) > DRIFT_PX) {
+      spent = true;
+      stop();
     }
-    b2.addEventListener('click', fn);
-    host.appendChild(b2);
-    return b2;
-  };
-
-  /* SOLO HIDES THE CHOOSING, NOT THE GROUP (Hu, 2026-08-26). `all` and `active` pick between
-     shown-sets, so with one group they choose between nothing and go. The group's own chip
-     STAYS: on a fresh store the bar showed only "+ group" while Site sat active and working
-     invisibly, and the row's spacing promised a chip that never came. A control that is the
-     current target of every tap has to be on screen. */
-  if (!solo) {
-    mk('all', 'util', showAllGroups);
-    mk('active', 'util', showActiveOnly);
-  }
-  for (const g of groups) {
-    const cls = (groupShown(g.gid) ? 'shown' : 'hidden-g') +
-                (state.settings.activeGid === g.gid ? ' active-g' : '');
-    mk(g.name + groupKindLabel(g), cls, () => pressGroup(g.gid), g.gid);
-  }
-  /* no argument: addGroupFromBar takes none and has taken none since it stopped anchoring a menu
-     to the press. The event was still being handed over, which reads as a dependency it does not
-     have and would have hidden a real one if it ever grew a parameter. */
-  mk('+ group', 'util add', () => addGroupFromBar());
-  rowInfo();
-  // Keep the active target in sight without jumping back on every edit.
-  if (host.id === 'gb-row' && host.dataset.focusGroup !== state.settings.activeGid) {
-    host.dataset.focusGroup = state.settings.activeGid;
-    host.dispatchEvent(new Event('groupchange'));
-  }
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) btn.addEventListener(type,stop);
+  btn.addEventListener('click', evt => {
+    if (evt.detail && (spent || btn.closest('[hidden]'))) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+    }
+    spent = false;
+  },true);
 }
 
 /* Deleting a group has to behave identically wherever it is offered. It used to live only
@@ -237,6 +333,13 @@ function deleteGroupNow(gid) {
   return true;
 }
 
+function groupNotesReady(...groups) {
+  groupDetailParts.flushNotes();
+  if (!groups.some(g => groupDetailParts.hasDraft(g))) return true;
+  toast('Save your group notes before continuing.');
+  return false;
+}
+
 async function deleteOrResetGroup(gid) {
   const g = groupById(gid);
   if (!g) return false;
@@ -250,9 +353,11 @@ async function deleteOrResetGroup(gid) {
      answer available while every marker had to have a home; it gave one group records it never
      made, and - once groups had types - could turn a series marker's placement into a dose.
      They go with their group now, and undo brings the whole thing back. */
+  if (!groupNotesReady(g)) return false;
   const c = deleteGroupCounts(gid);
   const before = histSnap;
   const bits = [];
+  if (g.notes) bits.push('group notes');
   if (c.markers) bits.push(c.markers + (c.markers === 1 ? ' marker' : ' markers'));
   /* the records are named even when there are NO markers: a group can hold the kept records
      of markers deleted out of it, and calling that group empty while destroying them was the
@@ -266,9 +371,9 @@ async function deleteOrResetGroup(gid) {
   const what = bits.join(', ');
   if (!await confirmBox('Delete the group \u201c' + g.name + '\u201d? '
       + (what ? 'This also removes its ' + what + '. ' : 'It holds nothing. ')
-      + 'Its style and rules are not touched.', g.schedule || count || responses ? 'Continue' : 'Delete'))
+      + 'Its style and rules are not touched.', g.schedule || count || responses || g.notes ? 'Continue' : 'Delete'))
     return false;
-  if ((g.schedule || count || responses) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
+  if ((g.schedule || count || responses || g.notes) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
       + 'This removes its ' + what + '.', 'Delete group') !== 'yes') return false;
   if (histSnap !== before || g !== groupById(gid) || !deleteGroupNow(gid)) return false;
   /* deleting from inside the "+ group" popup used to leave that popup open, editing a group
@@ -304,6 +409,7 @@ async function mergeGroupInto(srcGid, dstGid) {
      read src.site - a privileged group that no longer exists - so with Site gone the
      guard silently stopped guarding anything. */
   if (!canDeleteGroup(srcGid)) { toast('Keep at least one group'); return false; }
+  if (!groupNotesReady(src, dst)) return false;
   const movers = state.entries.filter(e => e.gid === srcGid);
   if (!checkGroupCapacity(dstGid, movers)) return false;
   const evN = eventsOfGroup(srcGid).length;
@@ -318,7 +424,11 @@ async function mergeGroupInto(srcGid, dstGid) {
   if (!hasReminderRoom(dst, count + (src.schedule ? 1 : 0))) return false;
   const converted = src.schedule ? scheduleAsFollowUp(src) : null;
   if (src.schedule && !converted) return false;
+  // Group notes must survive even when there are no markers to move.
+  const notes = src.notes && dst.notes && src.notes !== dst.notes
+    ? dst.notes + '\n\n' + src.name + '\n' + src.notes : dst.notes || src.notes;
   const changes = [
+    src.notes ? 'Group notes will be kept in the destination.' : '',
     count ? count + (count === 1 ? ' follow-up moves.' : ' follow-ups move.') : '',
     converted ? 'Its main schedule becomes a separate review reminder. It will not log activities.' : '',
     dst.type === 'countdown' ? 'The destination course keeps its current count.' : '',
@@ -334,6 +444,7 @@ async function mergeGroupInto(srcGid, dstGid) {
       + changes, 'Merge and delete') !== 'yes') return false;
   if (histSnap !== before || groupById(srcGid) !== src || groupById(dstGid) !== dst ||
       !checkGroupCapacity(dstGid, movers) || !hasReminderRoom(dst, count + (converted ? 1 : 0))) return false;
+  if (notes) dst.notes = notes;
   mergeGroupReminders(src, dst, converted);
   state.groups = state.groups.filter(x => x.gid !== srcGid);   // the husk goes first
   for (const e of movers) assignGroup(e, dstGid);              // events, pins, rings - the one door
@@ -391,36 +502,10 @@ function offerMergeGroup(gid) {
   openChooser('Merge \u201c' + src.name + '\u201d into\u2026', rows, dstGid => mergeGroupInto(gid, dstGid));
 }
 
-/* long press or right-click a group chip opens its sheet - the old menu's three items live
-   in the sheet now (Edit IS the sheet; start-up is a sheet control; Delete is on the card) */
-function wireGroupLongPress(btn, gid) {
-  let t = null, at = null;
-  /* ONE DESTINATION FOR BOTH GESTURES, and that is a safety rule rather than a taste. A touch
-     engine fires contextmenu for a very long press - app.js records that as a third route to
-     the marker menu - so a single held finger can produce the 500ms timer AND a contextmenu.
-     Harmless only while both point at the same place. */
-  const open = () => openGroupMenu(gid, btn);
-  btn.addEventListener('contextmenu', evt => { evt.preventDefault(); open(); });
-  btn.addEventListener('pointerdown', evt => {
-    if (evt.pointerType === 'mouse') return;
-    at = { x: evt.clientX, y: evt.clientY };
-    t = setTimeout(() => { t = null; groupLpUntil = Date.now() + 400; open(); }, LONG_PRESS_MS);
-  });
-  const kill = evt => {
-    if (t && at && evt && evt.clientX !== undefined &&
-        (Math.abs(evt.clientX - at.x) > DRIFT_PX || Math.abs(evt.clientY - at.y) > DRIFT_PX)) { clearTimeout(t); t = null; }
-    else if (t && (!evt || evt.type !== 'pointermove')) { clearTimeout(t); t = null; }
-  };
-  btn.addEventListener('pointermove', kill);
-  btn.addEventListener('pointerup', kill);
-  btn.addEventListener('pointercancel', kill);
-}
-
 /* FEAT-26: the '+ group' press opens the sheet's create form - name and kind together,
    because the field set a group has depends on its kind. The full editor is a long-press
    away once it exists. */
 function addGroupFromBar() {
-  if (groupLpJust()) return;
   /* Q3'S REVERSAL IS ITSELF REVERSED (Hu, 2026-08-26) - and the original objection is answered
      rather than overruled. Creation in place was rolled back because the old mini-form could
      only make a SERIES or a TALLY: half the model, permanently. This chooser offers all four,

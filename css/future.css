@@ -1,0 +1,23 @@
+/* Keep the dates and controls readable when the layout is scaled. */
+.future-editor :is(.future-source,.future-toolbar,.agenda-footer) { min-width:0; }
+.future-editor .future-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.future-editor .future-toolbar .btn { flex:1 1 auto; }
+.future-editor #future-slots,.future-editor #future-preview {
+  display:grid; gap:6px; grid-template-columns:minmax(0,1fr); min-width:0;
+  font-variant-numeric:tabular-nums;
+}
+.future-editor .future-slot { width:100%; min-height:48px; scroll-margin-block:6rem; }
+.future-editor .future-slot small { display:block; font-size:.9em; margin-top:3px; }
+.future-editor .future-change { border-top:1px solid var(--line); padding-block:6px; font-size:.91rem; }
+.future-editor .future-change strong { display:block; margin-top:2px; }
+#reminders .future-editor .agenda-footer .alert-error { margin:0 0 8px; }
+#reminders .future-editor #future-filters { align-items:end; }
+@container (max-width:320px) {
+  #reminders .future-toolbar .btn { font-size:.9rem; padding-inline:6px; }
+  .future-editor #future-page { display:none; }
+}
+@container (min-width:340px) {
+  #reminders .future-editor :is(#future-offset,#future-filters) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}

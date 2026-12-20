@@ -159,9 +159,9 @@ function reportedIso(m, ix) { return m ? new Date(reportedAt(m, ix)).toISOString
    thirty-two of those milliseconds were date PARSING rather than scanning. This walk is already
    touching every record; working out each marker's latest moment while it is here costs nothing
    and makes reportedAt a lookup. */
-function eventIndex() {
+function eventIndex(events = state.events) {
   const of = new Map(), latest = new Map();
-  for (const v of state.events) {
+  for (const v of events) {
     let a = of.get(v.mid);
     if (!a) { a = []; of.set(v.mid, a); }
     a.push(v);

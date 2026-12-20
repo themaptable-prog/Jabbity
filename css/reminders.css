@@ -14,6 +14,50 @@
 .alert-group .alert-now,.alert-error,#device-copy.device-copy-error {color:var(--danger); font-weight:600;}
 .alert-result {font-weight:600;}
 #device-recovered {white-space:normal; z-index:10;}
+/* Reserve a single tap target in the main flow. It never covers the map. */
+#alert-hint {
+  flex:none; min-height:44px; display:flex; align-items:center; justify-content:center;
+  padding:5px calc(10px + var(--safe-area-inset-right,env(safe-area-inset-right,0px)))
+    5px calc(10px + var(--safe-area-inset-left,env(safe-area-inset-left,0px)));
+  gap:12px; font-size:14px; font-weight:570; line-height:1.25; cursor:pointer;
+  border:0; border-bottom:1px solid var(--line); color:var(--fg);
+  background:var(--bg2); background:color-mix(in srgb,var(--warn) 16%,var(--bg2));
+}
+#alert-hint strong { flex:none; text-decoration:underline; text-underline-offset:3px; }
+#alert-hint:focus-visible {outline-offset:-3px;}
+body.app-locked #alert-hint {display:none;}
+@media (max-height:480px) { #alert-hint {min-height:36px;} }
+/* At 150% a 32px control occupies 48 screen pixels. Keep the active group
+   and next reminder reachable when an alert notice occupies a fourth row. */
+@media (max-height:700px) {
+  body:is(.scale-125,.scale-150) #alert-hint { min-height:36px; gap:8px; padding-block:3px; }
+  body.scale-150 #alert-hint { min-height:32px; }
+  body.scale-125 #alert-hint:not([hidden]) ~ main .stage-overlay { --tap:36px; }
+  body.scale-150 #alert-hint:not([hidden]) ~ main .stage-overlay { --tap:32px; }
+  body:is(.scale-125,.scale-150) #alert-hint:not([hidden]) ~ main :is(#btn-undo,#btn-redo,#toggle-zoom) {
+    padding:3px; min-height:var(--tap);
+  }
+  body:is(.scale-125,.scale-150) #alert-hint:not([hidden]) ~ main #body-group { padding:4px 8px; min-height:var(--tap); }
+  body:is(.scale-125,.scale-150) #alert-hint:not([hidden]) ~ main #sched-banner .sched-next {
+    font-size:13px; line-height:1.1; min-height:max(34px,var(--tap)); padding:2px 6px;
+  }
+}
+/* Small landscape phones put tools beside the map. Reduce the gaps first
+   and keep touch targets at least 45px high on screen. */
+@media (orientation:landscape) and (max-height:360px) {
+  body.scale-150.on-body:has(#alert-hint:not([hidden])):not(.one-handed,.replay-on) {
+    --handle-h:calc(40px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));
+  }
+  body.scale-150.on-body:has(#alert-hint:not([hidden])) .tab { min-height:30px; padding-block:1px; }
+  body.scale-150.on-body:has(#alert-hint:not([hidden])) .drawer-handle { padding-block:2px; }
+  body.scale-150.on-body #alert-hint { min-height:30px; }
+  body.scale-150.on-body #alert-hint:not([hidden]) ~ main .stage-overlay {
+    --tap:30px; gap:1px; padding:1px calc(1px + var(--safe-area-inset-right,env(safe-area-inset-right,0px)))
+      0 calc(1px + var(--safe-area-inset-left,env(safe-area-inset-left,0px)));
+  }
+  body.scale-150.on-body #alert-hint:not([hidden]) ~ main :is(.overlay-row,.bar-left) { gap:1px; }
+  body.scale-150.on-body #alert-hint:not([hidden]) ~ main #gb-row { padding-block:2px; }
+}
 html[data-platform] .overlay {padding-top:max(12px,var(--safe-area-inset-top,env(safe-area-inset-top,0px)));padding-bottom:max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));}
 
 /* Reminder inbox and the two scopes of editing. Adapt in the scaled layout

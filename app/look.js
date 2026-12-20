@@ -280,7 +280,7 @@ const FLOOR_RULE = Object.freeze(Jab.clean('rule', {
   rid: '__floor', name: 'Default', form: 'shape', shape: 'circle',
   colour: BASE_COLOUR, size: 50, fade: 0,
   selector: { type: 'every', n: 1, unit: 'days' },
-  anno: { caption: 'none', captionAt: 'below', stamp: 'none', stampAt: 'above', number: 'on' }
+  anno: { caption: 'none', captionAt: 'below', stamp: 'none', stampAt: 'above', number: 'on', quantity: 'off' }
 }));
 
 /* THE TINT INDEX, and the same idea as the record index: an answer that depends on the GROUP,
@@ -539,6 +539,36 @@ const POSITIONAL = ['first', 'last', 'firstn', 'pastn', 'everynth', 'turn'];
    model, three are text and belong with the look. Cutting the banner as one file would have put a
    cache in one module and the line that clears it in another - which is what it already was. */
 
+// Quantities use the last record at this site, including a deliberately blank
+// measurement. Never search backwards for a value or substitute a default.
+// Use the last appended record when timestamps tie, just like the quick editor.
+function markerAmountText(e, ix) {
+  if (e[sampleContext]) return e[sampleContext].amount;
+  let last;
+  if (ix) {
+    const records = eventsOfMarker(e.id, ix);
+    const at = ix.latest.get(e.id);
+    for (let i = records.length - 1; i >= 0; i--) {
+      if (Date.parse(records[i].at) === at) { last = records[i]; break; }
+    }
+  } else last = markerEditRecord(e.id);
+  const q = recordedQuantity(last, lookGroup(e));
+  return q ? quantityText(q) : '—';
+}
+
+function markerAmountAt(f, e) {
+  const at = f?.anno?.quantity;
+  if (!at || at === 'off' || lookGroup(e)?.suppress?.quantity) return 'off';
+  return at === 'on' && f.form !== 'shape' ? 'below' : at;
+}
+
+function markerNumberAt(f, e) {
+  const at = suppressesNumber(e) ? 'off' : numberAt(f);
+  // A number and amount can both be enabled. Keep the number visible
+  // above the face if the amount occupies its centre.
+  return at === 'on' && markerAmountAt(f, e) === 'on' ? 'above' : at;
+}
+
 /* WHAT THIS RULE WRITES AROUND THE MARKER. The anno part has held caption/stamp/number since
    the model landed and nothing read them - three selects that changed the store and nothing
    else. The app-wide showLabel/showDate/showTime remain underneath as a floor for a rule that
@@ -569,7 +599,7 @@ function annoLines(f, e, isoIn, floorCaption) {
               : a.stamp === 'date' ? fmtDate(iso)
               : a.stamp === 'time' ? fmtTime(iso)
               : a.stamp === 'both' ? [fmtDate(iso), fmtTime(iso)].filter(Boolean).join(' ') : '';
-  const at = suppressesNumber(e) ? 'off' : numberAt(f);
+  const at = markerNumberAt(f, e);
   const num = (at === 'above' || at === 'below') ? (f.num || '') : '';
   const put = (slot, where, text) => { if (text && where === slot) return text; return ''; };
   for (const [slot, arr, first] of [['above', above, stamp], ['below', below, cap]]) {
@@ -618,7 +648,15 @@ function markerTextLines(f, e, st, opts, ix) {
   const dt = (!floor || ruleSaysStamp || supS) ? ''
            : [st.showDate ? fmtDate(isoE) : '', st.showTime ? fmtTime(isoE) : ''].filter(Boolean).join(' ');
   if (dt) below.push(dt);
-  return { above: anno.above, below: below };
+  const lines = { above: anno.above, below };
+  const at = markerAmountAt(f, e);
+  if (at !== 'off') {
+    const value = markerAmountText(e, ix);
+    lines.amountAt = at;
+    if (at === 'on') lines.centre = value;
+    else lines[at].push(value);
+  }
+  return lines;
 }
 
 /* the same walk, made to speak: which style, which rule, and what that rule decided. "Why does

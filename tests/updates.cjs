@@ -92,7 +92,7 @@ const dist=path.resolve(__dirname,'../dist');
     assert.match(await status(),/signed app/);
     assert.equal(await page.evaluate(()=>readUpdateCopy().log.events.length),2);
     for (const {key,options} of calls) {
-      const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:14};
+      const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:15};
       assert.deepEqual(options,expected);
     }
     assert.deepEqual(errors,[]);

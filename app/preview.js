@@ -15,6 +15,9 @@ function previewMarkerEl(group, rung = 1, count = 3, opts = { compact: true }) {
     id, created: new Date(Date.now() - days * 864e5).toISOString(),
     side: 'front', x: 50, y: 50, archived: false, label: 'Label',
     [sampleContext]: {
+      // Synthetic samples illustrate the three states without touching the log.
+      amount: rung === 3 ? '—' : (rung === 2 && g.type !== 'tally' ? '0 ' : '2 ') +
+        (g.type === 'tally' ? tallyUnit(g) : g.quantity?.unit || 'mL'),
       group: g, next: circuit && rung === Math.min(count, 3), last: circuit && rung === 2,
       num: String(g.type === 'tally' ? g.tally?.amount || 1 : numberFor(rung, g))
     }
@@ -51,8 +54,10 @@ function miniFaceEl(e, rung, nIn, ix, resolved) {
     else if (f.shape === 'triangle') { s.style.borderRadius = '0'; s.style.clipPath = 'polygon(50% 0, 100% 88%, 0 88%)'; }
     else if (f.shape === 'diamond') { s.style.borderRadius = '0'; s.style.clipPath = 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'; }
     if (f.shape === 'hatch') s.style.backgroundImage = 'repeating-linear-gradient(45deg, transparent 0 3px, ' + textOn(f.colour) + '55 3px 5px)';
-    s.textContent = f.form === 'symbol' ? f.glyph
-      : (!suppressesNumber(e) && numberAt(f) === 'on') ? (f.num || '') : '';
+    // History already has an amount for its individual record. Do not
+    // substitute this marker's most recent amount in that row.
+    const on = resolved ? markerNumberAt(f, e) === 'on' : !suppressesNumber(e) && numberAt(f) === 'on';
+    s.textContent = f.form === 'symbol' ? f.glyph : on ? (f.num || '') : '';
     if (s.textContent.length > 2) s.style.fontSize = Math.max(7, 24 / s.textContent.length) + 'px';
   }
   return s;
@@ -93,7 +98,19 @@ function miniMarkerCell(e, rung, nIn, opts, ix) {
   };
   // SVG stacks the nearest line first, whereas HTML flows from the top.
   for (const a of txt.above.slice().reverse()) cell.appendChild(line(a, 'above'));
-  cell.appendChild(face);
+  if (txt.centre) {
+    const holder = document.createElement('span');
+    holder.className = 'mini-centre';
+    const value = document.createElement('span');
+    value.className = 'mini-quantity';
+    value.textContent = txt.centre;
+    if (f.shape !== 'ring') {
+      value.style.background = f.colour;
+      value.style.color = textOn(f.colour);
+    }
+    holder.append(face, value);
+    cell.appendChild(holder);
+  } else cell.appendChild(face);
   for (const b of txt.below) cell.appendChild(line(b, 'below'));
   return cell;
 }

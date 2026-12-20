@@ -36,6 +36,7 @@ const cardMounts = new Map();
 function mountGroupCard(hostEl, gidFn) { if (hostEl) cardMounts.set(hostEl, gidFn); }
 
 function repaintGroupCards() {
+  groupDetailParts.flushNotes();
   for (const [host, gidFn] of cardMounts) {
     const gid = gidFn();
     const g = gid ? groupById(gid) : null;
@@ -47,6 +48,7 @@ function repaintGroupCards() {
        browser clamps scrollTop to 0 - a body tap with the sheet open scrolled it to the top */
     const scroller = host.closest('#app-main') || host.parentElement;
     const expanded = host.dataset.group === gid && host.querySelector('details.field-extra[open]');
+    const lists = host.dataset.group === gid ? groupDetailParts.capture(host) : {};
     const keepScroll = scroller && scroller.scrollTop !== undefined ? scroller.scrollTop : null;
     host.textContent = '';
     if (!g) continue;                 // deleted-while-open: the host empties, chrome decides
@@ -55,7 +57,7 @@ function repaintGroupCards() {
     const stamp = el => {
       if (!el || !el.children) return;
       for (const c of el.children) {
-        if (c && /^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(c.tagName || '') && c.setAttribute) {
+        if (c && /^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(c.tagName || '') && c.setAttribute && !c.dataset.f) {
           c.setAttribute('data-f', g.gid + ':' + (fi++));
         }
         stamp(c);
@@ -64,6 +66,7 @@ function repaintGroupCards() {
     stamp(card);
     host.dataset.group = g.gid;
     host.appendChild(card);
+    groupDetailParts.restore(host, lists);
     if (expanded) host.querySelector('details.field-extra').open = true;
     if (keepScroll !== null && scroller) scroller.scrollTop = keepScroll;
     if (fKey && host.querySelector) {
@@ -92,6 +95,7 @@ function refreshGroupScheduleStatus() {
   const now = new Date().toISOString();
   for (const [host, gidFn] of cardMounts) {
     const g = groupById(gidFn());
+    if (g) groupDetailParts.refreshReminders(host, g, now);
     if (!g?.schedule) continue;
     const status = host.querySelector('.sch-status');
     const ended = host.querySelector('.sch-ended');
@@ -184,7 +188,8 @@ function groupCard(g) {
     const schedules = groupSection('Schedules and reminders');
     const defaults = groupSection('Record defaults');
     const appearance = groupSection('Appearance');
-    card.append(identity, schedules, defaults, appearance);
+    const entries = state.entries.filter(m => m.gid === g.gid);
+    card.append(identity, groupDetailParts.notes(g), ...groupDetailParts.lists(g, entries), schedules, defaults, appearance);
     const hint = document.createElement('span');
     hint.className = 'grp-status';
     hint.textContent = 'Changes save immediately for this group.';
@@ -205,8 +210,8 @@ function groupCard(g) {
     members.className = 'grp-status';
     // D5: archived members are not markers you can use - counting them made a four-site
     // rotation read "202 markers"
-    const liveN = state.entries.filter(e => e.gid === g.gid && !e.archived).length;
-    const archN = state.entries.filter(e => e.gid === g.gid && e.archived).length;
+    const archN = entries.filter(e => e.archived).length;
+    const liveN = entries.length - archN;
     members.textContent = liveN + ' marker' + (liveN === 1 ? '' : 's') + (archN ? ' (+' + archN + ' archived)' : '');
     r1.append(name, kind, members);
     identity.appendChild(r1);
@@ -474,6 +479,7 @@ function groupCard(g) {
          nothing here to take away, and a toggle that cannot act is not offered */
       ? [['caption', 'labels'], ['stamp', 'dates']]
       : [['caption', 'labels'], ['stamp', 'dates'], ['number', 'numbers']];
+    supKeys.push(['quantity', 'last amount']);
     for (const [key, word] of supKeys) {
       const cb = statusButton('Hide ' + word, g.suppress?.[key], { className: 'grp-suppress' });
       cb.addEventListener('change', () => {

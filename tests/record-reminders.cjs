@@ -189,7 +189,7 @@ const { chromium } = require('playwright');
     await page.locator('#f-label').fill('Moved marker');
     await page.locator('#f-group').selectOption(spot.g2);
     await click('#f-events .linked');
-    assert.match(await page.locator('#agenda').innerText(), /Check the site/);
+    assert.match(await page.locator('#agenda .manage-reminder').first().getAttribute('aria-label'), /Check the site/);
     assert.deepEqual(await page.evaluate(x => [
       byId(x.mid).label,byId(x.mid).gid,groupById(x.gid).followUps.length,groupById(x.g2).followUps[0].eid
     ],spot),['Moved marker',spot.g2,0,spot.eid]);
@@ -201,7 +201,7 @@ const { chromium } = require('playwright');
     await page.evaluate(() => { showView('history'); filter.q = 'Moved marker'; renderAll(); });
     assert.equal(await page.locator('#history-list .record-reminder.linked').count(),1);
     await click('#history-list .record-reminder.linked');
-    assert.match(await page.locator('#agenda').innerText(), /Check the site/);
+    assert.match(await page.locator('#agenda .manage-reminder').first().getAttribute('aria-label'), /Check the site/);
     assert.equal(await page.evaluate(() => selection.size),0);
     await click('#agenda .visit-source');
     await click('#f-events .ev-when');

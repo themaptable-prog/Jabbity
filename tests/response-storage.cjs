@@ -47,7 +47,7 @@ const assert = require('node:assert/strict');
       migrated.push(state.events.length, state.groups.at(-1).courseProgress, state.responses.length);
       redo();
       return [...migrated, state.events.length];
-    }), [14,false,1,[],'review',{steps:[10],end:'repeat'},
+    }), [15,false,1,[],'review',{steps:[10],end:'repeat'},
       {series:false,circuit:true,countdown:false,tally:false},null,null,1,1,0,3]);
 
     const snapshot = () => page.evaluate(() => {

@@ -17,7 +17,7 @@
    happened to be written is not an argument about where it belongs. */
 'use strict';
 
-const APP_VER = '2026.12.20.2';
+const APP_VER = '2026.12.21.1';
 
 const ERROR_BANNER = true;
 
@@ -169,8 +169,8 @@ const isOrphanEvent = v => !v || !v.mid || v.mid === NO_MARKER_ID;
    5: one new-group template. 4: the flattened group layer. */
 // Older clients must refuse stores with optional decimal quantities. Readers
 // can still migrate schema 12 and schema 13 without guessing amounts.
-const SCHEMA = 14;
-const acceptsStoreVersion = n => n === SCHEMA || n === 13 || n === 12;
+const SCHEMA = 15;
+const acceptsStoreVersion = n => n === SCHEMA || n === 14 || n === 13 || n === 12;
 
 const SITE_NAME = 'Site';
 

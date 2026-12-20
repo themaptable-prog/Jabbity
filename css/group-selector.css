@@ -1,0 +1,200 @@
+/* One recording target below the history and view tools. The hint can
+   wrap alongside it without pushing the map off a small phone. */
+.body-group-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.body-group-row #group-bar {
+  flex: none;
+  width: max-content;
+  max-width: min(47%, 260px);
+}
+.body-group-row #gb-row {
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px;
+}
+#gb-row .gb-btn.group-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 7px 13px;
+  box-shadow: none;
+  font-weight: 650;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#gb-row .group-trigger span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.group-trigger::after {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-bottom: 3px;
+  transform: rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+}
+.group-trigger[aria-expanded=true]::after { transform: rotate(225deg); margin-block: 4px 0; }
+#gb-row .group-trigger.hidden-g { border-style: dashed; }
+#gb-row .group-trigger:focus-visible { outline-color: currentColor; outline-offset: -5px; }
+#filter-group { display: flex; gap: 5px; align-items: center; justify-content: space-between; }
+.body-group-row #click-intent {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  justify-content: flex-start;
+}
+@container (max-width: 305px) {
+  #gb-row .gb-btn.group-trigger { gap: 6px; padding-inline: 8px; }
+  .body-group-row #click-intent-text { font-size: 13px; }
+}
+@container (max-width: 16em) {
+  .body-group-row { flex-direction: column; align-items: stretch; gap: 0; }
+  .body-group-row #group-bar { max-width: 100%; }
+  .body-group-row #click-intent { flex: none; }
+}
+
+#body-groups {
+  z-index: 65;
+  padding: max(10px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
+    max(10px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))
+    max(10px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))
+    max(10px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+}
+body.app-locked #body-groups { display: none; }
+body:has(#body-groups) #info-pop { z-index: 66; }
+#body-groups .card {
+  width: min(465px, 100%);
+  max-height: min(100%, calc(var(--dvh) - 24px), 740px);
+  padding: 0 12px 10px;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  --group-columns: minmax(0,1fr) 52px 74px;
+}
+#body-groups .btn, .bg-details {
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 6px;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+#body-groups :focus-visible { outline-offset: -3px; }
+#body-groups .btn.primary:focus-visible, #body-groups .bg-show:focus-visible { outline-color: currentColor; }
+.bg-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 9px;
+  background: var(--bg2);
+}
+.bg-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg2);
+  padding-bottom: 6px;
+}
+#body-groups .card { scroll-padding-top: 114px; }
+@media (max-height: 648px) {
+  .bg-controls { display: contents; }
+  .bg-head { position: sticky; top: 0; z-index: 1; }
+  #body-groups .card { scroll-padding-top: 65px; }
+}
+#body-groups .bg-head h2 { font-size: 19px; margin: 0; line-height: 1.1; }
+.bg-head .info-i { flex-shrink: 0; }
+#body-groups .bg-done { margin-left: auto; padding-inline: 12px; }
+.bg-bulk {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1fr 1.35fr 1.15fr;
+}
+#body-groups .bg-bulk button { padding-inline: 2px; white-space: normal; }
+#body-groups .bg-add { color: var(--accent); border-color: currentColor; }
+#body-groups-status { margin: 10px 4px; font-size: 14px; line-height: 1.4; }
+.bg-cols, .bg-choice {
+  display: grid;
+  grid-template-columns: var(--group-columns);
+  align-items: center;
+  gap: 6px;
+  padding: 7px 5px;
+}
+.bg-cols {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.bg-cols span:first-child { text-align: start; }
+.bg-choice { border-top: 1px solid var(--line); scroll-margin-block: 3px; }
+.bg-choice.is-active { background: var(--tint); border-radius: 12px; border-top-color: transparent; }
+.bg-choice.is-active + .bg-choice { border-top-color: transparent; }
+.bg-details {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  justify-content: start;
+  gap: 8px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--fg);
+  background: transparent;
+  cursor: pointer;
+}
+.bg-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; border: 1px solid #7777; }
+.bg-name { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.bg-kind { display: block; color: var(--muted); font-size: 13px; font-weight: 450; margin-top: 3px; }
+#body-groups .bg-use[aria-pressed=true] { color: var(--accent); border: 2px solid currentColor; }
+@container (max-width: 17.5em) {
+  .bg-bulk { grid-template-columns: 1fr 1fr; }
+  .bg-controls { display: contents; }
+  .bg-head { position: sticky; top: 0; z-index: 1; }
+  .bg-cols { display: none; }
+  .bg-choice { grid-template-columns: 1fr 1fr; }
+  .bg-details { grid-column: 1 / -1; }
+  .bg-head { gap: 2px; }
+  .bg-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg2);
+  padding-bottom: 6px;
+}
+#body-groups .card { scroll-padding-top: 114px; }
+@media (max-height: 648px) {
+  .bg-controls { display: contents; }
+  .bg-head { position: sticky; top: 0; z-index: 1; }
+  #body-groups .card { scroll-padding-top: 65px; }
+}
+#body-groups .bg-head h2 { font-size: 17px; }
+  #body-groups .bg-done { padding-inline: 6px; }
+}
+
+/* Leave room for the map as well as the selected group on short,
+   magnified displays. The phone-alert notice compacts the buttons further. */
+@media (max-height: 700px) {
+  body:is(.scale-125,.scale-150).on-body .stage-overlay {
+    gap: 2px;
+    padding-top: 3px;
+  }
+  body:is(.scale-125,.scale-150).on-body #alert-hint[hidden] ~ main :is(#btn-undo,#btn-redo,#toggle-zoom,#body-group) {
+    min-height: 34px;
+    padding-block: 3px;
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  body:is(.scale-125,.scale-150).on-body .stage-overlay {
+    max-height: max(56px, calc(100% - var(--hand-lift) - var(--replay-lift) - var(--handle-h) - 122px));
+  }
+}

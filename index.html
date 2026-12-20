@@ -25,6 +25,9 @@
 <link rel="stylesheet" href="css/quantity-reports.css">
 <link rel="stylesheet" href="css/updates.css">
 <link rel="stylesheet" href="css/agenda.css">
+<link rel="stylesheet" href="css/group-selector.css">
+<link rel="stylesheet" href="css/group-detail.css">
+<link rel="stylesheet" href="css/future.css">
 </head>
 <body>
 
@@ -40,6 +43,7 @@
 </header>
 
 <button type="button" id="device-recovered" class="btn" hidden>Recovered the local log from a private copy. Check your latest records. Dismiss</button>
+<button type="button" id="alert-hint" hidden aria-controls="alert-options"></button>
 <main id="app-main">
 
   <!-- ================= BODY VIEW ================= -->
@@ -48,9 +52,6 @@
       <!-- Hu: transparent, and over the map rather than above it - the figure carried on
            under the controls instead of stopping at a line. The container takes no pointer
            events so a drag through the gaps still reaches the body; the controls take their own. -->
-      <!-- Hu: LEFT is the group, RIGHT is the zoom. Everything used to share one wrapping
-           row inside .stage-bar, which on a narrow screen piled the clusters on top of each
-           other. Two clusters that each wrap on their own instead. -->
       <div class="stage-overlay">
         <!-- ONE STRIP, above the group row. It collapses to nothing through [hidden] rather
              than through a computed height, and its band is a declared constant - JS writes
@@ -61,9 +62,6 @@
             <div class="bar-left" id="bar-undo" role="group" aria-label="Undo and redo">
           <button id="btn-undo" class="btn small" title="Undo (Ctrl+Z)" aria-label="Undo">&#x21B6;</button>
           <button id="btn-redo" class="btn small" title="Redo (Ctrl+Y)" aria-label="Redo">&#x21B7;</button>
-        </div>
-            <div class="group-bar" id="group-bar">
-          <div class="gb-row" id="gb-row" role="group" aria-label="Groups"></div>
         </div>
           </div>
           <div class="ov-right">
@@ -84,7 +82,12 @@
         </div>
           </div>
         </div>
-        <p id="click-intent" class="click-intent" aria-live="polite"><span id="click-intent-text"></span></p>
+        <div class="body-group-row">
+          <div class="group-bar" id="group-bar">
+            <div class="gb-row" id="gb-row" role="group" aria-label="Groups"></div>
+          </div>
+          <p id="click-intent" class="click-intent" aria-live="polite"><span id="click-intent-text"></span></p>
+        </div>
       <!-- the map cap's disclosure: written by renderStage whenever the newest-200 cap is
            holding markers back, hidden otherwise. A map quietly showing a fraction of the log
            reads as the whole of it. -->
@@ -534,6 +537,8 @@
           <label class="grp-field"><span>Date and time position</span><select id="rl-stamp-at"></select></label>
         </div>
         <label class="grp-field"><span>Number</span><select id="rl-number"></select></label>
+        <label class="grp-field"><span>Last amount and unit</span><select id="rl-quantity"></select></label>
+        <p class="hint" id="rl-quantity-help"></p>
       </div>
       <div class="grp-row section-actions">
         <span class="spacer"></span>
@@ -713,7 +718,8 @@
       check earlier records and set reminders.
     </p>
     <p class="about-text">
-      In <strong>Reminders</strong>, use Agenda for individual times and Schedules for repeating patterns.
+      In <strong>Reminders</strong>, tap a time for its actions or a group name for its details.
+      Use <strong>Schedules → Future exceptions</strong> to change selected dates without changing the pattern.
       For review shows locations still needed and skipped items to revisit.
       Use History in Reminders to check earlier responses.
     </p>
@@ -1055,6 +1061,7 @@
 
 <script defer src="app/groupbar.js"></script>
 
+<script defer src="app/group-detail.js"></script>
 <script defer src="app/groupcard.js"></script>
 
 <script defer src="app/mapdraw.js"></script>
@@ -1085,6 +1092,7 @@
 <script defer src="app/reminder-preferences.js"></script>
 <script defer src="app/review-list.js"></script>
 <script defer src="app/reminder-editor.js"></script>
+<script defer src="app/future.js"></script>
 <script defer src="app/agenda.js"></script>
 <script defer src="app/reminders.js"></script>
 <script defer src="app/updates.js"></script>

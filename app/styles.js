@@ -268,6 +268,7 @@ function lookText(r) {
   /* the vocabularies say 'none', not 'off' - and 'none' is truthy, so testing !== 'off' made
      every rule in the app claim it drew a label and a date. NUM_AT alone uses 'off'. */
   if (a.number && a.number !== 'off') bits.push('numbered');
+  if (a.quantity && a.quantity !== 'off') bits.push('last amount');
   if (a.caption && a.caption !== 'none') bits.push('labelled');
   if (a.stamp && a.stamp !== 'none') bits.push('dated');
   return bits.join(', ');
@@ -438,6 +439,7 @@ function renderRuleDetail(r) {
   fillSel($('rl-caption-at'), positions, r.anno.captionAt);
   fillSel($('rl-stamp-at'), positions, r.anno.stampAt);
   fillSel($('rl-number'), NUM_OPTS, r.anno.number);
+  fillSel($('rl-quantity'), NUM_OPTS, r.anno.quantity || 'off');
   syncRuleForm(r);
   renderRuleSharing(r);
   ruleContext(r);
@@ -657,16 +659,22 @@ function syncRuleForm(r) {
     option.disabled = single && POSITIONAL.includes(option.value);
   }
   if (dealing && r) turnEditor(r);
-  /* the number can only be drawn ON a marker that has a face to draw it on */
-  const numSel = $('rl-number');
-  const onOpt = [...numSel.children].find(o => o.value === 'on');
-  if (onOpt) {
-    onOpt.disabled = form !== 'shape';
-    onOpt.textContent = form === 'shape' ? 'On the marker' : 'On the marker (shapes only)';
+  // Preserve the stored position across a change of form. The map, preview
+  // and controls all describe the same temporary placement.
+  const amount = $('rl-quantity'), number = $('rl-number');
+  const both = form === 'shape' && amount.value === 'on' && number.value === 'on';
+  for (const [select, fallback] of [[number, 'Above'], [amount, 'Below']]) {
+    const on = select.querySelector('option[value="on"]');
+    on.disabled = form !== 'shape';
+    on.textContent = on.disabled ? (select.value === 'on' ? fallback + ' (automatic)' : 'On the marker (shapes only)')
+      : select === number && both ? 'Above (automatic)' : 'On the marker';
   }
-  if (form !== 'shape' && numSel.value === 'on') {
-    onOpt.textContent = 'Above (automatic)';
-  }
+  amount.setAttribute('aria-describedby', 'rl-quantity-help');
+  $('rl-quantity-help').textContent =
+    'Shows the latest record at each site. A dash means no amount was recorded. Zero stays visible.' +
+    (both ? ' The number moves above the amount.' : '') +
+    (r.anno.quantity !== 'off' && sampleType(styleById(openStyleSid)) === 'tally' ?
+      ' On a Tally, this is separate from the next tap amount and running total.' : '');
 }
 
 function scrollStyleEditor() {
@@ -963,7 +971,8 @@ for (const [id, apply] of [
   ['rl-stamp', r => { r.anno = Object.assign({}, r.anno, { stamp: $('rl-stamp').value }); }],
   ['rl-caption-at', r => { r.anno.captionAt = $('rl-caption-at').value; }],
   ['rl-stamp-at', r => { r.anno.stampAt = $('rl-stamp-at').value; }],
-  ['rl-number', r => { r.anno = Object.assign({}, r.anno, { number: $('rl-number').value }); }]
+  ['rl-number', r => { r.anno = Object.assign({}, r.anno, { number: $('rl-number').value }); }],
+  ['rl-quantity', r => { r.anno.quantity = $('rl-quantity').value; }]
 ]) {
   $(id).addEventListener('change', async () => {
     const r = ruleById(openRuleRid); if (!r) return;

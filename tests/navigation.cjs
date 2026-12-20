@@ -185,9 +185,8 @@ const { chromium } = require('playwright');
     });
     assert.deepEqual(strip, [true,true,true,true]);
 
-    // Two follow-ups can belong to the same record. Review must preserve
-    // the link and open the correct list, and a snoozed time retains its
-    // original identity when skipped directly from the map.
+    // Only the next alert is shown. It opens the exact occurrence even
+    // when another follow-up for the very same record is overdue.
     const reminder = await page.evaluate(() => {
       const {gid,mid,eid} = state.events[0];
       const original = new Date(Date.now()-86400000).toISOString();
@@ -199,26 +198,28 @@ const { chromium } = require('playwright');
       g.followUps = [make('nav-one','Moved reminder',original),make('nav-two','Future reminder',future)];
       changeReminderInstance(reminderSources().find(s=>s.rid==='nav-one'), original, 'snoozed', moved);
       renderSchedBanner();
-      const chip = txt => [...$('sched-banner').querySelectorAll('button')].find(b=>b.textContent.startsWith(txt));
+      const chip=()=>$('sched-banner').querySelector('.sched-next');
       const open = window.openReminders, calls = [];
       try {
         window.openReminders = ref => calls.push(ref);
-        chip('Review').focus();
+        chip().focus();
         refreshScheduleStrip();
-        const keptFocus = chip('Review') === document.activeElement;
-        chip('Review').click();
-        chip('Future reminder').click();
-        const skip = chip('Skip');
-        skip.click();
-        const change = g.followUps[0].schedule.changes[0];
-        return {calls,ref:{gid,mid,eid},keptFocus,shown:skip.textContent === 'Skip '+fmtShort(moved),
-          skipped:change.at===original && change.kind==='ignored',future:g.followUps[1].schedule.changes.length,
-          occurrences:state.occurrences.length};
+        const keptFocus=chip()===document.activeElement;
+        const count=$('sched-banner').querySelectorAll('button').length;
+        chip().click();
+        g.followUps.pop();
+        renderSchedBanner();
+        chip().click();
+        return {calls,gid,original,future,moved,count,keptFocus,
+          untouched:g.followUps[0].schedule.changes[0].kind==='snoozed'};
       } finally { window.openReminders = open; }
     });
-    const ref = reminder.ref;
-    assert.deepEqual(reminder,{calls:[{...ref,mode:'due'},{...ref,mode:'upcoming'}],ref,
-      keptFocus:true,shown:true,skipped:true,future:0,occurrences:0});
+    const {gid,original,future,moved}=reminder;
+    assert.deepEqual(reminder.calls,[
+      {gid,mode:'upcoming',sourceId:'nav-two',when:Date.parse(future),manageAt:future},
+      {gid,mode:'due',sourceId:'nav-one',when:Date.parse(moved),manageAt:original}]);
+    assert.equal(reminder.count,1);
+    assert.ok(reminder.keptFocus && reminder.untouched);
     assert.deepEqual(errors, []);
     console.log('PASS touch and keyboard navigation, reminders shortcuts, editor/search state, drawer pin and ' + sizes.length + ' responsive layouts');
   } finally { await browser.close(); }

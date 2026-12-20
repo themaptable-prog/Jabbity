@@ -126,7 +126,13 @@ function attachOrphansTo(evs, mid) {
 
 let chooserEl = null;   // the open chooser, tracked so Escape and the overlay gate see it
 
-function closeChooser() { if (chooserEl) { chooserEl.remove(); chooserEl = null; } }
+function closeChooser() {
+  if (!chooserEl) return;
+  const closed = chooserEl;
+  chooserEl = null;
+  closed.remove();
+  closed.dispatchEvent(new Event('chooser-close'));
+}
 
 /* opts.check adds a toggle. Its state is passed to onPick as the second argument. */
 function openChooser(title, rows, onPick, opts) {
@@ -354,21 +360,10 @@ function openMenu(id, cx, cy) {
 /* Keep the popover inside the viewport. Measured AFTER the content is in place, and clamped
    with an explicit low bound so a popover wider than the screen pins to the left edge rather
    than being pushed off it by a negative upper bound. */
-/* THE GROUP CHIP'S MENU. It READS and it NAVIGATES; it writes nothing, and that is not
-   restraint but arithmetic: the chip's own tap already cycles hidden -> active -> hidden, and
-   bodyHidden is a session Set rather than a stored field, so every state a body-map user wants
-   is one tap away already. A second door to it would be the shape this project keeps paying for.
-   The start-up flag went to the Settings card, where every other group field's writer lives.
-
-   What is left is the one thing with no other home - the four flags in words - and the way
-   through to everything else. Small, and honestly so. */
-/* THE FOUR FLAGS, IN WORDS. This is the only place the app says what a chip says in colour: the
-   chip's own tap cycles hidden -> active -> hidden, so what it IS at any moment is otherwise
-   readable only by decoding its fill, its ring and whether it is hollow. It lived inside the
-   group sheet and moved out with its one remaining reader when the sheet went. */
+// This summary is also available to older group-menu callers.
 function groupStatusText(g) {
   const bits = [];
-  bits.push(state.settings.activeGid === g.gid ? 'taking taps' : 'not taking taps');
+  bits.push(state.settings.activeGid === g.gid ? 'active group' : 'not active');
   bits.push(groupShown(g.gid) ? 'shown on the body' : 'hidden on the body');
   if (g.rotation) bits.push(state.settings.activeSetGid === g.gid ? 'rotation followed' : 'rotation not followed');
   if (g.defaultActive) bits.push('start-up group');

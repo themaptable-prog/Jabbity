@@ -1,0 +1,33 @@
+/* Three rows per list initially. Expanded lists retain a ten-row viewport
+   and do not move the other sections as older records come into view. */
+.group-notes { min-height: 84px; font-size: 16px; line-height: 1.35; }
+.group-notes-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.group-notes-status .notes-error { color: var(--danger); }
+.group-list > h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+.group-list > h3:has(.group-list-toggle:not([hidden])) { padding-block: 3px; }
+.group-list-toggle {
+  font: inherit; font-size: 14px; min-height: var(--tap); padding: 0 6px;
+  background: transparent; border: none; border-radius: 8px; color: var(--accent); cursor: pointer;
+}
+.group-list-toggle:hover { background: var(--bg2); }
+.group-list-view { min-width: 0; }
+.group-list.expanded .group-list-view {
+  overflow-y: auto; max-height: var(--list-height); overflow-anchor: none;
+  scrollbar-color: var(--muted) var(--bg); scrollbar-width: auto;
+}
+.group-list-items { list-style: none; padding: 0; margin: 0; }
+.group-list-row { height: var(--row-height); margin: 0; padding: 0; }
+.group-list-link {
+  background: transparent; color: var(--fg); cursor: pointer; border: 0; border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1px 6px; align-content: center;
+  width: 100%; height: 100%; padding: 0 4px; text-align: left; font-family: inherit;
+}
+.group-list-row:last-child .group-list-link { border-bottom-color: transparent; }
+.group-list-link::after {
+  content: '›'; color: var(--accent); font-size: 22px; grid-column: 2; grid-row: 1 / span 2; align-self: center;
+}
+.group-list-link:is(:hover, :focus-visible, :active) { background: var(--tint); outline-offset: -2px; }
+.group-list-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+.group-row-name { font-size: 15px; font-weight: 600; }
+.group-row-detail { font-size: 13px; color: var(--muted); }
+.group-list-position { justify-self: center; font-variant-numeric: tabular-nums; }

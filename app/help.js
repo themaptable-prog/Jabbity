@@ -150,10 +150,10 @@ function attachInfo(hostId, key, names) {
 Object.assign(INFO, {
 
   /* ---- body page: groups ---- */
-  'groups': 'Swipe this row sideways to see all groups. The group with a ring around it receives new markers. Tap another group to switch to it. A hollow button means the group is hidden.\nYou can tap the active group to hide it when another group is visible. Choose all to show every group or active to show only the current one. This affects the map and Ladder.\nHold a group or right-click it for its menu. You can edit any group. At least one must remain.',
+  'groups': 'Tap the active group to see all groups. Use **On** or **Off** to show or hide a group on the map and Ladder. **All on**, **All off** and **Active only** change visibility for this session. Your History stays intact.\n**Use** makes a group active and visible. Hold the active group or tap its name in the list for details, notes and linked items.',
 
   /* ---- body page: the map ---- */
-  'stage': 'Check the line above the map to see what a tap will do for this group. Drag to pan, pinch or scroll to zoom, and use the resize button near Front and Back to adjust the figure.\n**Solid ring** marks the most recent recording. A **dashed ring** marks the last marker you touched. The faint outer ring shows how close a tap can be and still select the marker.\nIn a circuit the **pulsing ring** shows the next site and the **dotted grey ring** shows the previous one.',
+  'stage': 'Tap the next reminder to open its actions. Check the line beside the active group to see what a tap will do for this group. Drag to pan, pinch or scroll to zoom, and use the resize button near Front and Back to adjust the figure.\n**Solid ring** marks the most recent recording. A **dashed ring** marks the last marker you touched. The faint outer ring shows how close a tap can be and still select the marker.\nIn a circuit the **pulsing ring** shows the next site and the **dotted grey ring** shows the previous one.',
 
   'side': 'Chooses which half of the log you are looking at, and which half a new tap joins \u2014 a marker belongs to the side that was showing when you made it.\n' +
     'Each side keeps its own zoom and pan, so switching can put you somewhere other than where you left off.',
@@ -183,9 +183,9 @@ Object.assign(INFO, {
   /* ---- settings: groups ---- */
   'grp-defaults': 'This label appears on markers that have no label of their own. Leave it blank for no default. Turn on **Label** in Settings → Styles → Show on each marker to see labels on the map.',
 
-  'ph-groups': 'A **Series** records a spot each time. A **Circuit** rotates through sites. A **Countdown** tracks completed steps. A **Tally** counts an amount at a marker.\nFor a Series, Circuit or Countdown, choose **With units** when creating the group or open **Record defaults** later. Choose **Ask each time** to check the amount as you record. The usual amount can vary by marker.\nOpen a group to add or change its schedule. **View reminders** opens the Agenda for this group. **Snooze and skips** changes its defaults.',
+  'ph-groups': 'A **Series** records a spot each time. A **Circuit** rotates through sites. A **Countdown** tracks completed steps. A **Tally** counts an amount at a marker.\nFor a Series, Circuit or Countdown, choose **With units** when creating the group or open **Record defaults** later. Choose **Ask each time** to check the amount as you record. The usual amount can vary by marker.\nOpen a group to add notes and browse its markers, events and reminders. Expand a list and scroll for older entries.\nOpen a group to add or change its schedule. **View reminders** opens the Agenda for this group. **Snooze and skips** changes its defaults.',
 
-  'ph-reminders': 'A **schedule** sets the pattern. Each **reminder** is one time on that pattern. Use **Manage** in Agenda to respond to a single time. Check **Schedules** before changing future times.\nOpen **For review** to place markers and revisit skips. **History** keeps the responses, including dismissed skips. Closing a phone alert leaves its reminder unanswered.',
+  'ph-reminders': 'A **schedule** sets the pattern. Each **reminder** is one time on that pattern. Tap the time in Agenda to respond. Tap the group name for its details. Upcoming shows the next time per schedule. **Due** keeps unanswered times.\nOpen **Schedules → Future exceptions** to adjust selected dates. The regular pattern stays in place.\nOpen **For review** to place markers and revisit skips. **History** keeps the responses, including dismissed skips. Closing a phone alert leaves its reminder unanswered.',
 
   'grp-tally': 'Choose the usual amount and unit. Hold a marker to give it a different amount.\nA Tally reminder can use the marker amount, set a fixed amount or ask each time. Changing the unit leaves earlier records intact. Check the schedules before logging in a new unit.',
 

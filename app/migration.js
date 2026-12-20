@@ -47,6 +47,11 @@ function checkUpgradeRecords(src, next) {
     if (rows.length !== next[key].length) fail();
     for (let i=0; i<rows.length; i++) if (rows[i][id] !== next[key][i][id]) fail();
   }
+  for (const [i,r] of src.rules.entries()) {
+    if (r.anno?.quantity!=null && r.anno.quantity!==next.rules[i].anno?.quantity) fail();
+  }
+  const before=src.settings?.futurePresets || [], after=next.settings?.futurePresets || [];
+  if (before.length!==after.length || before.some((p,i)=>p.kind!==after[i].kind || p.value!==after[i].value)) fail();
   const groups = new Set(src.groups.map(g=>g.gid));
   const markers = new Map(src.entries.map(m=>[m.id,m]));
   const records = new Set(src.events.map(v=>v.eid));
@@ -65,7 +70,8 @@ function checkUpgradeRecords(src, next) {
   }
   for (const [i,g] of src.groups.entries()) {
     const n=next.groups[i];
-    same(g,n,['type','styleId']);
+    same(g,n,['type','styleId','notes']);
+    if (g.suppress?.quantity!=null && g.suppress.quantity!==n.suppress?.quantity) fail();
     if (g.courseProgress!=null && g.courseProgress!==n.courseProgress) fail();
     sameQuantity(g,n);
     if (g.quantity?.unit && g.quantity.unit.trim()!==n.quantity?.unit) fail();
@@ -172,6 +178,12 @@ function verifyOnOpen(original, decoded, raw) {
 }
 
 function prepareUpdateData() {
+  if (!appLocked) {
+    groupDetailParts.flushNotes();
+    if (state.groups.some(groupDetailParts.hasDraft)) {
+      throw new Error('Group notes are unsaved. Retry saving them before updating.');
+    }
+  }
   if (appLocked || storeRefused() || storageWarned || !storeCurrent()) {
     throw new Error('Cannot verify your saved log. Check Settings under Data before updating.');
   }

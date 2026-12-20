@@ -1,29 +1,41 @@
-# Jabbity v2026.12.20.2
+# Jabbity v2026.12.21.1
 
-**Android Preview 4 · local build 4**. Use the steps below to move your log from an earlier preview. If you already use the signed Android release, see [Update on Android](#update-on-android). For iPhone, see [Use Jabbity on iPhone](#use-jabbity-on-iphone).
-
-**For long-term use**, [sign and publish your Android release](#sign-android-releases-for-ongoing-updates) first. Transfer your log directly from the old app to that signed installation once. You can use Preview 4 with sample data to try the new features before you decide.
+**Android Preview 4 · local build 5.** If you installed the supplied v2026.12.20.2 APK, this preview supports an [in-place update](#install-the-supplied-android-preview). For the signed app, see [Update on Android](#update-on-android). For iPhone, see [Use Jabbity on iPhone](#use-jabbity-on-iphone).
 
 ## Install the supplied Android preview
 
-**Back up in the old app first.** This APK installs as **Jabbity Preview 4** alongside earlier previews and the signed app. It uses a new package ID, `com.themaptable.jabbity.preview4`, and a new preview signing key. Expect an empty log on first launch. Copy your groups and reminders across with a backup. The original log remains in the old installation.
+**Back up in the installed app before opening the new APK.** Choose **Settings → Data → Back up to a file**, save the JSON privately outside Jabbity and confirm you can find it. Note your marker and record counts, pending locations and next reminder. Keep that file until you have checked the updated log.
 
-1. In your current app, open **Settings → Data → Back up to a file**. Save the JSON somewhere private outside the app. Confirm you can find it and keep a second copy. Note the group, marker and record counts, pending locations and next scheduled time. Finish the handover before making new entries, or export a fresh backup.
-2. Keep the old installation and its data. Extract the supplied ZIP. Open **Jabbity-Preview-v2026.12.20.2.apk** on the Android phone and choose **Install**. If Android asks for permission to install from your file manager, allow it only for a trusted file and revoke the permission afterwards. Leave device security protections enabled.
-3. Launch **Jabbity Preview 4**. Keep alerts off here during the transfer. Open **Settings → Data → Restore from a file**, select the JSON, check its date and counts, then choose **Replace** for this empty installation.
-4. Check the group names, record counts, recent amounts, map positions, pending locations, Circuit order, Countdown progress, reminder history, **Reminders → Schedules** and the next due times. Close and reopen the new app. Recheck the data and set up the startup passcode and automatic backups if you use them.
-5. **Run alerts in just one installation.** In the old app, choose **Reminders → Phone alerts → Turn off alerts**. Check that it shows **Off**. Remove any duplicate calendar reminders. Then enable and test alerts in Preview 4 as described below. Each installation keeps an independent copy, so make new entries in one app.
+### Update the supplied Preview 4 in place
 
-The supplied APK uses Android version code 4 and requires Android 7.0 or later. If Android offers **Update** for an existing Preview 4 or reports a signature conflict, preserve that installation and back it up before proceeding. A GitHub preview can use a different signing key even when its filename matches this APK. For ongoing updates, use a signed Android release with your own permanent key.
+The supplied **v2026.12.20.2** (Android version code 4) and **v2026.12.21.1** (code 5) share the package ID `com.themaptable.jabbity.preview4` and signing certificate. The launcher name stays **Jabbity Preview 4**. Android 7.0 or later is required.
+
+1. Extract the ZIP and open **Jabbity-Preview-v2026.12.21.1.apk** in the phone’s file manager. The in-app update checker looks for signed releases on GitHub. Use the APK file for this preview update.
+2. Choose **Update** when Android identifies the existing installation. If prompted, allow installation from your trusted file manager and revoke that permission afterwards. Keep device security protections enabled.
+3. Open **Jabbity Preview 4**. Check **Settings → About** for **v2026.12.21.1** and **Settings → Data** for the validation result. Your existing log should be present. **Leave it in place. A successful update needs no restore or Replace.**
+4. Compare the records, amounts, map positions, pending locations, Circuit order, Countdown progress, reminder history and upcoming times. Close and reopen the app and repeat the [phone alert test](#enable-and-check-phone-alerts).
+
+**If you expected Update but Android offers only Install, reports a signing conflict or asks you to uninstall, stop and keep the existing app.** A Preview 4 built separately in GitHub Actions can have a different key or a higher build number. Matching names alone cannot establish compatibility. Keep your backup and use the original build channel or a separate signed release.
+
+### Move to a separate installation
+
+A fresh installation, an earlier preview such as Preview 3, and the signed **Jabbity** app have separate storage. For ongoing use you can [sign a release with your own permanent key](#sign-android-releases-for-ongoing-updates) and move directly to that installation.
+
+1. Keep the original installation. If you have added records since backing up, export a fresh file. Install and open the destination app, keeping its alerts off.
+2. In the **empty destination only**, choose **Settings → Data → Restore from a file**, select the JSON and check the date and counts. Use **Replace** to load the backup. If the destination already holds data, back that up separately and read the restore options below.
+3. Verify the same items as for an in-place update. Set the startup passcode and automatic backups again if needed. Keep making new entries in one installation.
+4. Before enabling alerts in the new app, choose **Reminders → Phone alerts → Turn off alerts** in the old one. Remove duplicate calendar reminders, enable alerts in the new installation and test delivery.
 
 ### Choose the right restore option
 
 - **Replace** loads the backup’s log, schedules, response history and portable settings. It removes destination records absent from the file. Back up a populated destination first.
-- **Merge** adds missing items. It keeps local settings and can bring across a later marker placement or an answer to an earlier snooze. Conflicting answers or incompatible course or circuit histories can stop the merge. Keep both original backups if that happens.
-- This release reads schemas 12, 13 and 14, including backups from Jabbity 2.199.0 and v2026.12.20.1. It saves in schema 14. Old records without amounts stay unmeasured. Keep the original JSON for use with the older app. Extra reminders from schema 12 start as review-only. For older Countdowns the app counts active markers once each, even if you reused them.
+- **Merge** adds missing items. It keeps local settings, appends different group notes and can bring across a later marker placement or an answer to an earlier snooze. Conflicting answers, amounts or incompatible course or circuit histories can stop the merge. Keep both original backups if that happens.
+- This release reads data formats 12 through 15, including backups from Jabbity 2.199.0, v2026.12.20.1 and v2026.12.20.2. It saves in schema 15. Old records without amounts stay unmeasured. Keep the original JSON for use with the older app. Extra reminders from schema 12 start as review-only. For older Countdowns the app counts active markers once each, even if you reused them.
 - The browser, native apps and Android variants each keep their own data. Phone alert preferences, passcode and automatic file access stay with the installation. A local recovery copy helps on that device only. Keep a separate private backup before uninstalling, clearing app data or changing phones. The startup passcode protects the interface. JSON files contain readable log data.
 
 ## Update on Android
+
+Use this route for **published Android releases**. For the supplied Preview 4 APK, use the [manual in-place update](#install-the-supplied-android-preview).
 
 **Settings → About → App updates** is available in Preview 4 and signed Android builds from this source. The APK works offline by default. The updater contacts GitHub only when you check or download. GitHub receives the usual connection information, including your IP address. Your records, reminders, settings and backups stay on your phone unless you choose to share them.
 
@@ -41,13 +53,29 @@ If you already have a signed build from before Preview 4 with no update button, 
 
 ### Data validation and recovery
 
-Before opening the installer, Jabbity checks that it can read and save your log without losing records or changing important links. Checks cover group and marker IDs, positions, amounts and units, reminder responses, pending locations and circuit order. On first opening an updated signed app, Jabbity checks the migrated data again against the prepared copy. A separate installation requires the file transfer and manual comparison above.
+When you use the in-app updater, Jabbity verifies the saved log and a pre-update copy before opening the installer. On first opening the updated signed app it checks the migration again. A manual APK update from schema 14 runs its migration check on first launch. Checks include group and marker IDs, group notes, positions, amounts and units, reminder responses, pending locations and circuit order. A separate installation requires the file transfer and manual comparison above.
 
 - **Settings → Data → Save pre-update backup to a file** exports the retained safety copy. Jabbity keeps one local update copy, even if you cancel installation. A later update can replace it. Keep your portable file separately.
 - If saving is paused or the log opens read-only, leave the installation intact. Export the available recovery file under **Settings → Data**. If storage is low, free space elsewhere and reopen Jabbity. Keep the last good JSON. Avoid clearing app data or overwriting a log until you have verified the file in a separate installation.
 - If the APK, signing key or data format is incompatible, keep using the previous app. Ask the publisher for a compatible release. Uninstalling can remove both your log and its local safety copy.
 
-## Set up optional amounts
+## Groups, markers and amounts
+
+### Body groups, notes and lists
+
+On **Body**, tap the active group below the controls to open **Groups**. Each row has three separate actions.
+
+| Control | Effect |
+| --- | --- |
+| Group name | Opens the group details. You can also hold the active group on Body. |
+| **Show** | Toggles visibility on Body and Ladder for this session. **All on**, **All off** and **Active only** change the view without deleting records. |
+| **Use** | Selects that group for recording and shows it. The active group is labelled **Active**. If it is hidden, show it or choose another before placing a marker. |
+
+In **Settings → Groups**, open a group and enter **Group notes**. The multiline field saves automatically and belongs to the whole group. If saving fails, keep a copy of the text, check storage and choose **Retry save**. Group notes are included in JSON backups. Merging groups keeps both sets of notes.
+
+**Markers**, **Events** and **Reminders** each show three rows initially. Choose **Show all** to expand a list to ten visible rows, scroll for older or later items, then choose **Show 3** to collapse it. The most recent markers and events come first. Tap a marker for its details or an event for that record. **Place marker** opens placement for an existing completion. Each reminder schedule appears once with its pending time or status. Tap a time to manage that occurrence, or a paused or ended reminder to edit its schedule.
+
+### Record an amount
 
 **Series, Circuit and Countdown** can record a site and an amount. Tally uses its existing counting controls.
 
@@ -55,9 +83,19 @@ Before opening the installer, Jabbity checks that it can read and save your log 
 2. Enter a unit and optionally a usual amount. **Ask each time** lets you accept a suggestion, change it for one record or choose **Record without amount**. **Use default** requires a usual amount. To override the group suggestion for one site, hold its marker and choose **Details → Set marker default**. A site default applies when its unit matches the group.
 3. To correct one record, use **Edit amount** after logging or select the individual amount in **History**. You can add an amount even with group units off. A reminder completion awaiting a location keeps its amount when you later place the marker. Changes to defaults leave earlier amounts intact.
 
+### Show the last amount on the map
+
+1. In **Settings → Styles**, open the group’s marker style. Under **Rules and order**, select the rule for the markers you want to change. Changes apply everywhere that rule is used.
+2. Under **Marker text → Last amount and unit**, choose **On the marker**, **Above the marker**, **Below the marker** or **Not shown**. The initial setting is **Not shown**. The centre is available on shapes. If both the number and amount use the centre, the number moves above. Symbols and pictures keep their centre, with any previously centred amount shown below.
+3. Check the preview and the map. The label uses the latest event at that marker, in its recorded unit. A dash means that event has no recorded amount. Zero stays visible. For Tally this label is separate from the next tap amount and the running total. To suppress amount labels for just one group, choose **Settings → Groups → Appearance → Hide last amount**.
+
+### Read reports
+
 **Reports → Quantities by group** keeps units separate. Missing amounts are excluded from averages by default. In the group’s **Report settings**, choose **Count missing as zero** to include them in the average for the current unit. For example, 4, 0 and a missing amount average 2 by default and about 1.33 with the option enabled. A recorded zero always counts. The report option leaves the underlying records unchanged.
 
 ## Enable and check phone alerts
+
+If an active reminder needs phone alerts, the native app can show **Phone alerts off → Set up** at the top. Tap it to open the relevant control. Android can then show **Precise alarms off → Set up**. A blocked permission or error offers **Review**. Saving a reminder alone never grants permission. The browser edition uses in-app reminders and calendar export.
 
 1. Open **Reminders → Phone alerts → Enable phone alerts**. Allow notifications. On Android, choose **Allow precise alarms** if offered, grant access under **Alarms & reminders** and return to Jabbity.
 2. Choose **Test in 15 seconds**, then lock the screen. This checks basic delivery. Use a sample schedule to test **Complete**, **Snooze** and **Skip** on a real due alert.
@@ -76,9 +114,25 @@ The phone holds up to **60 distinct future alert times** across enabled groups. 
 
 A schedule sets the timing and action. A reminder is one time on that schedule.
 
+**Body** shows a single reminder. A current due time takes priority, followed by the next future time, then an overdue item if there is no next time. Tap the strip for its actions. Check **Reminders → Agenda → Due** for other unanswered reminders. The shorter display leaves the phone’s alert queue intact.
+
+**Agenda → Upcoming** normally lists one next time per recurring schedule. The date heading groups times for that day. Tap the **time** to reply or adjust it, the **group name** to open group details or a **marker label** to visit its linked item. The time opens details such as reminder name, original time, amount, step or site when relevant.
+
+### Add a schedule
+
 - For a main activity schedule, open **Settings → Groups**, select the group and choose **Add schedule** or **Edit schedule**. The same editor opens from **Reminders → Schedules** when you select a group. **Fixed start** keeps a regular pattern. **Last completion** counts an interval from the last matching record or the starting time. Check the preview before saving.
 - For a separate reminder, choose **+ Reminder** or the bell beside a marker or record. A bell with existing reminders opens their list. Choose a group and link, then **Review only** or **Log the next activity**. Reviewing an existing record closes the reminder without adding another record. Choose **Once** or a repeating interval and optional end.
 - For calendar-based schedules, check the calendar zone on the schedule card. Times appear in the device’s current zone. Review the next few times around daylight saving changes, especially if you chose elapsed 24-hour days.
+
+### Change selected future reminders
+
+1. In **Reminders → Schedules**, find an active repeating schedule with an upcoming time. Choose **Future exceptions**. You can also open the time in Agenda and find the same option under **Schedule**.
+2. Use **From date** and select one or more reminders. The picker shows ten at a time. **Select these** selects the displayed page, and selections carry between pages and dates. **Changed only** shows future times already moved or snoozed. Use **Clear selection** to start over.
+3. Choose **Adjust**, then **Move earlier**, **Move later**, **Set local time** or **Restore original times**. A shift starts from the displayed time. A local time uses the displayed date and time zone. If daylight saving makes the time impossible or ambiguous, use a shift in minutes instead.
+4. Check the before-and-after list, any shared alerts and the number of reminders that will change. Use **Edit selection** to revise it, or choose **Apply** and confirm **Apply changes**. Unselected times and the repeating pattern stay as they were. Two times sharing one alert still need separate replies.
+5. To repeat the same adjustment elsewhere, select the new reminders and use **Time adjustment → Recently used** or **Presets**. The eight most recent adjustments store only timing instructions. They carry no group, marker or date links.
+
+Changes apply only to the selected occurrences. Past times drop out of the future picker. Unanswered reminders remain in **Due**, and moves and replies remain in **History**. When each occurrence is resolved, no adjustment rolls forward to later reminders. For **Last completion** activity schedules, only the next time is predictable. Complete or skip the outstanding reminder before changing the next one. Circuit and Countdown turns keep their original order.
 
 ### What Complete and Skip do
 
@@ -95,8 +149,8 @@ For a Circuit or Countdown, respond to the outstanding turn before later ones. I
 
 | Where | What changes |
 | --- | --- |
-| **Agenda → Upcoming** or **Due** | Filter by group or jump to a future date. Use **Open group**, **Open marker** or **Open record** to visit the source. |
-| **Manage → This reminder only** | Complete, skip, snooze or **Move time** for this occurrence. Check the proposed time. Moving one time leaves the rest of a fixed schedule in place. |
+| **Agenda → Upcoming** or **Due** | Filter by group or jump to a future date. Tap the time for actions, the group name for group details or the marker label for its linked item. |
+| **Time → This reminder only** | Complete, skip, snooze or **Move time** for this occurrence. Check the proposed time. Moving one time leaves the rest of a fixed schedule in place. |
 | **Delete this one** | Removes one occurrence. **Delete reminder** removes a one-off. Each asks twice. Cancelling either prompt keeps the reminder. |
 | **Schedules → Edit series** | Review the effect on future times. Changing an extra reminder’s timing replaces outstanding times and snoozes. The main schedule matches existing changes by original time. Check the preview and confirmation. |
 | **Pause series** and **Resume series** | Times during the pause are skipped. Earlier unanswered times can reappear. The original end date or count stays in place. |
@@ -116,12 +170,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-The Android APK is ready to test independently. To enable the new builds in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this release was v2026.12.20.1.
+The Android APK is ready to test independently. To enable the new builds in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this release was v2026.12.20.2.
 
 1. In GitHub Desktop, select the repository and fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
-2. Create a branch such as `quantities-2026-12-20-2` and open it in Explorer or Finder. Extract the source archive elsewhere.
+2. Create a branch such as `group-reminders-2026-12-21-1` and open it in Explorer or Finder. Extract the source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Keep the clone’s own `.git` folder. Confirm that `.github/workflows/mobile.yml`, `tools/check-mobile.sh`, `tools/mobile.mjs`, `mobile/updater/`, `package.json`, `app/`, `lib/` and `index.html` are in the expected places. Include the updated `sw.js`. Keep APKs, backups and signing material outside the repository.
-4. Review the changed files, especially any edits made since v2026.12.20.1. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
+4. Review the changed files, especially any edits made since v2026.12.20.2. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
 
 ### Find Android and iPhone builds
 
@@ -163,14 +217,14 @@ Review workflow and signing changes before running **Android release** on `main`
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open [Jabbity mobile](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). Choose **Run workflow**, select the default branch (`main`) and **Android release**. Enable **Publish a public update** only when ready to distribute the APK publicly. Start the run.
-3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.20.2`, `Jabbity-Release-v2026.12.20.2.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
+3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.1`, `Jabbity-Release-v2026.12.21.1.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.20.2** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. A third release on 20 December 2026 becomes **v2026.12.20.3**. The first release on 21 December becomes **v2026.12.21.1**.
+Keep **v2026.12.21.1** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. A second release on 21 December 2026 becomes **v2026.12.21.2**. The first release on 22 December becomes **v2026.12.22.1**.
 
-Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1220.2`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
+Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.1`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
 
 ## Use Jabbity on iPhone
 
@@ -180,7 +234,7 @@ Open the HTTPS site in Safari and choose **Share → Add to Home Screen**. Open 
 
 ### iPhone Simulator on a Mac
 
-GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.20.2.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
+GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.1.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
 
 ### Native alerts on a physical iPhone
 
@@ -198,7 +252,13 @@ npx cap open ios
 
 ## Verify before relying on the new installation
 
-Use sample data for these checks. Keep the previous backup until the new log and phone alerts are verified.
+Use sample data for these checks. Keep the previous backup until the new log and phone alerts are verified. Run the alert checks on the actual Android phone and on a physical iPhone if you use the signed iPhone build.
+
+- After updating the supplied Preview 4, verify the version, group counts and schedule times before recording anything. Check the next alert, close and reopen the app and confirm that the original log is still available.
+- On Body, try **All off**, **Active only** and **Use**. Hold the selected name, save a multiline group note and reopen the group. Expand each list and open an older event. Check that the marker and amount match.
+- Set amount labels above, below and on a shape. Record an actual zero, then an event without an amount. Confirm the marker changes from zero to a dash and older entries retain their units.
+- With a test schedule active, check the phone alert setup prompt and any Android precise alarm prompt. Grant permission, run the 15-second delivery test and check that the notice clears. Avoid switching off live reminders you depend on.
+- Set up a repeating schedule, change two non-consecutive dates and leave a third unchanged. Confirm all three in **Future exceptions**, restore one and check **History**. Verify the changed alert on the lock screen.
 
 - Complete a Series reminder with the screen locked. Unlock, reopen the app and place the pending marker. Verify one record at the completion time.
 - Snooze a reminder twice. Check the delays and the next independent time. Move one occurrence, cancel the second delete prompt and verify that it remains. Test deleting just one time and then the series.

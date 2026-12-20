@@ -1,23 +1,64 @@
-# Jabbity v2026.12.20.2
+# Jabbity v2026.12.21.1
 
-Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs from a static folder, or as a bundled Android or iPhone app with local notifications. There is no account, server or cross-device sync.
+Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
-**Before upgrading, choose Settings → Data → Back up to a file in the original app.** Keep the JSON private. Jabbity Preview 4 (local build 4) installs separately from earlier previews and the signed Android app. Restore into the empty installation, verify your records and schedules, then switch alerts to the new installation. Browser and iPhone logs also stay separate.
+## Test the Preview 4 upgrade
+
+**First, open Settings → Data → Back up to a file in the old app.** Keep the JSON private and confirm you can find it outside Jabbity.
+
+1. If you installed the supplied **Jabbity Preview 4 v2026.12.20.2** APK, open **Jabbity-Preview-v2026.12.21.1.apk** on the same Android phone. The supplied APK keeps the Preview 4 package and signing certificate and raises the Android version code from 4 to 5. Choose **Update** when Android offers it.
+2. Reopen Jabbity. Check the version in **Settings → About** and the data check in **Settings → Data**. Compare records, map positions, quantities, pending locations and the next reminder against your original log. A successful in-place update keeps your data without a manual restore.
+3. Check **Reminders → Phone alerts** and test an alert with the phone locked.
+
+If Android refuses the update or offers a separate installation unexpectedly, keep the original app and its data. A different preview, including one from a GitHub Actions run, can have another signing key. See [installation and recovery](SETUP.md) before switching installations. The in-app GitHub checker looks for public signed releases only.
 
 - [Installation, migration, signing and phone tests](SETUP.md)
-- [Review, changes, test evidence and limitations](REVIEW.md)
+- [Review, changes, test scope and limitations](REVIEW.md)
+
+## Work with groups
+
+The active group appears below the Body toolbar. **Tap its name** for the group picker or **hold it** to open that group's details.
+
+| Control | Effect |
+| --- | --- |
+| Group name in the picker | Open its details without changing the recording target. |
+| **Show** | Turn one group on or off on Body and the Ladder for this session. History, reports and reminders are unaffected. |
+| **Use** | Make this the active group for recording and show it. Hiding the active group pauses new placements until you show it or choose another. |
+| **All on**, **All off**, **Active only** | Change map visibility in one step. |
+| **+ Group** | Create another group. |
+
+**Settings → Groups** opens the same details. Write general information in **Group notes** and check for **Saved**. Notes travel in JSON backups and stay out of alerts and shared reports. **Markers**, **Events** and **Reminders** each start with three rows. Choose **Show all** to scroll through up to ten visible rows at a time, then **Show 3** to collapse. Tap a row to open that item. Recurring schedules take one row each.
 
 ## Record a site and an amount
 
-**Series, Circuit and Countdown** can all record a site with an optional amount. Select **With units** when creating a group, or open **Settings → Groups** and choose **Set up units and amount** later. Tally keeps its own counting controls.
+**Series, Circuit and Countdown** can all record a site with an optional amount. Select **With units (except Tally)** when creating a group, or open **Settings → Groups** and choose **Set up units and amount** later. Tally keeps its own counting controls.
 
 - **Ask each time** lets you accept a usual amount, change it for one entry or record without an amount. **Use default** saves the usual amount immediately. A marker default takes priority when its unit matches the group.
 - To correct one entry, open **History** and select its amount. You can add an amount even with group units off. Changing defaults or switching units leaves earlier records intact.
 - **Reports → Quantities by group** shows totals, averages and missing counts. A measured zero always counts. By default, missing amounts stay out of averages. In the group's **Report settings**, choose **Count missing as zero** to include them in the current unit only. Each record still counts toward activity. Reports keep different units separate.
 
+### Show the last amount on a marker
+
+Go to **Settings → Styles**, choose a style, open the rule that draws the marker and find **Marker text → Last amount and unit**. Choose **On the marker**, **Above the marker**, **Below the marker** or **Not shown**. Amount labels are off by default. Check the sample and any shared-rule notice. A style can use different rules for different sites, so adjust each relevant rule.
+
+The label reads the latest record at that site. A dash means there is no measured amount. A recorded zero keeps its unit. If the amount and number both request the centre, the number moves above. Symbols and pictures keep their face, with a stored centre amount shown below. Use the group's **Appearance → Hide last amount** to suppress this label just for that group. A Tally keeps its separate next-tap value and running total.
+
 ## Reminders
 
-Open **Reminders → Agenda** to see upcoming and due times. **Manage** affects one reminder. **View schedule** opens the repeating pattern for that group, marker or record. The same schedule editor opens from **Settings → Groups**. The editor shows what completion will do, how it repeats, which defaults apply and the next three times.
+Body shows a single reminder. Tap it to review that time. A reminder due now takes priority, followed by the next upcoming time. Older unanswered items remain available in **Reminders → Agenda → Due**.
+
+In **Agenda → Upcoming**, each repeating schedule normally shows one next time and a countdown. Tap the **time** for this reminder's actions, the **group name** for group details or a **marker label** for its linked marker or record. Choose **View schedule** for the repeating pattern.
+
+### Change selected future times
+
+1. Open **Reminders → Schedules → Future exceptions** on a recurring schedule with future times.
+2. Select one or more reminders. Use **From date**, **Next** or **Previous** to browse. Selections carry across pages. **Changed only** finds existing adjustments.
+3. Choose **Adjust**, then move the selected times earlier or later, set a local clock time or restore their original times. You can also reuse a preset.
+4. Review every proposed change and confirm. The underlying repeat pattern stays intact. **Recently used** keeps up to eight adjustments without names, dates, groups or marker links.
+
+A rolling activity schedule offers only its next known time. Circuit and Countdown turns keep their original order. When a changed reminder becomes due, answer it in **Due**. Its original time and your reply remain in **Reminders → History**.
+
+### What a reply does
 
 - **Series** records completion immediately. Attach a marker now or return to **For review**.
 - **Circuit** records the expected site. Skipping advances the turn and preserves actual use history. Dismiss the skip from review or correct it with the actual time.
@@ -26,11 +67,15 @@ Open **Reminders → Agenda** to see upcoming and due times. **Manage** affects 
 
 **Review only** closes a follow-up without creating activity. Earlier follow-ups retain that behaviour on upgrade. Find older answers, including snoozes and skips, under **Reminders → History**. App and group defaults control successive snooze delays and which future skips go into **For review**.
 
+### Phone alerts
+
+When a reminder is due or upcoming and alerts need attention, tap the notice at the top of the native app. Choose **Enable phone alerts** and allow notifications. On Android, follow **Allow precise alarms** if offered, return and check the queue. For a blocked permission, check the phone's settings and choose **Check again** in Jabbity.
+
 Enable and test **Reminders → Phone alerts** on one installation. The native apps queue the next 60 distinct alert times across groups. Reopen Jabbity to refill the queue. The web app offers in-app reminders and calendar export. See the [setup guide](SETUP.md) for backups, physical-device checks and troubleshooting.
 
-## Update on Android
+## Check GitHub for signed Android releases
 
-Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. A push or a preview build alone will not make an update available.
+Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. Publishing is a separate, manual action. Preview APKs never appear in this checker.
 
 Choose **Download and verify APK**, save a file backup and confirm in Android's installer. Preview 4 requires a file backup for the first transfer to the separate signed app. Later signed releases can update that app in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
 
@@ -60,11 +105,12 @@ Always run `npm run build` after editing front-end files and commit the updated 
 | Where | Responsibility |
 | --- | --- |
 | `index.html` | Screen markup and script order. Keep the schema first and the app boot after its dependencies. |
-| `lib/` | Schema 14, field validation, limits and shared record types. |
+| `lib/` | Schema 15, field validation, limits and shared record types. |
 | `app/store.js`, `app/undo.js`, `app/backup.js`, `app/migration.js` | Storage, undo, recovery, portable backups and upgrade validation. |
 | `app/quantity.js`, `app/quantity-ui.js`, `app/reports.js` | Units, defaults, entry, totals, averages and exports. |
 | `app/events.js`, `markers.js`, `rotation.js`, `history.js`, `rows.js` | Event ownership, history, tallies, circuits and countdowns. |
-| `app/schedule.js`, `app/schedstrip.js`, `app/groupcard.js` | Calendar and elapsed time calculations, live map strip and group editor. |
+| `app/groupbar.js`, `app/groupcard.js`, `app/group-detail.js` | Body group picker, group editor, notes and lists. |
+| `app/schedule.js`, `app/schedstrip.js`, `app/future.js` | Calendar and elapsed time calculations, single Body reminder and future exceptions. |
 | `app/activity.js`, `app/reminder-model.js` | Targets, transaction handling, placement and corrections. |
 | `app/reminder-editor.js`, `app/agenda.js`, `app/record-reminders.js` | Shared editor, scoped edits, source links and group transfers. |
 | `app/reminder-preferences.js`, `app/review-list.js` | Snooze sequences, inherited defaults, skipped turns and decisions. |

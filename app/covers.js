@@ -85,7 +85,7 @@ function requestUnlock() {
 }
 
 const COVERABLE = [
-  'app-header', 'app-main', 'device-recovered', 'hand-bar', 'error-dot', 'storage-fail-banner', 'toast',
+  'app-header', 'app-main', 'device-recovered', 'alert-hint', 'hand-bar', 'error-dot', 'storage-fail-banner', 'toast',
   'menu', 'info-pop', 'filter-panel', 'place-pop', 'tally-value-pop',
   'modal-overlay', 'confirm-overlay', 'wt-overlay'
 ];

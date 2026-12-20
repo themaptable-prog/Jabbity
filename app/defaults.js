@@ -31,6 +31,7 @@ function defaultView() { return { s: 1, tx: 0, ty: 0 }; }
 function defaultSettings() {
   return {
     theme: 'system',
+    futurePresets: [],
     snooze: { steps: [10], end: 'repeat' },
     reviewSkips: { series: false, circuit: true, countdown: false, tally: false },
     seq: 0,

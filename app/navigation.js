@@ -71,22 +71,6 @@
     toggle.focus();
   });
 
-  // When a chip moves beyond a single row, scroll only that row, never
-  // the document. Bring a previously hidden group into view on return.
-  const groups = $('gb-row');
-  function revealGroup() {
-    const active = groups.querySelector('.active-g');
-    if (!active || !groups.clientWidth) return;
-    const row = groups.getBoundingClientRect();
-    const chip = active.getBoundingClientRect();
-    if (chip.left < row.left + 4 || chip.right > row.right - 4) {
-      groups.scrollLeft += (chip.left + chip.right - row.left - row.right) / (2 * uiScaleFactor());
-    }
-  }
-  groups.addEventListener('groupchange', revealGroup);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(revealGroup).observe(groups);
-  revealGroup();
-
   // The same scrollport serves all pages. Carrying a long report's
   // scroll position to Settings used to hide the new page's first controls.
   window.addEventListener('jabbity:view', ({ detail: { from, to } }) => {

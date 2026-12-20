@@ -1,8 +1,56 @@
-# Jabbity v2026.12.20.2 review
+# Jabbity v2026.12.21.1 review
+
+**Android Preview 4 · local build 5 · schema 15.** See [README.md](README.md) for controls and [SETUP.md](SETUP.md) for installation, recovery and release signing.
+
+## Before updating Preview 4
+
+The supplied APK uses the same package (`com.themaptable.jabbity.preview4`) and signing certificate as the previously supplied v2026.12.20.2 APK. Its Android version code increases from 4 to 5. For this preview test, save a private JSON backup, open the supplied APK directly and check that Android offers **Update**. Keep the original installation if Android reports a signing conflict or a newer installed build. GitHub Actions preview keys may differ.
+
+**Settings → About → Check for updates** still checks only the latest public signed GitHub release. Preview 4 and the signed app have distinct package IDs. The first switch to the signed app requires a file transfer. Future signed updates require the same release certificate, a newer dated version and a higher Android build number. There is no automatic publication, background update check or silent installation.
+
+## Interface review
+
+| Problem | Change and trade-off |
+| --- | --- |
+| The group list competed with map controls. | Body names just the active group under the toolbar. Tap for the picker or hold for group details. Visibility and recording are separate controls. Hiding all groups preserves the recording target and prevents accidental placement into a hidden group. |
+| General notes had no home. | Group notes save automatically. A failed save offers **Retry save**. Keep a separate copy of unsaved text before leaving the app. Backup merges retain different notes together. A group merge carries notes into the destination. Notes stay out of reports and phone notifications. |
+| Group records required several searches. | Independent lists show the latest three markers and events and the first three reminder sources. Expand each to scroll through all entries in a ten-row viewport. Long lists render a small range of rows as you scroll. Paused and finished schedules remain accessible. |
+| The map did not show the recorded quantity. | Each style rule can place the latest amount and unit on, above or below a marker. The default is off. Shared rules affect every style that uses them. The group can hide the amount independently. |
+| A rolling strip and repeated Agenda rows obscured the next action. | Body shows one reminder. Due-now takes priority, then the next upcoming time, then an overdue item if neither exists. Upcoming normally shows one time per schedule. The time opens the actions, the name opens the group and a visible site label links to its source. The full delivery queue remains independent of these shorter lists. |
+| Scheduled reminders could exist while phone alerts were unavailable. | A notice opens the relevant permission or timing controls on native installations. Android has a separate precise-alarm step where needed. The browser retains its in-app reminders and calendar export. |
+
+## Which amount appears
+
+The latest record is chosen by recorded time. For a tie, the last added record wins. A new record with no amount displays a dash even if a previous measurement, group default or marker default exists. A measured zero is shown with its unit. Counting missing values as zero in Report settings affects calculations without changing the marker label.
+
+A quantity requested on the same face as a number moves the number above. Changing the marker to a symbol or picture moves a centre amount below until the shape is restored. A Tally's next-tap amount, last measurement and rolling sum remain distinct. Report figures use the selected records. Replay reads only the events reached at the current step.
+
+## Recurring schedules and exceptions
+
+The main agenda answers what needs attention next. **Future exceptions** handles planning within one recurring schedule at a time. For example, select two dates, adjust each by 30 minutes and confirm the preview. A third date keeps its usual time. Use the same adjustment again on another schedule without carrying over the original selection.
+
+- Select times across pages of ten, start from a date or filter to changed times. Shift by a whole number of minutes or hours, set a local clock time or restore the original times. Both the displayed time and the proposed time must still be in the future.
+- Review each affected reminder before confirming the batch. A failed save rolls back the batch. The app checks for stale times, schedule changes, changes of time zone and local times that are missing or ambiguous at daylight saving transitions. Exact shifts in minutes can resolve clock ambiguity.
+- Each occurrence keeps its original identity. The adjustment never creates a completed activity. Shared alert times still need individual replies. A move records the change in History and applies to the selected occurrence only. Once past, that time leaves the future list. An unanswered reminder can remain due. A final answer replaces the active move. Restoring an original time also removes the move and preserves its history.
+- There is no ongoing group-wide exception rule that could match another site later. Up to eight recent time instructions are reusable alongside built-in presets. They contain a shift or clock time only.
+- Rolling activity schedules expose only the next known time because later ones depend on the current reply. Circuit and Countdown retain turn order. A future change never assigns today's site to an unknown future turn.
+
+## Migration and checks
+
+Schema 15 accepts versions 12 through 15 of the data format. Checks include record links, marker positions, units, reminder responses, pending locations, progress, group notes, marker text choices and reusable time adjustments. Older logs start with no group notes, no recent adjustments and amount labels off. Keep the original JSON for the old version. Saving can pause if the data or recovery copy cannot be verified. See **Settings → Data** before attempting recovery.
+
+The automated suites cover touch and keyboard navigation, group visibility and notes, long lists, marker annotations, compact Agenda actions, future adjustments, undo and restore, migration, offline use and simulated phone permissions. The Android policy tests check release eligibility and compatibility. Simulations do not establish that a specific phone delivered an alert or retained its log during installation.
+
+On the phone, verify the version, previous entries, reminder times, precise-alarm permission where applicable and a locked-screen alert. The iPhone workflow supplies a Simulator build for Mac. Testing on an iPhone requires a signed device build.
+
+<details>
+<summary>Earlier reviews and retained behaviour</summary>
+
+### v2026.12.20.2
 
 **Android Preview 4 · local build 4 · data schema 14.** Read [SETUP.md](SETUP.md) for installation, backup transfer, release signing and device checks. Preview 4 has a separate app ID from earlier previews and the signed release.
 
-## Amounts and sites
+#### Amounts and sites
 
 Series, Circuit and Countdown accept an optional unit during setup or later. A group can prompt each time or use its usual amount. A matching marker default takes precedence for a known site. A single record can hold its own value and unit even if group tracking is off. Values range from 0 to 1,000,000 with up to four decimal places. Tally keeps its existing whole-number controls.
 
@@ -14,20 +62,20 @@ Series, Circuit and Countdown accept an optional unit during setup or later. A g
 | Group unit changed or turned off | Older observations keep their units. Incompatible marker defaults stay inactive. No automatic unit conversion occurs. |
 | Blank amount | Activity and progress still include the record. A blank contributes no measurement. A recorded zero counts in the average. |
 
-## Reports and exports
+#### Reports and exports
 
 **Reports → Quantities by group** shows missing counts and the number of records behind each average. **Report settings** defaults to excluding missing amounts. A group can instead count them as zero in its current unit. This leaves stored records unchanged. For example, 2 mL, 0 mL and one blank average 1 mL by default, or about 0.6667 mL with the zero setting. Both total 2 mL.
 
 Totals combine only matching unit labels. History keeps measured and unmeasured rows separate when grouping. In the 14-day charts, a dot marks zero and a gap indicates no amount. CSV and HTML exports keep observed values separate from current defaults and marker overrides. A blank numeric cell stays blank, with the amount status and missing-value policy in separate columns.
 
-## Migration and recovery
+#### Migration and recovery
 
 - Schema 14 reads schemas 12, 13 and 14. Optional quantities stay absent in older records. An ordinary historical record count of 1 contributes no measured amount. Previously labelled Tally amounts retain their units.
 - The Android update flow checks the saved log, decodes it again and verifies a separate local copy before installation. Validation covers collection counts and IDs, marker positions, record links, quantities, progress, schedules and responses. Changing the log requires another check.
 - On opening a migrated log or finishing an update, Jabbity validates the data again. A pending installation also checks the original collections against the prepared copy. A validation or storage failure can pause saving. Keep the installation, open **Settings → Data** and export a recovery file before trying again.
 - The app retains one pre-update copy locally. Clearing app data or uninstalling can remove it. Keep the original private JSON outside the app for the earlier version. Exported JSON is readable and excludes the device passcode.
 
-## Manual Android updates
+#### Manual Android updates
 
 The Android app contacts GitHub on **Check for updates** and **Download and verify APK**. Records stay on the device. The updater reads the latest public stable release from `themaptable-prog/Jabbity`. A draft, prerelease or Actions artifact cannot supply the update. Publishing requires a manual **Android release** run on the default branch with signing configured and publication selected.
 
@@ -35,16 +83,13 @@ The Android app contacts GitHub on **Check for updates** and **Download and veri
 - **Preview 4** can install the same or a newer signed version as a separate app. There is no previous release certificate to compare on the first installation. Verify the publisher and save a portable backup. Restore it into the signed app and check the counts before moving alerts.
 - **Installed signed release** requires a newer app version, a higher Android build number and the same signing certificate. Keep the signing key. There is no background check, silent installation or automatic downgrade.
 
-## Verification scope
+#### Verification scope
 
 Local runs passed 24 automated suites and 27 Java update policy checks. Chromium and WebKit exercised map entry, defaults, corrections, zero and missing amounts, mixed units, reports, exports, migration, recovery and phone layouts. Other tests cover reminders, storage failures, undo, offline use and simulated mobile bridges. The updater tests simulate GitHub and installer responses.
 
 A separate migration test generated a sample log in the original v2026.12.20.1 app. Chromium and WebKit each reopened the log in this version and separately restored the JSON into an empty installation. Both paths preserved all four group types, six markers, five records, one pending location, seven responses, four schedules and the original Tally measurement. The Android and iPhone build inputs contain the same 18 web files. A local workflow check covered 15 trigger and publication choices.
 
 A live transfer to a published signed release, an in-place Android upgrade, lock-screen delivery and iPhone device behaviour still need physical-device checks. The iPhone workflow produces an unsigned Simulator app for a Mac. Keep alerts enabled on only one installation and reopen it to refill the queue of 60 upcoming alert times.
-
-<details>
-<summary>Earlier reviews and retained behaviour</summary>
 
 ### v2026.12.20.1
 
