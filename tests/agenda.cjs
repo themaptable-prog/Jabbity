@@ -136,6 +136,20 @@ async function check(engine) {
     await tap('#reminder-add');
     await page.selectOption('#reminder-unit','months');
     assert.equal(await fits(),true,'narrow editor overflow');
+    // Native WebKit select labels may escape their boxes even at the correct
+    // element width. Cover the built-in wide-font theme and long group names.
+    await tap('#reminder-cancel');
+    await page.evaluate(()=>{
+      state.settings.theme='terminal';applyTheme();
+      state.groups[0].name='A very long group name for the reminder editor';
+    });
+    await tap('#reminder-add');
+    await page.selectOption('#reminder-unit','months');
+    assert.equal(await fits(),true,'wide-font narrow editor overflow');
+    await page.selectOption('#reminder-purpose','review');
+    await page.selectOption('#snooze-preset','custom');
+    assert.equal(await fits(),true,'wide-font expanded editor overflow');
+    assert.equal(await page.locator('#reminder-purpose').inputValue(),'review');
     await tap('#reminder-cancel');
     assert.equal(await page.locator('input[type="checkbox"],[role="checkbox"],#privacy-cover,#pv-screen').count(),0);
     assert.deepEqual(errors,[]);

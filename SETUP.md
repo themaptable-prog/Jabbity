@@ -1,6 +1,8 @@
-# Jabbity v2026.12.21.1
+# Jabbity v2026.12.21.2
 
-**Android Preview 4 · local build 5.** If you installed the supplied v2026.12.20.2 APK, this preview supports an [in-place update](#install-the-supplied-android-preview). For the signed app, see [Update on Android](#update-on-android). For iPhone, see [Use Jabbity on iPhone](#use-jabbity-on-iphone).
+**Android Preview 4 · local build 6.** If you installed the supplied v2026.12.20.2 or v2026.12.21.1 APK, this preview supports an [in-place update](#install-the-supplied-android-preview). For the signed app, see [Update on Android](#update-on-android). For iPhone, see [Use Jabbity on iPhone](#use-jabbity-on-iphone).
+
+This maintenance release corrects the narrow reminder editor overflow that failed the WebKit validation in GitHub run 5. Push the complete source archive in a new commit. The two mobile build jobs in run 5 succeeded, but that run failed its checks.
 
 ## Install the supplied Android preview
 
@@ -8,11 +10,11 @@
 
 ### Update the supplied Preview 4 in place
 
-The supplied **v2026.12.20.2** (Android version code 4) and **v2026.12.21.1** (code 5) share the package ID `com.themaptable.jabbity.preview4` and signing certificate. The launcher name stays **Jabbity Preview 4**. Android 7.0 or later is required.
+The supplied **v2026.12.20.2** (Android version code 4), **v2026.12.21.1** (code 5) and **v2026.12.21.2** (code 6) share the package ID `com.themaptable.jabbity.preview4` and signing certificate. The launcher name stays **Jabbity Preview 4**. Android 7.0 or later is required.
 
-1. Extract the ZIP and open **Jabbity-Preview-v2026.12.21.1.apk** in the phone’s file manager. The in-app update checker looks for signed releases on GitHub. Use the APK file for this preview update.
+1. Extract the ZIP and open **Jabbity-Preview-v2026.12.21.2.apk** in the phone’s file manager. The in-app update checker looks for signed releases on GitHub. Use the APK file for this preview update.
 2. Choose **Update** when Android identifies the existing installation. If prompted, allow installation from your trusted file manager and revoke that permission afterwards. Keep device security protections enabled.
-3. Open **Jabbity Preview 4**. Check **Settings → About** for **v2026.12.21.1** and **Settings → Data** for the validation result. Your existing log should be present. **Leave it in place. A successful update needs no restore or Replace.**
+3. Open **Jabbity Preview 4**. Check **Settings → About** for **v2026.12.21.2** and **Settings → Data** for the validation result. Your existing log should be present. **Leave it in place. A successful update needs no restore or Replace.**
 4. Compare the records, amounts, map positions, pending locations, Circuit order, Countdown progress, reminder history and upcoming times. Close and reopen the app and repeat the [phone alert test](#enable-and-check-phone-alerts).
 
 **If you expected Update but Android offers only Install, reports a signing conflict or asks you to uninstall, stop and keep the existing app.** A Preview 4 built separately in GitHub Actions can have a different key or a higher build number. Matching names alone cannot establish compatibility. Keep your backup and use the original build channel or a separate signed release.
@@ -170,12 +172,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-The Android APK is ready to test independently. To enable the new builds in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this release was v2026.12.20.2.
+The Android APK is ready to test independently. To enable the new builds in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this maintenance release was v2026.12.21.1.
 
 1. In GitHub Desktop, select the repository and fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
-2. Create a branch such as `group-reminders-2026-12-21-1` and open it in Explorer or Finder. Extract the source archive elsewhere.
+2. Create a branch such as `reminder-layout-2026-12-21-2` and open it in Explorer or Finder. Extract the source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Keep the clone’s own `.git` folder. Confirm that `.github/workflows/mobile.yml`, `tools/check-mobile.sh`, `tools/mobile.mjs`, `mobile/updater/`, `package.json`, `app/`, `lib/` and `index.html` are in the expected places. Include the updated `sw.js`. Keep APKs, backups and signing material outside the repository.
-4. Review the changed files, especially any edits made since v2026.12.20.2. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
+4. Review the changed files, especially any edits made since v2026.12.21.1. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
 
 ### Find Android and iPhone builds
 
@@ -217,14 +219,14 @@ Review workflow and signing changes before running **Android release** on `main`
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open [Jabbity mobile](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). Choose **Run workflow**, select the default branch (`main`) and **Android release**. Enable **Publish a public update** only when ready to distribute the APK publicly. Start the run.
-3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.1`, `Jabbity-Release-v2026.12.21.1.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
+3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.2`, `Jabbity-Release-v2026.12.21.2.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.21.1** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. A second release on 21 December 2026 becomes **v2026.12.21.2**. The first release on 22 December becomes **v2026.12.22.1**.
+Keep **v2026.12.21.2** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 21 December 2026 becomes **v2026.12.21.3**. The first release on 22 December becomes **v2026.12.22.1**.
 
-Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.1`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
+Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.2`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
 
 ## Use Jabbity on iPhone
 
@@ -234,7 +236,7 @@ Open the HTTPS site in Safari and choose **Share → Add to Home Screen**. Open 
 
 ### iPhone Simulator on a Mac
 
-GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.1.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
+GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.2.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
 
 ### Native alerts on a physical iPhone
 

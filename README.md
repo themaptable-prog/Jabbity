@@ -1,12 +1,14 @@
-# Jabbity v2026.12.21.1
+# Jabbity v2026.12.21.2
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
+
+**Maintenance release.** Fixed the WebKit reminder editor overflow at 150% interface scale. The data schema and reminder scheduling are unchanged.
 
 ## Test the Preview 4 upgrade
 
 **First, open Settings → Data → Back up to a file in the old app.** Keep the JSON private and confirm you can find it outside Jabbity.
 
-1. If you installed the supplied **Jabbity Preview 4 v2026.12.20.2** APK, open **Jabbity-Preview-v2026.12.21.1.apk** on the same Android phone. The supplied APK keeps the Preview 4 package and signing certificate and raises the Android version code from 4 to 5. Choose **Update** when Android offers it.
+1. If you installed the supplied **Jabbity Preview 4 v2026.12.20.2 or v2026.12.21.1** APK, open **Jabbity-Preview-v2026.12.21.2.apk** on the same Android phone. The supplied APK keeps the Preview 4 package and signing certificate and uses Android version code 6. Choose **Update** when Android offers it.
 2. Reopen Jabbity. Check the version in **Settings → About** and the data check in **Settings → Data**. Compare records, map positions, quantities, pending locations and the next reminder against your original log. A successful in-place update keeps your data without a manual restore.
 3. Check **Reminders → Phone alerts** and test an alert with the phone locked.
 

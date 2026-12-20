@@ -1,12 +1,18 @@
-# Jabbity v2026.12.21.1 review
+# Jabbity v2026.12.21.2 review
 
-**Android Preview 4 · local build 5 · schema 15.** See [README.md](README.md) for controls and [SETUP.md](SETUP.md) for installation, recovery and release signing.
+**Android Preview 4 · local build 6 · schema 15.** See [README.md](README.md) for controls and [SETUP.md](SETUP.md) for installation, recovery and release signing.
 
 ## Before updating Preview 4
 
-The supplied APK uses the same package (`com.themaptable.jabbity.preview4`) and signing certificate as the previously supplied v2026.12.20.2 APK. Its Android version code increases from 4 to 5. For this preview test, save a private JSON backup, open the supplied APK directly and check that Android offers **Update**. Keep the original installation if Android reports a signing conflict or a newer installed build. GitHub Actions preview keys may differ.
+The supplied APK uses the same package (`com.themaptable.jabbity.preview4`) and signing certificate as the previously supplied v2026.12.20.2 and v2026.12.21.1 APKs. Its Android version code is 6. For this preview test, save a private JSON backup, open the supplied APK directly and check that Android offers **Update**. Keep the original installation if Android reports a signing conflict or a newer installed build. GitHub Actions preview keys may differ.
 
 **Settings → About → Check for updates** still checks only the latest public signed GitHub release. Preview 4 and the signed app have distinct package IDs. The first switch to the signed app requires a file transfer. Future signed updates require the same release certificate, a newer dated version and a higher Android build number. There is no automatic publication, background update check or silent installation.
+
+## Maintenance fix for GitHub run 5
+
+The uploaded workflow log showed both mobile build jobs passed. WebKit failed the Agenda test at 320px width and 150% interface scale after opening the recurring reminder editor. The other 29 suites passed.
+
+Native select labels could overflow past the control despite its width being constrained, especially with wider fonts. The reminder fields now use a bounded collapsed selector with an ellipsis and a theme-matched arrow. The native picker remains available. The regression test exercises the Terminal theme, a long group name, recurring timing, and expanded custom snooze controls at this width. The data schema, reminder scheduling and phone alert implementation are unchanged.
 
 ## Interface review
 
