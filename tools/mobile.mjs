@@ -17,26 +17,43 @@ const centred = async (size, width, background) => sharp({create:{width:size,hei
 if (platform === 'android') {
   const dir = 'android/app/src/main/', res = dir+'res/';
   const manifest = dir+'AndroidManifest.xml';
-  writeFileSync(manifest,read(manifest).replace('android:allowBackup="true"', 'android:allowBackup="false"')
-    .replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'));
+  const java = dir+'java/com/themaptable/jabbity/';
+  mkdirSync(java,{recursive:true});
+  for (const name of ['MainActivity','JabbityUpdate','UpdatePolicy'])
+    copyFileSync('mobile/updater/'+name+'.java',java+name+'.java');
+  let xml=read(manifest).replace('android:allowBackup="true"','android:allowBackup="false"');
+  for (const permission of ['INTERNET','SCHEDULE_EXACT_ALARM','REQUEST_INSTALL_PACKAGES']) {
+    const name='android.permission.'+permission;
+    if (!xml.includes('"'+name+'"')) xml=xml.replace('</manifest>','    <uses-permission android:name="'+name+'" />\n</manifest>');
+  }
+  if (!xml.includes('<queries>')) xml=xml.replace('</manifest>','    <queries><package android:name="com.themaptable.jabbity" /></queries>\n</manifest>');
+  if (!xml.includes('android:usesCleartextTraffic')) xml=xml.replace('<application','<application android:usesCleartextTraffic="false"');
+  writeFileSync(manifest,xml);
+  // Compatibility data travels inside the signed APK. Read it before updating.
+  const base=read('app/base.js');
+  const schema=Number(base.match(/const SCHEMA = (\d+);/)?.[1]);
+  const supported=base.match(/const acceptsStoreVersion = .*?;/)?.[0];
+  if (!schema || !supported) throw Error('Review the Android upgrade contract');
+  const oldestSchema=Math.min(schema,...Array.from(supported.matchAll(/=== (\d+)/g),m=>Number(m[1])));
+  writeFileSync(dir+'assets/jabbity-update.json', JSON.stringify({version,schema,oldestSchema}));
   // Explicitly exclude app-private data from Android 12+ cloud and transfer backups.
   const rules = ['root','file','database','sharedpref','external','device_root','device_file','device_database','device_sharedpref']
     .map(domain=>'<exclude domain="'+domain+'" path="."/>').join('\n');
   writeFileSync(res+'xml/data_extraction_rules.xml','<data-extraction-rules><cloud-backup>'+rules+'</cloud-backup><device-transfer>'+rules+'</device-transfer></data-extraction-rules>');
   if (!read(manifest).includes('android:dataExtractionRules')) writeFileSync(manifest,read(manifest)
     .replace('android:allowBackup="false"','android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"'));
-  writeFileSync(res+'xml/file_paths.xml','<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="exports" path="exports/"/></paths>');
+  writeFileSync(res+'xml/file_paths.xml','<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="exports" path="exports/"/><cache-path name="updates" path="updates/"/></paths>');
   const vars = 'android/variables.gradle';
   if (!read(vars).includes('kotlin_version')) writeFileSync(vars,read(vars).replace('ext {',"ext {\n    kotlin_version = '2.2.20'"));
   const gradle = 'android/app/build.gradle';
   let config = read(gradle).replace(/versionCode \d+/,'versionCode '+code).replace(/versionName "[^"]+"/,'versionName "'+version+'"');
-  config = config.replace('applicationIdSuffix ".preview"','applicationIdSuffix ".preview3"');
-  if (!config.includes('applicationIdSuffix')) config = config.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".preview3" }');
-  if (!config.includes('applicationIdSuffix ".preview3"')) throw Error('Missing debug namespace');
+  config = config.replace(/applicationIdSuffix "\.preview[0-9]*"/,'applicationIdSuffix ".preview4"');
+  if (!config.includes('applicationIdSuffix')) config = config.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".preview4" }');
+  if (!config.includes('applicationIdSuffix ".preview4"')) throw Error('Missing debug namespace');
   writeFileSync(gradle,config);
   const debug = 'android/app/src/debug/res/values';
   mkdirSync(debug,{recursive:true});
-  writeFileSync(debug+'/strings.xml','<resources><string name="app_name">Jabbity Preview 3</string><string name="title_activity_main">Jabbity Preview 3</string></resources>');
+  writeFileSync(debug+'/strings.xml','<resources><string name="app_name">Jabbity Preview 4</string><string name="title_activity_main">Jabbity Preview 4</string></resources>');
   copyFileSync('mobile/ic_reminder.xml',res+'drawable/ic_reminder.xml');
   const bg = res+'values/ic_launcher_background.xml';
   writeFileSync(bg,read(bg).replace('#FFFFFF',blue));

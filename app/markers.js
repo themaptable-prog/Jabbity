@@ -113,14 +113,23 @@ function addEntry(xPct, yPct, opts) {
   const pending = opts?.pendingEvent;
   if (pending && (!opts.noEvent || pendingRecord(pending.eid) !== pending || pending.gid !== cdG.gid ||
       !['series','countdown'].includes(cdG.type))) return null;
-  if (cdG.type === 'countdown') cdG.courseProgress = courseProgress(cdG);
   if (!opts?.noEvent && !canRecordInGroup(cdG)) return null;
   if (isCircuit(cdG) && !checkSiteCapacity(cdG, 1)) return null;
   if (!pending && cdG.type === 'countdown' && countdownDone(cdG)
       && Number.isFinite(xPct) && !(opts && opts.gid && opts.gid !== cdG.gid)) {
     return reuseCountdownMarker(cdG, xPct, yPct, opts);
   }
+  if (!opts?.noEvent && opts?.quantity === undefined && needsQuantityPrompt(cdG, null)) {
+    recordWithQuantity(cdG, null, result => addEntry(xPct, yPct, {...opts,gid:cdG.gid,...result}));
+    return null;
+  }
+  // Validate before enrolling the new marker or reserving a course number.
+  const quantity = opts?.noEvent || cdG.type === 'tally' ? null :
+    opts?.quantity === undefined ? quantityOf(cdG, null) : opts.quantity;
+  if (!validRecordQuantity(quantity)) { toast('Check the amount and unit.'); return null; }
+  if (cdG.type === 'countdown') cdG.courseProgress = courseProgress(cdG);
   const commit = beginMapActivity(cdG);
+  let recorded;
   if (!pending?.placeSeq) state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
   const hasPos = Number.isFinite(xPct);
   const at0 = new Date().toISOString();
@@ -162,7 +171,7 @@ function addEntry(xPct, yPct, opts) {
   } else {
     state.entries.unshift(e);
     // Circuit layout and Tally placement create just a marker.
-    if (!opts?.noEvent) addEvent(e, { at:e.created });
+    if (!opts?.noEvent) recorded = addEvent(e, { at:e.created, quantity });
     if (!commit(() => state.entries.shift())) return null;
   }
   pulseId = e.id;
@@ -174,7 +183,7 @@ function addEntry(xPct, yPct, opts) {
   // only confirmation you had that a marker was recorded, and it carries Undo.
   if (hasPos && !(opts && opts.quiet)) {
     const gN = groupOf(e);
-    toastU((opts?.noEvent ? 'Marker placed in ' : 'Recorded in ') + (gN ? gN.name : homeGroup().name));
+    mapRecordToast(recorded, (opts?.noEvent ? 'Marker placed in ' : 'Recorded in ') + (gN ? gN.name : homeGroup().name));
   }
   return e;
 }
@@ -403,9 +412,14 @@ function countdownReuseTarget(g) {
 function reuseCountdownMarker(g, x, y, opts) {
   const e = countdownReuseTarget(g);
   if (!e) { toast('This course is complete. Extend it in Groups before adding another step.'); return null; }
+  if (!opts?.noEvent && opts?.quantity === undefined && needsQuantityPrompt(g, e)) {
+    recordWithQuantity(g, e, result => reuseCountdownMarker(g, x, y, {...opts,...result}));
+    return null;
+  }
   const commit = beginMapActivity(g);
   const prior = {side:e.side,x:e.x,y:e.y};
-  if (!opts?.noEvent && !addEvent(e)) return null;
+  const recorded = opts?.noEvent ? null : addEvent(e, {quantity:opts?.quantity});
+  if (!opts?.noEvent && !recorded) return null;
   e.side = side;
   e.x = round2(clamp(x, 0, 100));
   e.y = round2(clamp(y, 0, 100));
@@ -420,7 +434,7 @@ function reuseCountdownMarker(g, x, y, opts) {
      on the last lap is not recoverable any other way, so the way back is offered where the
      overwrite is announced. */
   if (!(opts && opts.quiet)) {
-    toastU('Reused ' + markerName(e) + ' \u2014 a course of ' + g.start + ' keeps its ' + g.start
+    mapRecordToast(recorded, 'Reused ' + markerName(e) + ' \u2014 a course of ' + g.start + ' keeps its ' + g.start
       + ' markers');
   }
   return e;
@@ -695,6 +709,7 @@ function copyEntryInto(src, gid, opts) {
     archived: false
   };
   if (Number.isFinite(src.tallyAmount)) copy.tallyAmount = src.tallyAmount;
+  if (src.quantity) copy.quantity = {...src.quantity};
   // J4: a tally marker IS its events - moving it without them destroyed the whole history
   /* a copy does NOT inherit events. An event records a moment on a marker; copying the marker
      does not mean those moments happened twice. */

@@ -183,7 +183,7 @@ Object.assign(INFO, {
   /* ---- settings: groups ---- */
   'grp-defaults': 'This label appears on markers that have no label of their own. Leave it blank for no default. Turn on **Label** in Settings → Styles → Show on each marker to see labels on the map.',
 
-  'ph-groups': 'A **Series** records a spot each time. A **Circuit** rotates through sites. A **Countdown** tracks completed steps. A **Tally** counts an amount at a marker.\nOpen a group to add or change its schedule. **View reminders** opens the Agenda for this group. **Snooze and skips** changes its defaults.',
+  'ph-groups': 'A **Series** records a spot each time. A **Circuit** rotates through sites. A **Countdown** tracks completed steps. A **Tally** counts an amount at a marker.\nFor a Series, Circuit or Countdown, choose **With units** when creating the group or open **Record defaults** later. Choose **Ask each time** to check the amount as you record. The usual amount can vary by marker.\nOpen a group to add or change its schedule. **View reminders** opens the Agenda for this group. **Snooze and skips** changes its defaults.',
 
   'ph-reminders': 'A **schedule** sets the pattern. Each **reminder** is one time on that pattern. Use **Manage** in Agenda to respond to a single time. Check **Schedules** before changing future times.\nOpen **For review** to place markers and revisit skips. **History** keeps the responses, including dismissed skips. Closing a phone alert leaves its reminder unanswered.',
 
@@ -224,7 +224,7 @@ Object.assign(INFO, {
     + 'reporting every record whatever this says \u2014 a hidden marker is out of sight, never out of the '
     + 'log.',
 
-  'ph-exports': 'Use CSV for a spreadsheet, PNG for a picture or HTML for a report. Check the report scope and export options before sharing. Only a JSON backup from Settings → Data can restore your log.',
+  'ph-exports': 'Use CSV for a spreadsheet, PNG for a picture or HTML for a report. **Quantities by group** shows each unit separately. A measured zero counts. Missing amounts stay blank in CSV and are excluded from averages unless you change **Report settings** in the group.\nCheck the report scope and export options before sharing. Only a JSON backup from Settings → Data can restore your log.',
 
   'ph-walk': 'Run either tour again. Basic covers recording, reminders and backups. Advanced explains group types, schedules, the map and reports.',
 

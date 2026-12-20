@@ -17,7 +17,6 @@ function pushSnapshot(stack, snapshot) {
   }
 }
 
-const UNDO_KEY = 'jabbity.undo.v1';
 
 let histPast = [], histFuture = [], histSnap = null, histApplying = false;
 

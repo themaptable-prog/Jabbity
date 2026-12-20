@@ -1,0 +1,25 @@
+/* Unit and group names are user text. Preserve them on narrow screens and
+   when the interface is scaled up for one-handed use. */
+#rc-quantities, .rep-unit-h, #rf-grid .stat, .lad-row:not(.lad-head) .lad-cell:last-of-type {
+  overflow-wrap:anywhere;
+}
+.qty-report { padding-block:10px; }
+.qty-report + .qty-report { border-top:1px solid var(--line); }
+.qty-report h4 { font-size:1rem; margin:0; color:var(--fg); }
+.qty-report p, .qty-report dt { margin:3px 0; font-size:.89rem; line-height:1.45; color:var(--muted); }
+.qty-report dl {
+  margin:9px 0 0;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));
+  gap:6px;
+}
+.qty-report dl > div { min-width:0; }
+.qty-report dd {
+  margin:0; color:var(--fg); font-size:1.08rem; font-weight:670;
+  font-variant-numeric:tabular-nums;
+}
+#rc-amounts .chart-data dl { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.lad-row:not(.lad-head) .lad-cell:last-of-type {
+  white-space:normal;
+  font-variant-numeric:tabular-nums;
+}

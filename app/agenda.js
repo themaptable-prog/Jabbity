@@ -157,9 +157,11 @@
         if (amount.value) label='Log '+target.amount+' '+target.unit;
         box.append(reminderField('Amount in '+target.unit+' for this time',amount));
       }
+      const readQuantity=activity && !logged && reminderQuantityInput(box,owner,target.mid && byId(target.mid));
       const done=button(label,()=>{
         if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Enter an amount from 1 to '+amount.max);return;}
-        respond('actioned',amount?{amount:amount.valueAsNumber,unit:target.unit}:{});
+        const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
+        if (options) respond('actioned',options);
       },'primary mark-done');
       done.disabled=!!problem;
       if (amount) amount.oninput=()=>{done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
@@ -220,6 +222,7 @@
       note(isActivityReminder(g)?'Logs activity · '+reminderOwner(g).type:'Review only · no new activity'),
       note('Snooze · '+describeSnooze(snoozeRuleFor(g))));
     const owner=reminderOwner(g);
+    if (isActivityReminder(g) && owner.quantity) card.append(note(reminderQuantityLabel(owner,owner.type==='circuit'?nextInSet(owner):null)));
     card.append(note((owner.reviewSkips ?? state.settings.reviewSkips[owner.type])?'Skips go to For review and History.':'Skips stay in History only.'));
     if (g.schedule.timeZone) card.append(note('Calendar · '+g.schedule.timeZone+' · Times shown on this device'));
     if (reminderProblems(g)) card.append(note(reminderProblems(g)));
@@ -254,6 +257,7 @@
         const group=reminderOwner(g);
         const suffix=t.step && group.start ? 'of '+group.start+' · '+Math.max(0,group.start-courseProgress(group))+' remaining' : t.unit ? (t.amount?'Log '+t.amount+' '+t.unit:'Enter '+t.unit) : '';
         info.append(note([responseDetail({...t,gid:g.gid}),suffix].filter(Boolean).join(' · ')||'Log activity'));
+        if (group.quantity) info.append(note(reminderQuantityLabel(group,t.mid && byId(t.mid))));
       } else info.append(note('Review only'));
     }
     const brief=el('div','agenda-brief');
@@ -290,6 +294,7 @@
             if (ev.placedAt) info.append(note('Placed · '+reminderDate(ev.placedAt)));
             if (ev.pendingLocation) actions.append(button('Place marker',()=>placePendingRecord(ev.eid),'place-pending'));
             else actions.append(sourceButton({gid:ev.gid,mid:ev.mid,eid:ev.eid}));
+            showReminderQuantity(info,actions,ev);
             addCompletionUndo(actions,r);
           }
         }
@@ -484,7 +489,7 @@
       if (card) requestAnimationFrame(()=>{
         if (!card.isConnected) return;
         card.querySelector('.manage-reminder')?.click();
-        card.querySelector('.reply-amount')?.focus({preventScroll:true});
+        card.querySelector('.reply-amount,.reply-quantity')?.focus({preventScroll:true});
       });
     }
     if (rows.length>limit) list.append(button('Show more',()=>{limit+=pageSize;refresh();},'agenda-more'));
@@ -492,7 +497,7 @@
     const delay=Math.min(60000,Math.max(100,next-Date.now()+50));
     function tick() {
       if (document.hidden || views.reminders.hidden || editor) return;
-      if (root.querySelector('.agenda-controls') || root.querySelector('input:focus,select:focus') || !$('confirm-overlay').hidden)
+      if (root.querySelector('.agenda-controls,.agenda-correct[open]') || root.querySelector('input:focus,select:focus') || !$('confirm-overlay').hidden)
         timer=setTimeout(tick,5000);
       else refresh();
     }
@@ -540,7 +545,7 @@
   };
   window.reminderEditing=()=>!!editor;
   window.refreshReminders=(keepInput=false)=>{
-    if (keepInput && root.querySelector('.agenda-controls')) return;
+    if (keepInput && root.querySelector('.agenda-controls,.agenda-correct[open]')) return;
     refresh();
   };
   window.reminderBack=()=>{

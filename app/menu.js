@@ -248,6 +248,17 @@ function openMenu(id, cx, cy) {
   menu.appendChild(head);
   menuSection('Record');
   menu.appendChild(menuButton('Details…', () => { closeMenu(); openModal(id); }));
+  if (!isTally) {
+    const latest = markerEditRecord(id);
+    if (latest && (gT?.quantity || latest.quantity)) {
+      const amount = menuButton('Latest amount · ' + quantityText(latest.quantity), () => {
+        closeMenu();
+        window.editRecordQuantity(latest);
+      });
+      amount.classList.add('menu-quantity');
+      menu.appendChild(amount);
+    }
+  }
 
   /* B1, Hu's ruling: no popup when the marker is placed - the value is pre-filled, and the
      quick way to raise or lower it is here, on the long press that already opens this menu.

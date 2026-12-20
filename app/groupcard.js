@@ -683,6 +683,8 @@ function groupCard(g) {
       defaults.appendChild(r5);
     }
 
+    window.drawGroupQuantities(g,defaults);
+
     if (canDeleteGroup(g.gid)) {
       const manage = groupSection('Merge or delete');
       const actions = document.createElement('div');

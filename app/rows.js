@@ -45,7 +45,7 @@ let ladderOpenRun = null;                     // a summed tally line opened out 
    `amount` is the axis, and the axis is now a VALUE rule only: the window around the event the row
    shows, or the total of everything the row stands for. It used to decide how many rows there
    were as well, which is how six events became eleven rows. */
-function ladderRun(evs, mode, rule) {
+function ladderRun(evs, mode, rule, group) {
   const all = evs.slice().sort((a, b) => new Date(a.at) - new Date(b.at));
   const rep = mode === 'recent' ? all[all.length - 1] : all[0];
   if (!rep) return null;
@@ -58,10 +58,20 @@ function ladderRun(evs, mode, rule) {
      amount of the record it is displaying; on, the total of everything it stands for. */
   const r = rule || ladderRule;
   const counted = (mode === 'run' || r.sum) ? all : [rep];
+  const g = group === undefined ? groupById(rep.gid) : group;
+  const unit = amountUnit(rep, g);
+  // The row builder splits on unit (including no unit). Keep one last
+  // guard for callers that pass mixed records directly to this helper.
+  let ticks = 0, mixed = false;
+  for (const v of counted) {
+    const q = recordedQuantity(v, g);
+    if ((q?.unit ?? null) !== unit) { mixed = true; break; }
+    if (q) ticks += amountTicks(q.value);
+  }
   return {
     eid: rep.eid, at: rep.at, last: all[all.length - 1].at,
-    amount: counted.reduce((n, v) => n + (Number.isFinite(v.amount) ? v.amount : 1), 0),
-    unit: rep.unit, pos: rep.pos, gid: rep.gid, mid: rep.mid,
+    amount: mixed || !unit ? null : ticks / Jab.limits.QUANTITY_SCALE, unit: mixed ? null : unit, mixed,
+    pos: rep.pos, gid: rep.gid, mid: rep.mid,
     taps: counted, all: all, mode: mode
   };
 }
@@ -88,7 +98,7 @@ function eventRuns(list, g, winOverride, rule) {
         && amountUnit(ev, g) === amountUnit(b[0], g)) b.push(ev);
     else buckets.push([ev]);
   }
-  return buckets.map(b => ladderRun(b, 'run', rule));
+  return buckets.map(b => ladderRun(b, 'run', rule, g));
 }
 
 /* A ROLLUP gathers every event its key caught and shows ONE of them - the FIRST by default
@@ -104,7 +114,7 @@ function ladderRollup(items, keyOf, rule) {
     // live records or combine measurements expressed in different units.
     const k = JSON.stringify([keyOf(it), it.orphan ? it.run.all[0].deadCopy?.id || true : false,
       it.run?.all[0].pendingLocation ? it.run.eid : null,
-      it.run ? amountUnit(it.run, it.g) : null]);
+      it.run ? ['record', amountUnit(it.run, it.g)] : ['marker']]);
     if (!by.has(k)) by.set(k, { g: it.g, m: it.m, evs: [], empty: null });
     const b = by.get(k);
     if (it.run) b.evs.push(...it.run.all);
@@ -114,7 +124,7 @@ function ladderRollup(items, keyOf, rule) {
   const mode = (rule && rule.rep) === 'recent' ? 'recent' : 'first';
   for (const b of by.values()) {
     if (!b.evs.length) { out.push(b.empty || { g: b.g, m: b.m, run: null }); continue; }
-    const run = ladderRun(b.evs, mode, rule);
+    const run = ladderRun(b.evs, mode, rule, b.g);
     out.push({ g: b.g, m: (run && run.mid ? byId(run.mid) : null) || b.m, run: run,
                orphan: isOrphanEvent(run), rolled: b.evs.length });
   }
@@ -239,7 +249,7 @@ function buildRows(opts, ix) {
       if (!block) return;
       if (block.items.length === 1) { folded.push(block.items[0]); block = null; return; }
       const pool = block.items.flatMap(x => x.run.all);
-      const run = ladderRun(pool, (rule.rep === 'recent' ? 'recent' : 'first'), rule);
+      const run = ladderRun(pool, (rule.rep === 'recent' ? 'recent' : 'first'), rule, block.g);
       folded.push({ g: block.g, m: (run && run.mid ? byId(run.mid) : null) || block.items[0].m,
                     run: run, rolled: pool.length });
       block = null;
@@ -277,7 +287,7 @@ function buildRows(opts, ix) {
       for (const t of it.run.taps.slice().sort((a, b) => new Date(a.at) - new Date(b.at))) {
         /* mode 'run' on a single tap counts that tap, whatever the sum toggle says: the line is
            the tap, so there is nothing else it could be showing. */
-        out.push(Object.assign({}, it, { run: ladderRun([t], 'run', rule), opened: true, rolled: 0 }));
+        out.push(Object.assign({}, it, { run: ladderRun([t], 'run', rule, it.g), opened: true, rolled: 0 }));
       }
     }
     folded = out;
@@ -351,21 +361,16 @@ function ladderCell(row, rungs) {
   return '#' + (sl ? sl.num : numberFor(rung, row.g));
 }
 
-/* the DOM. Five columns on every row so the two views line up exactly, which is what makes
-   expanding and collapsing read as the same list rather than two. */
-/* the amount column: a tally shows its summed value and unit, a circuit shows where round the
-   loop it was, a plain series has nothing to count - which is why the column is blank on a series
-   row rather than showing a zero, per Hu's "if an amount the amount". */
+// Keep the circuit position alongside an optional quantity. A blank record
+// retains its own line and never borrows an amount from the marker.
 function runAmount(g, r) {
   if (!r) return '';
-  /* THE COUNT RIDES ON EVERY GROUPED LINE (Hu, 2026-08-26): a circuit site tapped three times
-     folded to one row that said only 'pos 2', and nothing anywhere conveyed the three. The
-     count is r.all.length - everything the line STANDS FOR - not r.taps, which under the rep
-     toggle is only the record being displayed. A tally already carried a count and now counts
-     the same thing as everyone else. */
   const n = (r.all || r.taps || []).length;
-  const many = n > 1 ? ' ×' + n : '';
-  if (isAmount(r, g)) return r.amount + ' ' + amountUnit(r, g) + many;
-  if (isCircuit(g) && r.pos) return 'pos ' + r.pos + many;
-  return n > 1 ? '×' + n : '';
+  const parts = [];
+  if (isCircuit(g) && r.pos) parts.push('pos ' + r.pos);
+  if (r.mixed) parts.push('Mixed units');
+  else if (r.unit && Number.isFinite(r.amount)) parts.push(r.amount + ' ' + r.unit);
+  else if (g?.quantity) parts.push('Not recorded');
+  if (n > 1) parts.push(n + ' records');
+  return parts.join(' · ') || '—';
 }

@@ -21,6 +21,9 @@
 <link rel="stylesheet" href="css/record-reminders.css">
 <link rel="stylesheet" href="css/toggles.css">
 <link rel="stylesheet" href="css/sections.css">
+<link rel="stylesheet" href="css/quantity-ui.css">
+<link rel="stylesheet" href="css/quantity-reports.css">
+<link rel="stylesheet" href="css/updates.css">
 <link rel="stylesheet" href="css/agenda.css">
 </head>
 <body>
@@ -312,6 +315,11 @@
       <h3 class="rep-h">Totals</h3>
       <div class="stat-grid" id="rf-grid"></div>
     </div>
+
+    <section class="rep-card" id="rep-quantities" hidden>
+      <h3 class="rep-h">Quantities by group</h3>
+      <div id="rc-quantities"></div>
+    </section>
 
     <div class="rep-card">
       <div class="chart-head">
@@ -685,6 +693,20 @@
     <button class="option-card danger-card" id="btn-erase">Erase everything</button>
 
     <h2 class="panel-title">About</h2>
+    <section id="android-updates" aria-labelledby="update-heading" hidden>
+      <div class="update-head"><h3 id="update-heading">App updates</h3><span id="update-version"></span></div>
+      <p class="hint">Jabbity contacts GitHub only when you check or download. Your records stay on this device.</p>
+      <p id="update-result" role="status" aria-live="polite"></p>
+      <p id="update-history" class="hint" hidden></p>
+      <div class="update-controls">
+        <button id="update-check" class="btn primary" type="button">Check for updates</button>
+        <button id="update-download" class="btn primary" type="button" hidden>Download and verify APK</button>
+        <button id="update-save" class="btn" type="button" hidden>Save backup to a file</button>
+        <button id="update-install" class="btn primary" type="button" hidden>Continue to Android</button>
+        <button id="update-permission" class="btn" type="button" hidden>Open Android settings</button>
+        <button id="update-discard" class="btn" type="button" hidden>Cancel update</button>
+      </div>
+    </section>
     <p class="about-text">
       Jabbity keeps groups, markers, records and reminders on this device.
       Hold a marker on the map to open its menu. In <strong>Details</strong> you can edit the marker,
@@ -694,6 +716,11 @@
       In <strong>Reminders</strong>, use Agenda for individual times and Schedules for repeating patterns.
       For review shows locations still needed and skipped items to revisit.
       Use History in Reminders to check earlier responses.
+    </p>
+    <p class="about-text">
+      Choose <strong>With units</strong> when creating a Series, Countdown or Circuit.
+      You can also add units later under <strong>Record defaults</strong>. Tap an amount
+      in History to change just that record. Earlier records keep their original units.
     </p>
     <p class="about-text muted" id="storage-note"></p>
   </section>
@@ -972,6 +999,8 @@
 <script defer src="app/toggles.js"></script>
 
 <script defer src="app/notify.js"></script>
+<script defer src="app/quantity.js"></script>
+<script defer src="app/quantity-ui.js"></script>
 
 <script defer src="app/format.js"></script>
 
@@ -995,6 +1024,7 @@
 
 <script defer src="app/filter.js"></script>
 
+<script defer src="app/migration.js"></script>
 <script defer src="app/store.js"></script>
 
 <script defer src="app/reports.js"></script>
@@ -1057,6 +1087,7 @@
 <script defer src="app/reminder-editor.js"></script>
 <script defer src="app/agenda.js"></script>
 <script defer src="app/reminders.js"></script>
+<script defer src="app/updates.js"></script>
 
 </body>
 </html>

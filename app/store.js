@@ -1,10 +1,10 @@
-/* Jabbity schema 13. The log, portable backups and undo all pass through the
+/* Jabbity schema 14. The log, portable backups and undo all pass through the
    same decoder. localStorage is the authoritative copy for this installation. */
 'use strict';
 
 let storeTooNew = false, storeTooOld = false, storeUnreadable = false;
 let storageWarned = false, storeStale = false, reminderSaveBlocked = false;
-const storeRefused = () => storeTooNew || storeTooOld || storeUnreadable || storeStale;
+const storeRefused = () => migrationReadOnly || storeTooNew || storeTooOld || storeUnreadable || storeStale;
 
 // undefined means the initial read failed. null means a verified empty store.
 // Never overwrite either a log another tab saved or an erase performed there.
@@ -54,6 +54,7 @@ function rawSave(str) {
       }
       storedBaseline = str;
       storeRevision++;
+      retireUpdatePreparation();
     }
     if (storageWarned) { storageWarned = false; syncSaveBanner(); }
     return true;
@@ -539,6 +540,29 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
   }
 }
 
+// A missing quantity is unknown. An explicit measurement must be usable in
+// full, including its original unit. Never treat the legacy event counter as
+// a measurement, even when a group now has a default quantity.
+function validateStoredQuantities(src) {
+  const tally = new Set(src.groups.filter(g => g.type === 'tally').map(g => g.gid));
+  function check(item, config = false) {
+    const q = item.quantity;
+    if (q == null) return;
+    if (typeof q !== 'object' || Array.isArray(q) || tally.has(item.gid)) throw new Error('Invalid quantity');
+    if (!config && q.value == null && (q.unit == null || typeof q.unit === 'string')) return;
+    const clean = Jab.clean(config ? 'quantityCfg' : 'quantity', q);
+    if (!clean || q.unit.length > Jab.limits.UNIT_MAX || /[\u0000-\u001f\u007f]/.test(q.unit)
+        || (q.value != null && clean.value !== q.value)
+        || (config && ((q.mode != null && q.mode !== clean.mode) ||
+          (q.missing != null && q.missing !== clean.missing)))) {
+      throw new Error('Invalid quantity or unit');
+    }
+  }
+  for (const g of src.groups) check(g, true);
+  for (const m of src.entries) check(m);
+  for (const v of src.events) check(v);
+}
+
 // A schema number alone cannot distinguish an intact log from a truncated
 // one. Validate identities and record counts before committing any collection.
 function decodeRecords(src) {
@@ -568,6 +592,7 @@ function decodeRecords(src) {
       throw new Error('Invalid record date or amount');
     }
   }
+  validateStoredQuantities(src);
   validateStoredReminders(src.groups, src.occurrences, src.responses, src.events, src.settings);
   for (const g of src.groups) {
     if (g.type != null && !Jab.vocab.TYPES.includes(g.type)) throw new Error('Unknown group type');
@@ -607,7 +632,7 @@ function decodeStore(src) {
   if (!src.settings || typeof src.settings !== 'object' || Array.isArray(src.settings)) {
     throw new Error('Missing settings');
   }
-  if ((src.store ?? src.schema) === SCHEMA && !Array.isArray(src.responses)) {
+  if ((src.store ?? src.schema) >= 13 && !Array.isArray(src.responses)) {
     throw new Error('Missing reminder responses');
   }
   const s = Object.assign(defaultState(), decodeRecords(src));
@@ -618,15 +643,33 @@ function decodeStore(src) {
 function load() {
   try {
     storedBaseline = localStorage.getItem(STORE_KEY);
-    if (storedBaseline === null) return defaultState();
+    if (storedBaseline === null) {
+      if (readUpdateCopy()) throw new Error('Primary log unavailable after update');
+      return defaultState();
+    }
     const parsed = JSON.parse(storedBaseline);
     if (parsed.schema > SCHEMA) storeTooNew = true;
     else if (!acceptsStoreVersion(parsed.schema)) storeTooOld = true;
-    else return decodeStore(parsed);
+    else {
+      const next=decodeStore(parsed);
+      verifyOnOpen(parsed,next,storedBaseline);
+      return next;
+    }
   } catch (err) {
     if (storedBaseline === undefined) storageWarned = true;
     else storeUnreadable = true;
+    let copy=null;
+    try { copy=readUpdateCopy(); } catch (_) {}
+    if (copy || storedBaseline) {
+      updateStatus={...copy?.info,version:APP_VER,status:'failed',
+        message:'Log validation failed. Saving is paused. Open Settings and Data to save a recovery file.'};
+    }
     console.error('Jabbity could not load the stored log.', err.name);
+    const fallback=defaultState();
+    let lock=copy?.log?.settings?.lock;
+    try { lock=JSON.parse(storedBaseline)?.settings?.lock || lock; } catch (_) {}
+    if (lock) applySettings({lock},fallback.settings);
+    return fallback;
   }
   return defaultState();
 }
@@ -634,9 +677,11 @@ function load() {
 let state = load();
 
 function saveBlockedWhy() {
+  if (migrationReadOnly) return updateStatus.message;
   if (storeStale) return 'Saving paused. This log changed in another tab. Back up any edits here, then reload to open the latest log.';
-  if (reminderSaveBlocked) return 'Saving paused. An invalid or duplicate reminder was found. Correct the reminder or reload the last saved log.';
+  if (reminderSaveBlocked) return 'Saving paused. Check quantities, units and reminders or reload the last saved log.';
   if (storageWarned) return 'Storage unavailable. Back up your edits now in Settings before closing this page.';
+  if (storeUnreadable && updateStatus?.status==='failed') return updateStatus.message;
   if (storeTooNew || storeTooOld || storeUnreadable) {
     const why = storeTooNew ? 'a newer app version' : storeTooOld ? 'an older app version' : 'an unreadable file';
     return 'Saving paused. This device holds a log from ' + why + '. Keep the original using Back up to a file in Settings.';
@@ -662,7 +707,10 @@ function refreshDeadCopies() {
 
 function save(options) {
   if (storeRefused()) { syncSaveBanner(); return false; }
-  try { validateStoredReminders(state.groups, state.occurrences, state.responses, state.events, state.settings); }
+  try {
+    validateStoredQuantities(state);
+    validateStoredReminders(state.groups, state.occurrences, state.responses, state.events, state.settings);
+  }
   catch (err) {
     if (!options?.transactional) {
       reminderSaveBlocked = storageWarned = true;
@@ -751,9 +799,8 @@ function storageBudgetBytes() {
     * 1024 * 1024;
 }
 
-/* what the app occupies, in the same four keys renderStorageHealth has always counted - one
-   answer to "how much room is this taking", asked by the panel and by the trimmer alike */
-const STORAGE_KEYS = () => [STORE_KEY, UNDO_KEY, AUTO_KEY, AUTO_LIST_KEY];
+// The budget includes the protected pre-update copy.
+const STORAGE_KEYS = () => [STORE_KEY, UNDO_KEY, AUTO_KEY, AUTO_LIST_KEY, UPDATE_COPY_KEY];
 
 function storageUsed(except) {
   let n = 0;

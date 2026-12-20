@@ -1,0 +1,13 @@
+#android-updates {
+  border:1px solid var(--line); background:var(--bg2); border-radius:var(--radius);
+  padding:15px; margin-bottom:20px; overflow-wrap:anywhere;
+}
+#android-updates:not([hidden]),.update-controls { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+#android-updates :is(p,h3) { margin:0; }
+.update-head {display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between;}
+#update-version {color:var(--muted);font-size:.91rem;font-variant-numeric:tabular-nums;}
+#update-result {white-space:pre-line;line-height:1.45;font-size:.97rem;}
+#update-result[data-error="yes"] {color:var(--danger);}
+#update-result:empty {display:none;}
+#update-history { padding:12px; border-radius:var(--radius); background:var(--tint);color:var(--fg);}
+.update-controls button {min-height:46px;white-space:normal;overflow-wrap:anywhere;}

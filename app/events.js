@@ -183,6 +183,14 @@ function eventsOfMarker(id, ix) {
   return ix ? (ix.of.get(id) || []) : state.events.filter(v => v.mid === id);
 }
 
+// Both quick editors start on the same record, even for tied timestamps.
+// Once the user edits its time the popup keeps that precise record selected.
+function markerEditRecord(id, eid = null) {
+  if (eid) return state.events.find(v => v.eid === eid && v.mid === id);
+  return eventsOfMarker(id).reduce((latest, v) =>
+    !latest || Date.parse(v.at) >= Date.parse(latest.at) ? v : latest, null);
+}
+
 function eventsOfGroup(gid) { return state.events.filter(v => v.gid === gid); }
 
 /* how many more a group can take, and whether it is full */
@@ -206,6 +214,10 @@ function checkGroupCapacity(gid, markers) {
   if (g.type === 'tally' && (moving.some(e => groupOf(e)?.tally && tallyUnit(groupOf(e)) !== tallyUnit(g))
       || incoming.some(v => v.unit && v.unit !== tallyUnit(g)))) {
     toast('Choose a tally with the same unit. Nothing moved.');
+    return false;
+  }
+  if (g.type === 'tally' && (moving.some(e => e.quantity) || incoming.some(v => v.quantity))) {
+    toast('Use a Series, Circuit or Countdown group for these amounts.');
     return false;
   }
   return checkSiteCapacity(g, moving.filter(e => !e.archived).length);
@@ -293,6 +305,36 @@ function canRecordInGroup(g) {
   return true;
 }
 
+// Gather an observation before changing the map or advancing a turn. A
+// cancelled prompt leaves no marker, usage count or schedule answer behind.
+function recordWithQuantity(g, marker, done, forceAsk = false) {
+  if (!g?.quantity || g.type === 'tally' || (!forceAsk && !needsQuantityPrompt(g, marker))) return done({});
+  if (appLocked || !canRecordInGroup(g)) return false;
+  const snapshot = histSnap;
+  const context = () => JSON.stringify([g.quantity, marker?.quantity, state.settings.activeGid, side,
+    g.courseProgress, g.loopsDone, g.rotation?.lastId, g.rotation?.skipId, g.rotation?.order]);
+  const original = context();
+  let used = false;
+  window.promptQuantity(g, marker, quantity => {
+    if (used || appLocked) return;
+    used = true;
+    if (groupById(g.gid) !== g || (marker && (byId(marker.id) !== marker || groupOf(marker) !== g)) ||
+        histSnap !== snapshot || context() !== original) {
+      toast('The site or group changed. Review it and try again.');
+      return;
+    }
+    done({quantity:quantity ?? null});
+  });
+  return false;
+}
+
+// A missing option means use the current default. Explicit null means
+// the user chose to leave the amount unrecorded. Zero is an observation.
+function validRecordQuantity(q) {
+  return q == null || (quantityValue(q.value) !== null && typeof q.unit === 'string' &&
+    q.unit.trim().length > 0 && q.unit.length <= Jab.limits.UNIT_MAX && !/[\u0000-\u001f\u007f]/.test(q.unit));
+}
+
 /* the ONE place an event is made. Refuses at the cap rather than dropping the oldest, and says
    how much room is left. Returns the event, or null when the group is full. */
 function addEvent(marker, opts) {
@@ -300,6 +342,9 @@ function addEvent(marker, opts) {
   const gid = g ? g.gid : null;
   if (!marker || marker.id === NO_MARKER_ID || byId(marker.id) !== marker || !canRecordInGroup(g)) return null;
   const tally = g?.type === 'tally';
+  const quantity = tally ? null : opts?.quantity !== undefined ? opts.quantity :
+    g?.quantity?.mode === 'default' ? quantityOf(g, marker) : null;
+  if (!validRecordQuantity(quantity)) { toast('Check the amount and unit.'); return null; }
   const amount = opts?.amount ?? (tally ? tallyAmountOf(marker) : 1);
   const now = new Date().toISOString();
   const ev = {
@@ -310,6 +355,7 @@ function addEvent(marker, opts) {
     amount: clamp(Math.round(amount) || 1, 1, TALLY_MAX)
   };
   if (opts?.unit || tally) ev.unit = opts?.unit || tallyUnit(g);
+  if (quantity) ev.quantity = {value:quantityValue(quantity.value),unit:quantity.unit.trim()};
   /* a circuit event carries where round the loop it was - the ring can be reordered later, so
      this is recorded now rather than derived at read time */
   if (isCircuit(g) && marker) {

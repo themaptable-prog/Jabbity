@@ -249,6 +249,15 @@ function renderRows(list, rows, opts) {
           if (src) openQuickWhen(src, c, { details: true });
         });
       }
+      // An aggregate cannot be edited as though it were one observation.
+      if (i===4 && text && it.g && it.g.type!=='tally' && it.run?.all?.length===1) {
+        const ev=it.run.all[0];
+        c.classList.add('lad-quantity');
+        c.addEventListener('click',evt=>{
+          evt.stopPropagation();
+          window.editRecordQuantity(ev);
+        });
+      }
       li.appendChild(c);
     });
 
@@ -354,7 +363,7 @@ function renderRows(list, rows, opts) {
       : row.kind === 'group' ? 'Toggle group'
       : row.kind === 'marker' ? 'Find marker' : it.run ? 'Edit record' : '';
     const focusCell = action && [...li.querySelectorAll('.lad-cell')].find(c =>
-      !c.classList.contains('lad-blank') && !c.classList.contains('lad-when'));
+      !c.classList.contains('lad-blank') && !c.classList.contains('lad-when') && !c.classList.contains('lad-quantity'));
     const wireAction = (cell, label) => {
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
@@ -366,6 +375,8 @@ function renderRows(list, rows, opts) {
       });
     };
     if (focusCell) wireAction(focusCell, action + ' ' + cells.filter(Boolean).join(' '));
+    const qty=li.querySelector('.lad-quantity');
+    if (qty) wireAction(qty,'Edit record amount · '+quantityText(recordedQuantity(it.run.all[0],it.g))+' · '+fmtShort(it.run.at));
     for (const cell of li.querySelectorAll('.lad-when')) {
       wireAction(cell, 'Edit date and time ' + cell.textContent);
     }
@@ -624,6 +635,17 @@ function openEventEditor(run, g, m) {
       } });
   }
 
+  if (g && g.type!=='tally') {
+    const edit=document.createElement('button');
+    const amount=recordedQuantity(ev,g);
+    edit.type='button'; edit.className='btn small';
+    edit.textContent=amount?'Edit amount · '+quantityText(amount):'Add amount';
+    edit.onclick=()=>{
+      closeTallyValuePop(true);
+      window.editRecordQuantity(live());
+    };
+    pop.append(edit);
+  }
   if (ev.gid) pop.appendChild(recordReminderButton(ev));
   const row = document.createElement('div');
   row.className = 'tvp-row';

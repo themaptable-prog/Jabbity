@@ -222,26 +222,38 @@ function offerOffOrderCircuit(g, e, nx) {
     { gid: 'move', label: 'Move the circuit here — record and continue from this site' },
     { gid: 'oneoff', label: 'Record a one-off here — ' + markerName(nx) + ' stays next' }
   ], pick => {
+    if (groupById(g.gid) !== g || groupOf(e) !== g || e.archived || nextInSet(g) !== nx) {
+      toast('The circuit changed. Check the next site.');
+      return;
+    }
     if (pick === 'move') { recordCircuitEvent(g, e); return; }
     if (pick !== 'oneoff') return;
-    const commit = beginMapActivity(g);
-    if (!addEvent(e, { noMatch:true }) || !commit()) return;
-    renderStage(); renderLadder(); renderSchedBanner();
-    flashMarker(e.id);
-    toast('One-off recorded — ' + markerName(nx) + ' is still next');
+    recordWithQuantity(g, e, opts => {
+      const commit = beginMapActivity(g);
+      const ev = addEvent(e, {...opts, noMatch:true});
+      if (!ev || !commit()) return;
+      renderStage(); renderLadder(); renderSchedBanner();
+      flashMarker(e.id);
+      const message = 'One-off recorded — ' + markerName(nx) + ' is still next';
+      if (g.quantity) mapRecordToast(ev, message);
+      else toast(message);
+    });
   });
 }
 
 function recordCircuitEvent(g, e) {
   if (!g || !e || !g.rotation || groupOf(e) !== g || e.archived || !g.rotation.order.includes(e.id)) return false;
-  const commit = beginMapActivity(g);
-  const ev = addEvent(e);
-  if (!ev) return false;
-  advanceSet(g, e.id, false, ev.at);
-  if (!commit()) return false;
-  renderStage(); renderLadder(); renderSchedBanner();
-  flashMarker(e.id);
-  return true;
+  return recordWithQuantity(g, e, opts => {
+    const commit = beginMapActivity(g);
+    const ev = addEvent(e, opts);
+    if (!ev) return false;
+    advanceSet(g, e.id, false, ev.at);
+    if (!commit()) return false;
+    renderStage(); renderLadder(); renderSchedBanner();
+    flashMarker(e.id);
+    if (g.quantity) mapRecordToast(ev, 'Recorded at ' + markerName(e));
+    return true;
+  });
 }
 
 function advanceSet(g, id, skipped = false, actual = new Date().toISOString()) {

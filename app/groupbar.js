@@ -428,20 +428,31 @@ function addGroupFromBar() {
      the bar door used to read Settings' own checkbox, a control the user pressing + group had
      never seen. Nothing is created until a type is picked; Cancel and the backdrop make
      nothing, so the group-is-real-from-this-moment rule starts at the pick, where it did. */
+  const units=statusButton('With units (except Tally)',false,{id:'chooser-quantity'});
   openChooser('New group…', [
     { gid: 'series', label: 'Series — spots that take rung order' },
     { gid: 'circuit', label: 'Circuit — a ring of sites with a next one due' },
     { gid: 'countdown', label: 'Countdown — counts a course down to done' },
     { gid: 'tally', label: 'Tally — one spot that counts amounts' }
-  ], (type, sched) => { openNewGroup(type, sched); },
-  { check: { label: 'with a schedule', checked: false } });
+  ], (type, sched) => { startGroupWithOptions(type,sched,units.checked); },
+  { check: { label: 'With a schedule', checked: false } });
+  const chooser=$('chooser-overlay');
+  chooser.querySelector('.chooser-list').before(chooser.querySelector('button[data-status]'),units);
+}
+
+// Ask before creating the group so Cancel never leaves an empty group.
+// A circuit can start laying out its sites as soon as this choice is made.
+function startGroupWithOptions(type,schedule,withUnits) {
+  if (withUnits && type!=='tally') {
+    window.setupNewQuantity(type,q=>openNewGroup(type,schedule,q));
+  } else openNewGroup(type,schedule);
 }
 
 /* The group is made NOW, so the whole field set exists and every control works on a real
    group - Hu: "as soon as + group is pressed the whole set of fields exists; they just aren't
    saved yet". Backing out KEEPS it - the group is real from this moment, and removing it is
    the explicit Delete, never a Cancel. */
-async function openNewGroup(type, wantsSched) {
+async function openNewGroup(type, wantsSched, quantity) {
   // Use the initiating control. A group can also acquire a schedule later.
   const wants = wantsSched === undefined
     ? ($('grp-new-sched') && $('grp-new-sched').checked)   // a caller predating the argument
@@ -450,6 +461,7 @@ async function openNewGroup(type, wantsSched) {
     wants ? { sid: 'sch-' + mintId(), repeats: [{ every: 1, unit: 'days' }], anchor: 'grid', dayClock: 'local',
               startAt: new Date(Math.floor(Date.now() / 60000) * 60000 + 3600000).toISOString() } : null);
   if (!g) return;                        // BUG-49: at the cap, newGroup refuses and says so
+  if (quantity && g.type!=='tally') g.quantity=quantity;
   setActiveGroup(g.gid);
   groupsChanged();
   /* A CIRCUIT IS BORN PLACING (Hu, 2026-08-26): it goes to the BODY, laying out, instead of to
@@ -486,11 +498,13 @@ async function openNewGroup(type, wantsSched) {
    are the same press now. */
 /* FOUR TYPES, FOUR DOORS. There were two, so a circuit and a countdown could only ever arrive
    through a migration - the types shipped without a way to make two of them. */
+// The type buttons create immediately, so put their options first on phones.
+$('grp-new-row').prepend($('grp-new-sched'),statusButton('With units (except Tally)',false,{id:'grp-new-quantity'}));
 for (const [id, type] of [['grp-new-series', 'series'], ['grp-new-circuit', 'circuit'],
                           ['grp-new-countdown', 'countdown'], ['grp-new-tally', 'tally']]) {
   const b2 = $(id);
   /* the checkbox is read AT THE PRESS and handed over - openNewGroup no longer reaches for it,
      so the two doors state their schedule choice the same way */
   if (b2) b2.addEventListener('click', () =>
-    openNewGroup(type, !!($('grp-new-sched') && $('grp-new-sched').checked)));
+    startGroupWithOptions(type, $('grp-new-sched').checked, $('grp-new-quantity').checked));
 }

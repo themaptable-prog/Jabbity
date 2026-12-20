@@ -60,6 +60,30 @@ function activityTarget(source, at) {
   return target;
 }
 
+// A Series or Countdown creates a new marker later. Only a Circuit has
+// a known site whose own default may apply when we answer a reminder.
+function reminderQuantityRule(group, marker) {
+  if (!group?.quantity || group.type==='tally') return null;
+  return JSON.stringify([group.quantity.unit, group.quantity.mode, quantityOf(group,marker)?.value]);
+}
+
+// undefined rejects a reply. null is a deliberate unmeasured record.
+function activityReplyQuantity(group, marker, options) {
+  const rule=reminderQuantityRule(group,marker);
+  const reject=message=>{toast(message);return undefined;};
+  if ('quantityRule' in options && options.quantityRule!==rule)
+    return reject('The amount settings changed. Review this reminder again.');
+  if (options.quantity===null) return null;
+  if (options.quantity!==undefined) {
+    const value=quantityValue(options.quantity?.value);
+    if (!rule || value===null || options.quantity?.unit!==group.quantity.unit)
+      return reject('Check the amount and unit before recording.');
+    return {value,unit:group.quantity.unit};
+  }
+  if (needsQuantityPrompt(group,marker)) return reject('Enter the amount or choose to record without one.');
+  return quantityOf(group,marker);
+}
+
 // A rejected reply leaves the original reminder open. No record is written
 // on a skip, even if it advances a circuit or closes its final lap.
 function applyActivity(source, kind, options = {}) {
@@ -116,8 +140,10 @@ function applyActivity(source, kind, options = {}) {
     }
   }
   if (completed) {
+    const quantity = g.type==='tally' ? null : activityReplyQuantity(g,marker,options);
+    if (quantity===undefined) return null;
     if (marker) {
-      const ev = addEvent(marker, { at:actual, created:now, amount:t.amount, unit:t.unit, noMatch:true });
+      const ev = addEvent(marker, { at:actual, created:now, amount:t.amount, unit:t.unit, quantity, noMatch:true });
       if (!ev) return null;
       t.eid = ev.eid;
     } else {
@@ -126,6 +152,7 @@ function applyActivity(source, kind, options = {}) {
       state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
       const ev = { eid:mintId(), gid:g.gid, mid:NO_MARKER_ID, amount:1, at:actual, created:now,
         pendingLocation:true, placeSeq:state.settings.placeSeq };
+      if (quantity) ev.quantity=quantity;
       if (g.type === 'countdown') g.courseProgress = ev.courseStep = t.step;
       state.events.push(ev);
       t.eid = ev.eid;
@@ -137,7 +164,7 @@ function applyActivity(source, kind, options = {}) {
 
 // A correction belongs to the skipped turn even if the live circuit has
 // subsequently advanced, or that skip finished its final counted lap.
-function correctSkippedTurn(response, iso) {
+function correctSkippedTurn(response, iso, options={}) {
   const at = scheduleISO(iso);
   const g = groupById(response?.gid);
   const m = response?.mid && byId(response.mid);
@@ -149,6 +176,9 @@ function correctSkippedTurn(response, iso) {
   }
   const now = new Date().toISOString();
   const ev = { eid:mintId(), gid:g.gid, mid:m.id, amount:1, pos:response.pos, at, created:now };
+  const quantity=activityReplyQuantity(g,m,options);
+  if (quantity===undefined) return false;
+  if (quantity) ev.quantity=quantity;
   const old = {...response}, rotation = {...g.rotation}, count = state.settings.changesSince;
   const schedule = response.rid ? g.followUps?.find(f=>f.rid===response.rid)?.schedule : g.schedule;
   const change = schedule && (schedule.sid || null) === (response.sid || null) &&
@@ -206,7 +236,8 @@ function placePendingRecord(eid) {
   setDrawer(false);
   showView('body');
   pendingPlacement=eid;
-  $('move-banner-text').textContent='Place '+g.name+' · '+fmtShort(ev.at);
+  $('move-banner-text').textContent='Place '+g.name+' · '+fmtShort(ev.at)+
+    (ev.quantity || g.quantity?' · '+quantityText(ev.quantity):'');
   $('move-banner').hidden=false;
   stage.classList.add('moving');
   renderClickIntent();
@@ -235,6 +266,7 @@ function offerMapPlacement(g,pt) {
   const choices=records.map(v=>({
     gid:v.eid,
     label:'Place '+fmtShort(v.at)+' record'+(v.courseStep?' · Step '+v.courseStep:'')+
+      (v.quantity || g.quantity?' · '+quantityText(v.quantity):'')+
       (records.length>1 && due.has(v.eid)?' · Due '+fmtShort(due.get(v.eid)):'')
   }));
   if (!countdownDone(g)) choices.push({gid:null,label:'Log a new activity here'});

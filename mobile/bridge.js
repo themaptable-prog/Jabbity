@@ -1,5 +1,5 @@
 // Only bundled into the native webview. No remote URLs or web server are needed.
-import { Capacitor, SystemBars } from '@capacitor/core';
+import { Capacitor, SystemBars, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -119,6 +119,7 @@ async function start() {
   if (Capacitor.isNativePlatform()) {
     document.documentElement.dataset.platform=platform;
     window.JabbityNative={platform,notifications:LocalNotifications,app:App};
+    if (platform==='android') window.JabbityNative.updates=registerPlugin('JabbityUpdate');
     window.jabbityShareFiles=shareFiles;
     window.jabbityShareFile=(blob,name)=>shareFiles([{blob,name}]);
     await cleanExports();

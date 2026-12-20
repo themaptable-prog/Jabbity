@@ -25,7 +25,8 @@
 #history-list .lad-row {
   min-width: 370px;
   grid-template-columns: 36px 36px minmax(54px,1.2fr) minmax(62px,1.5fr)
-    minmax(59px,1.1fr) minmax(48px,1fr) minmax(48px,1fr);
+    minmax(59px,1.1fr) minmax(48px,1fr) minmax(4.25rem,1.25fr);
+  padding-inline: 4px;
   column-gap: 3px;
 }
 #history-list .lad-row .record-reminder { grid-column: 2; grid-row: 1; }

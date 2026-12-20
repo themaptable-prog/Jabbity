@@ -533,7 +533,14 @@ function backupPayload() {
 }
 
 async function exportBackup() {
+  // Read-only views may contain uncommitted user interactions. Export the
+  // verified original in the source schema, not the uncommitted changes.
+  if (migrationReadOnly) return exportUpdateBackup(true);
   const original = storeTooNew || storeTooOld || storeUnreadable;
+  if (original && !storedBaseline) {
+    if (updateDataStatus()?.savedAt) return exportUpdateBackup();
+    return toast('Could not read the original log. Keep this installation.');
+  }
   if (original && !await confirmBox(
     'This copy contains the original unreadable data, which may include private settings. Keep it safe for recovery.',
     'Save original')) return;
@@ -562,6 +569,76 @@ async function exportBackup() {
     }
     toast(native ? 'Export shared. Check the destination.' : 'Download requested. Check your saved files.');
   } catch (err) { toast('Could not export the file. Try again.'); }
+}
+
+// The update copy is independent of automatic daily backups. Keep it
+// available even when opening the primary was refused. Only export the
+// portable data, never the device passcode or its local file preferences.
+async function exportUpdateBackup(original=false) {
+  if (appLocked) return false;
+  try {
+    const copy=original===true && migrationReadOnly ?
+      {log:JSON.parse(storedBaseline), info:{savedAt:new Date().toISOString()}} : readUpdateCopy();
+    if (!copy) throw new Error('Missing backup');
+    const log=copy.log;
+    const text=JSON.stringify({
+      app:'jabbity', schema:1, store:log.schema, exportedAt:copy.info.savedAt,
+      entries:log.entries, groups:log.groups, events:log.events, settings:portableSettings(log.settings),
+      styles:log.styles, rules:log.rules, occurrences:log.occurrences, responses:log.responses
+    },null,2);
+    const blob=new Blob([text],{type:'application/json'});
+    const filename=backupFilename().replace('backup','before-update');
+    if (typeof window.jabbityShareFile==='function') {
+      if (await window.jabbityShareFile(blob,filename)===false) return false;
+    } else {
+      const link=document.createElement('a');
+      const href=URL.createObjectURL(blob);
+      link.href=href; link.download=filename;
+      document.body.append(link);
+      link.click(); link.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),30000);
+    }
+    toast('Update backup requested. Check the saved file.');
+    return true;
+  } catch (err) { toast('Could not export the update backup. Keep this installation.');return false; }
+}
+window.exportUpdateBackup=exportUpdateBackup;
+
+function renderUpdateBackup() {
+  const info=updateDataStatus();
+  const available=!!info?.savedAt;
+  $('update-backup-save').hidden=!available;
+  $('update-backup-remove').hidden=!available || info.status==='failed';
+  const line=$('update-backup-note');
+  line.textContent=info ? info.message+(available?' Copy saved '+fmtFull(info.savedAt)+'.':'') : '';
+  line.hidden=!info;
+}
+{
+  const grid=$('btn-import').parentElement;
+  const line=document.createElement('p');
+  line.id='update-backup-note';line.className='hint';grid.after(line);
+  const make=(id,label,fn)=>{
+    const button=document.createElement('button');
+    button.type='button';button.className='option-card';button.id=id;
+    button.textContent=label;button.onclick=fn;
+    grid.append(button);
+  };
+  make('update-backup-save','Save pre-update backup to a file',exportUpdateBackup);
+  make('update-backup-remove','Remove pre-update backup',async()=>{
+    const info=updateDataStatus();
+    if (!info?.savedAt || appLocked || storeRefused()) return;
+    if (!await confirmBox('Remove the local copy made before updating? Your current log and other backups stay in place.','Continue')) return;
+    if (!await confirmBox('Permanently delete the update copy from '+fmtFull(info.savedAt)+'?', 'Delete update copy')) return;
+    try {
+      if (!storeCurrent() || readUpdateCopy()?.info.savedAt!==info.savedAt) throw new Error('Changed backup');
+      localStorage.removeItem(UPDATE_COPY_KEY);
+      updateStatus=null;
+      renderUpdateBackup();
+      renderStorageHealth();
+      toast('Update copy removed.');
+    } catch (_) {toast('Could not remove the update copy. Reload and try again.');}
+  });
+  renderUpdateBackup();
 }
 
 async function importBackup(file) {
@@ -744,7 +821,19 @@ function mergedStore(incoming) {
   for (const v of incoming.events) {
     const local = events.get(v.eid);
     if (!local) next.events.push(v);
-    else if (local.pendingLocation && v.placedAt && v.gid === local.gid && byMarker.get(v.mid)?.gid === v.gid) {
+    else {
+      if (local.quantity && v.quantity &&
+          (local.quantity.value!==v.quantity.value || local.quantity.unit!==v.quantity.unit)) {
+        throw new ReminderMergeConflict('The same record has different quantities or units.');
+      }
+      if (!local.quantity && v.quantity) {
+        if (local.gid!==v.gid || groups.get(local.gid)?.type==='tally') {
+          throw new ReminderMergeConflict('A quantity belongs to a different group.');
+        }
+        local.quantity={...v.quantity};
+      }
+    }
+    if (local?.pendingLocation && v.placedAt && v.gid === local.gid && byMarker.get(v.mid)?.gid === v.gid) {
       Object.assign(local, { mid: v.mid, placedAt: v.placedAt, pendingLocation: false });
       placed.set(v.eid, v.mid);
     }
@@ -787,6 +876,7 @@ async function importPayloadText(text) {
       return;
     }
     incoming = decodeStore(payload);
+    checkUpgradeRecords(payload,incoming);
     if (!incoming.groups.length) throw new Error('Missing groups');
   } catch (err) {
     toast('Incomplete or invalid backup. Your log is unchanged.');
@@ -809,7 +899,7 @@ async function importPayloadText(text) {
       backupCount(incoming.responses.length, 'response')].join(' · ') +
     '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
-      ' and missing reminders, responses or locations. Answers close earlier snoozes. Conflicting answers stop the merge.\n\n' +
+      ' and missing reminders, responses, quantities or locations. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
     'Replace overwrites the log, reminders and display settings, removing ' +
       backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(incoming.events, state.events, 'eid'), 'record') + ' and ' +
@@ -888,7 +978,7 @@ async function eraseAll() {
   const ok = await confirmBox(
     refused ? 'Erase the stored log this version could not read? Save the original file first if you need to keep it. This cannot be undone.'
     : 'Erase ' + state.entries.length + ' markers, ' + state.events.length +
-      ' records, all groups, schedules, responses and settings? This cannot be undone. Back up first if you need a copy.',
+      ' records, all groups, schedules, responses, settings and the pre-update copy? This cannot be undone. Back up first if you need a copy.',
     'Erase everything');
   if (!ok) return;
 
@@ -898,6 +988,10 @@ async function eraseAll() {
   try {
     if (autoWriting) await autoWriting;
     if (!rawClear()) { toast('Could not erase the saved log. Your data remains.'); return; }
+    migrationReadOnly=false;
+    try { localStorage.removeItem(UPDATE_COPY_KEY); updateStatus=null; }
+    catch (_) { toast('Could not remove the update copy. Clear it separately in Data.'); }
+    renderUpdateBackup();
     clearTimeout(histSuspendTimer);
     histSuspend = false;
     histPast = []; histFuture = []; histSnap = null;

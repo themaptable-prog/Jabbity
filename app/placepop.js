@@ -95,6 +95,28 @@ function openTallyValuePop(m, g) {
 
 function closePlacePop() { $('place-pop').hidden = true; placePopId = placeEventId = null; }
 
+// A quick default still belongs to the individual record. Keep Undo and
+// offer an immediate correction without having to find the latest site.
+function mapRecordToast(v, message) {
+  if (!v || !groupById(v.gid)?.quantity) return toastU(message);
+  toastU(message + ' · ' + quantityText(v.quantity));
+  const host = $('toast');
+  const summary = document.createElement('span');
+  summary.className = 'toast-quantity-summary';
+  summary.appendChild(host.firstChild);
+  host.prepend(summary);
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'toast-btn toast-quantity';
+  edit.textContent = v.quantity ? 'Edit amount' : 'Add amount';
+  edit.addEventListener('click', () => {
+    host.hidden = true;
+    if (appLocked || !state.events.includes(v)) return;
+    window.editRecordQuantity(v);
+  });
+  host.appendChild(edit);
+}
+
 function renderPlacePop() {
   const pop = $('place-pop');
   const e = placePopId && byId(placePopId);
@@ -124,12 +146,11 @@ function renderPlacePop() {
      object rather than its time - reportedAt and lastRecordAt were the other two, and the second
      of those is gone. One walk either way, so this is not about speed: it is that the question
      has one answer and eventsOfMarker is where it lives. */
-  const records = eventsOfMarker(e.id);
-  const liveEv = placeEventId ? records.find(v => v.eid === placeEventId)
-    : records.reduce((best, v) => (!best || Date.parse(v.at) >= Date.parse(best.at)) ? v : best, null);
+  const liveEv = markerEditRecord(e.id, placeEventId);
   if (placeEventId && !liveEv) { closePlacePop(); return; }
   placeEventId = liveEv?.eid || null;
-  title.textContent += liveEv ? ' · Edit record time' : ' · No records yet';
+  const showAmount = liveEv && !isTallyEntry(e) && (groupOf(e)?.quantity || liveEv.quantity);
+  title.textContent += !liveEv ? ' · No records yet' : showAmount ? ' · Edit record' : ' · Edit record time';
   dateB.type = 'button'; dateB.className = 'pp-chip';
   dateB.textContent = liveEv ? fmtDate(liveEv.at) : '';
   const timeB = document.createElement('button');
@@ -156,6 +177,20 @@ function renderPlacePop() {
   when.append(dateB, timeB);
   pop.appendChild(when);
 
+  if (showAmount) {
+    const row = document.createElement('div');
+    row.className = 'pp-quick';
+    const amount = document.createElement('button');
+    amount.type = 'button';
+    amount.className = 'pp-chip pp-quantity';
+    amount.textContent = (liveEv.quantity ? 'Edit amount' : 'Add amount') + ' · ' + quantityText(liveEv.quantity);
+    amount.addEventListener('click', () => {
+      closePlacePop();
+      window.editRecordQuantity(liveEv);
+    });
+    row.appendChild(amount);
+    pop.appendChild(row);
+  }
 
   const enabled = state.settings.quickTimes.filter(q => q.on);
   if (liveEv) {
@@ -211,11 +246,15 @@ function renderPlacePop() {
     add.textContent = '+ Record now';
     add.addEventListener('click', () => {
       const group = groupOf(e);
-      const commit = group ? beginMapActivity(group) : save;
-      if (!addEvent(e) || !commit()) return;
-      closePlacePop();
-      renderAll();
-      toastU('Record added to ' + markerName(e));
+      if (needsQuantityPrompt(group, e)) closePlacePop();
+      recordWithQuantity(group, e, opts => {
+        const commit = group ? beginMapActivity(group) : save;
+        const v = addEvent(e, opts);
+        if (!v || !commit()) return;
+        closePlacePop();
+        renderAll();
+        mapRecordToast(v, 'Record added to ' + markerName(e));
+      });
     });
     actions.appendChild(add);
   }

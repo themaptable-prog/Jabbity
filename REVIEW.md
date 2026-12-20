@@ -1,8 +1,52 @@
-# Jabbity v2026.12.20.1
+# Jabbity v2026.12.20.2 review
 
-This release builds on [c95db56](https://github.com/themaptable-prog/Jabbity/commit/c95db5693fdf2021d43536952aeff77502b9e592). The [earlier run](https://github.com/themaptable-prog/Jabbity/actions/runs/50568029300) skipped both mobile jobs. The [following run](https://github.com/themaptable-prog/Jabbity/actions/runs/50574007015) produced both previews. These runs used the previous source. The new workflow still requires publication to GitHub.
+**Android Preview 4 · local build 4 · data schema 14.** Read [SETUP.md](SETUP.md) for installation, backup transfer, release signing and device checks. Preview 4 has a separate app ID from earlier previews and the signed release.
 
-## What changed
+## Amounts and sites
+
+Series, Circuit and Countdown accept an optional unit during setup or later. A group can prompt each time or use its usual amount. A matching marker default takes precedence for a known site. A single record can hold its own value and unit even if group tracking is off. Values range from 0 to 1,000,000 with up to four decimal places. Tally keeps its existing whole-number controls.
+
+| Situation | Result |
+| --- | --- |
+| Series or Countdown reminder completed before placement | The record retains its time and amount. Placing the marker later completes the same record. |
+| Circuit completion or skip | Completion uses the expected site. Skipping advances the turn without adding an amount. Correcting a skip adds one use and preserves the live turn. |
+| Notification needs an amount or its defaults have changed | Open the reminder to review the amount before recording. |
+| Group unit changed or turned off | Older observations keep their units. Incompatible marker defaults stay inactive. No automatic unit conversion occurs. |
+| Blank amount | Activity and progress still include the record. A blank contributes no measurement. A recorded zero counts in the average. |
+
+## Reports and exports
+
+**Reports → Quantities by group** shows missing counts and the number of records behind each average. **Report settings** defaults to excluding missing amounts. A group can instead count them as zero in its current unit. This leaves stored records unchanged. For example, 2 mL, 0 mL and one blank average 1 mL by default, or about 0.6667 mL with the zero setting. Both total 2 mL.
+
+Totals combine only matching unit labels. History keeps measured and unmeasured rows separate when grouping. In the 14-day charts, a dot marks zero and a gap indicates no amount. CSV and HTML exports keep observed values separate from current defaults and marker overrides. A blank numeric cell stays blank, with the amount status and missing-value policy in separate columns.
+
+## Migration and recovery
+
+- Schema 14 reads schemas 12, 13 and 14. Optional quantities stay absent in older records. An ordinary historical record count of 1 contributes no measured amount. Previously labelled Tally amounts retain their units.
+- The Android update flow checks the saved log, decodes it again and verifies a separate local copy before installation. Validation covers collection counts and IDs, marker positions, record links, quantities, progress, schedules and responses. Changing the log requires another check.
+- On opening a migrated log or finishing an update, Jabbity validates the data again. A pending installation also checks the original collections against the prepared copy. A validation or storage failure can pause saving. Keep the installation, open **Settings → Data** and export a recovery file before trying again.
+- The app retains one pre-update copy locally. Clearing app data or uninstalling can remove it. Keep the original private JSON outside the app for the earlier version. Exported JSON is readable and excludes the device passcode.
+
+## Manual Android updates
+
+The Android app contacts GitHub on **Check for updates** and **Download and verify APK**. Records stay on the device. The updater reads the latest public stable release from `themaptable-prog/Jabbity`. A draft, prerelease or Actions artifact cannot supply the update. Publishing requires a manual **Android release** run on the default branch with signing configured and publication selected.
+
+- The updater checks the expected HTTPS download location, file size (up to 96 MiB), GitHub asset digest, release package, version, Android compatibility and supported data schemas. It verifies the APK again before handing it to Android. Installation needs user approval and may require permission to install from this source.
+- **Preview 4** can install the same or a newer signed version as a separate app. There is no previous release certificate to compare on the first installation. Verify the publisher and save a portable backup. Restore it into the signed app and check the counts before moving alerts.
+- **Installed signed release** requires a newer app version, a higher Android build number and the same signing certificate. Keep the signing key. There is no background check, silent installation or automatic downgrade.
+
+## Verification scope
+
+Local runs passed 24 automated suites and 27 Java update policy checks. Chromium and WebKit exercised map entry, defaults, corrections, zero and missing amounts, mixed units, reports, exports, migration, recovery and phone layouts. Other tests cover reminders, storage failures, undo, offline use and simulated mobile bridges. The updater tests simulate GitHub and installer responses.
+
+A separate migration test generated a sample log in the original v2026.12.20.1 app. Chromium and WebKit each reopened the log in this version and separately restored the JSON into an empty installation. Both paths preserved all four group types, six markers, five records, one pending location, seven responses, four schedules and the original Tally measurement. The Android and iPhone build inputs contain the same 18 web files. A local workflow check covered 15 trigger and publication choices.
+
+A live transfer to a published signed release, an in-place Android upgrade, lock-screen delivery and iPhone device behaviour still need physical-device checks. The iPhone workflow produces an unsigned Simulator app for a Mac. Keep alerts enabled on only one installation and reopen it to refill the queue of 60 upcoming alert times.
+
+<details>
+<summary>Earlier reviews and retained behaviour</summary>
+
+### v2026.12.20.1
 
 | Area | Behaviour in this release |
 | --- | --- |
@@ -19,18 +63,7 @@ This release builds on [c95db56](https://github.com/themaptable-prog/Jabbity/com
 | Storage | Schema 13 includes answers, snooze rules and placement status. Schema 12 logs migrate without inventing records. Older follow-ups remain review-only. A move between group types pauses affected activity reminders until reviewed. |
 | Builds | The app and files use a date and daily release number. Pushes and pull requests request both previews alongside checks. The default manual choice is Both previews. The signed Android option runs its own checks on the default branch. |
 
-## Verification and limits
-
-The source contains 18 automated suites. They cover mobile interactions in Chromium and WebKit, simulated native actions, failed saves, recovery, migration, undo, duplicate replies, ordered turns, three time zones, offline startup, layouts and release metadata. Local checks also cover workflow syntax, trigger selection, generated projects and APK packaging.
-
-The Android test alert worked on the earlier build. The new replies and actual background delivery still need testing on phones. Project generation on Linux cannot verify compilation in Xcode. The GitHub iPhone artifact is an unsigned Simulator app. Follow [SETUP.md](SETUP.md) for a signed device build.
-
-- The native queue holds 60 distinct upcoming times across enabled groups. Return to Jabbity before it runs out. The web edition offers an in-app agenda and static calendar export.
-- The map summarises recent missed times. **Due** pages through the unresolved schedule. Storage and change limits may be reached before a long-running schedule ends.
-- The supplied APK installs separately as Jabbity Preview 3. Back up from the previous installation, restore in the new one and verify counts before enabling alerts. Keep the original JSON for the previous app.
-- Backups contain readable data. Keep copies private. The startup passcode protects the interface. Jabbity has no account or automatic cross-device sync.
-
-## Earlier review for 2.198.0
+### Earlier review for 2.198.0
 
 The original review began at [de93044](https://github.com/themaptable-prog/Jabbity/commit/de930440dcedab09f21f982256588d22482eaa94). The findings below describe the baseline improvements retained in this build.
 
@@ -51,3 +84,5 @@ The original review began at [de93044](https://github.com/themaptable-prog/Jabbi
 | Feedback | An earlier swipe could dismiss the next toast. Keyboard focus could remain behind a confirmation. | Track the pointer, cancel stale timers, keep focus within confirmations and return it on close. |
 | Reports | Several CSV share sheets could open at once. Spreadsheet programs can interpret certain text as formulas. | Share multiple files in one operation where supported, handle cancellation and preserve literal spreadsheet text. PNG and HTML reports use the native share sheet too. |
 | Maintenance | The single HTML file hid dependencies and made independent work difficult. A camera observer could start before its state existed. | Extracted the original 57 scripts, added two app scripts, moved platform code into a separate bridge and deferred camera observation until boot. Added a repeatable web cache, native generation, CI and regression tests. |
+
+</details>

@@ -24,9 +24,69 @@ function reviewItems(filter={},dueRows=[]) {
     && (!filter.eid || r.eid===filter.eid) && (!filter.mid || r.mid===filter.mid));
   const problems=reminderSources().filter(g=>(!filter.gid || filter.gid===g.gid) &&
     (!filter.eid || filter.eid===g.eid) && (!filter.mid || filter.mid===g.mid || filter.mid===g.schedule.targetMid) && reminderProblems(g));
-  const decisions=dueRows.filter(({g,at,blocked})=>!blocked && isActivityReminder(g) && !problems.includes(g)
-    && (changedReminderTarget(g,at) || (reminderOwner(g).type==='tally' && !activityTarget(g,at).amount)));
+  const decisions=dueRows.filter(({g,at,blocked})=>{
+    if (blocked || !isActivityReminder(g) || problems.includes(g)) return false;
+    const owner=reminderOwner(g), target=activityTarget(g,at);
+    return changedReminderTarget(g,at) || (owner.type==='tally' ? !target.amount :
+      needsQuantityPrompt(owner,target.mid && byId(target.mid)));
+  });
   return {events,skips,problems,decisions,count:events.length+skips.length+problems.length+decisions.length};
+}
+
+function reminderQuantityLabel(group,marker) {
+  if (!group?.quantity || group.type==='tally') return '';
+  return needsQuantityPrompt(group,marker) ? 'Enter amount in '+group.quantity.unit :
+    'Default · '+quantityText(quantityOf(group,marker));
+}
+
+// The quantity is editable for a single reply. A blank field never implies
+// zero or the usual amount, even on sites with their own default.
+function reminderQuantityInput(box,group,marker) {
+  const quantityRule=reminderQuantityRule(group,marker);
+  if (!quantityRule) return ()=>({quantityRule});
+  const unit=group.quantity.unit, preset=quantityOf(group,marker);
+  const ask=needsQuantityPrompt(group,marker);
+  const input=reminderEl('input','reply-quantity');
+  input.type='text';
+  input.inputMode='decimal';
+  input.maxLength=20;
+  input.autocomplete='off';
+  input.placeholder='Enter amount';
+  if (!ask) input.value=String(preset.value);
+  const markEditing=()=>{input.dataset.editing='true';};
+  input.addEventListener('input',markEditing);
+  box.append(reminderField('Amount in '+unit+' for this record',input));
+  const omit=statusButton('Record without amount',false,{className:'reply-omit'});
+  const use=preset && ask && reminderButton('Use '+quantityText(preset),()=>{
+    input.value=String(preset.value);
+    markEditing();
+    input.focus();
+  },'reply-use-default');
+  if (use) box.append(use);
+  omit.onchange=()=>{
+    markEditing();
+    input.disabled=omit.checked;
+    if (use) use.disabled=omit.checked;
+  };
+  box.append(omit);
+  return ()=>{
+    if (omit.checked) return {quantityRule,quantity:null};
+    const value=quantityValue(input.value);
+    if (value===null) {
+      input.focus();
+      toast('Enter 0 to 1,000,000 with up to 4 decimal places, or choose Record without amount.');
+      return null;
+    }
+    return {quantityRule,quantity:{value,unit}};
+  };
+}
+
+function showReminderQuantity(info,actions,event) {
+  const group=groupById(event.gid);
+  if (group?.type==='tally' || (!group?.quantity && !event.quantity)) return;
+  info.append(reminderEl('p','agenda-note','Amount · '+quantityText(event.quantity)));
+  if (group) actions.append(reminderButton(event.quantity?'Edit amount':'Add amount',
+    ()=>window.editRecordQuantity(event),'edit-reply-quantity'));
 }
 
 function addCompletionUndo(container,r) {
@@ -62,13 +122,17 @@ function reviewSkipButtons(r,showDismiss) {
     const details=reminderEl('details','agenda-correct');
     const time=document.createElement('input');
     time.type='datetime-local';time.required=true;time.value=toLocalInput(r.changedAt).slice(0,16);
-    details.append(reminderEl('summary','','Correct to completed'),reminderField('Actual time',time),
-      reminderButton('Record completion',async()=>{
-        const iso=reminderInputTime(time.value);
-        if (!iso || Date.parse(iso)>Date.now()) {toast('Choose a valid time up to now.');return;}
-        if (await confirmBox('Record site '+r.pos+' on lap '+r.lap+' at '+reminderDate(iso)+'? The live turn will stay in place.','Record completion'))
-          window.correctSkippedTurn(r,iso);
-      }));
+    details.append(reminderEl('summary','','Correct to completed'),reminderField('Actual time',time));
+    const readQuantity=reminderQuantityInput(details,owner,m);
+    details.append(reminderButton('Record completion',async()=>{
+      const iso=reminderInputTime(time.value);
+      if (!iso || Date.parse(iso)>Date.now()) {toast('Choose a valid time up to now.');return;}
+      const options=readQuantity();
+      if (!options) return;
+      const amount=options.quantityRule?' · Amount · '+quantityText(options.quantity):'';
+      if (await confirmBox('Record site '+r.pos+' on lap '+r.lap+' at '+reminderDate(iso)+amount+'? The live turn will stay in place.','Record completion'))
+        window.correctSkippedTurn(r,iso,options);
+    }));
     bar.append(details);
   }
   if (showDismiss) bar.append(reminderButton('Dismiss from review',()=>{
@@ -97,6 +161,7 @@ function renderReviewItems(list,data,filter,edit) {
     card.append(reminderEl('h3','',(g?.name || 'Record')+(e.courseStep?' · Step '+e.courseStep:'')),
       reminderEl('p','agenda-rhythm','Completed '+reminderDate(e.at)));
     if (at) card.append(reminderEl('p','agenda-note','Originally due '+reminderDate(at.at)));
+    showReminderQuantity(card,card,e);
     card.append(reminderButton('Place marker',()=>window.placePendingRecord(e.eid),'primary place-pending'));
     addCompletionUndo(card,at);
     list.append(card);

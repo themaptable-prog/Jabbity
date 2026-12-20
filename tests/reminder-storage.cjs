@@ -33,7 +33,7 @@ const fs = require('node:fs/promises');
       const g = state.groups[0];
       return [state.schema, storeRefused(), g.followUps, g.schedule.changes, !!g.schedule.sid,
         !!state.occurrences[0].sid, 'privacyScreen' in state.settings];
-    }), [13, false, [], [], false, false, false]);
+    }), [14, false, [], [], false, false, false]);
 
     // Factories and schema cleaners must create independent arrays and objects.
     assert.equal(await page.evaluate(() => {

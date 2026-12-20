@@ -8,8 +8,10 @@ function reminderDate(iso) {
 
 function reminderRecordName(v) {
   const marker = byId(v.mid);
+  const group=groupById(v.gid);
   return [reminderDate(v.at), marker ? markerName(marker) : v.deadCopy?.name,
-    groupById(v.gid)?.type==='tally' && v.amount != null ? 'Amount '+v.amount : ''].filter(Boolean).join(' · ');
+    group?.type==='tally' && v.amount != null ? 'Amount '+v.amount :
+      (v.quantity || group?.quantity ? 'Amount · '+quantityText(v.quantity) : '')].filter(Boolean).join(' · ');
 }
 
 function reminderInterval(sc) {
@@ -218,6 +220,10 @@ function reminderEditor(source, filter, close) {
       countdown:'Complete uses one remaining step, even if you place its marker later. Skip keeps the count.',
       tally:'Completion logs one amount at the chosen marker. Skip leaves totals unchanged.'
     })[g.type];
+    if (activity && !tally && g.quantity) {
+      const rule=reminderQuantityLabel(g,g.type==='circuit'?nextInSet(g):null);
+      find('effect').textContent+=' '+rule+'. You can change the amount for one reply.';
+    }
     if (old?.needsTypeReview) find('effect').textContent+=' The group type changed. Save this choice before resuming the reminder.';
     if (once) anchor.value='grid';
     anchor.disabled=once;

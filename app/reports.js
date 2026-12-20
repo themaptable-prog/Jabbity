@@ -1,6 +1,6 @@
 /* ---------- THE REPORTS PAGE ----------
-   Five cards on the events-first layer: totals, activity, amounts per unit, breakdowns, the
-   figure - and the three exports the page offers, CSV, the sent HTML report and the PNG.
+   Totals, group quantities, activity, amounts per unit, breakdowns and the figure.
+   The CSV and HTML reports share a row layout. PNG captures the figure.
 
    THE SECOND MODULE OUT OF app.js, and the first CONSUMER. filter.js is a leaf: things read it,
    it reads almost nothing, so it loads first. This is the other end. It reaches out to eighteen
@@ -91,24 +91,69 @@ function reportData() {
   return { markers, orphans, events, byMid, groups, whyOf: whyOf, ix: ix };
 }
 
-/* the headline numbers. records counts EVERY record, orphans included - the report and the
-   ladder must never disagree about a count. The span is the events' span; markers contribute
-   the dimensions (sides, active/archived). BUG-63 kept: per-unit amounts are separate named
-   quantities and 750ml + 1 tablet is never 751. */
-/* IS THIS RECORD AN AMOUNT? One answer, asked by everything that shows one. reportFacts said
-   "its group is a tally OR it names its own unit" - deliberately, with the reason written beside
-   it: an orphan dose whose tally group was deleted still carries 'ml', and dropping it would
-   un-count a record the CSV prints. reportFortnight said "its group is a tally", full stop.
-   So one render showed a tile reading "750 ml - total ml" above a card headed "Amounts, last 14
-   days" reading "No amounts in view.", for the same three records the CSV printed with their
-   amounts. Two answers to one question, on one screen, six inches apart. */
-function isAmount(v, g) {
-  return !!v && ((g && g.type === 'tally') || !!v.unit);
+const quantityReportNumber = value => value == null ? '—' :
+  value > 0 && value < .0001 ? '<0.0001' : String(Number(value.toFixed(4)));
+
+function quantityPolicy(g) {
+  return g?.type !== 'tally' && g?.quantity?.unit && g.quantity.missing === 'zero' ? 'zero' : 'exclude';
 }
 
-/* and the unit it is measured in, which had the same two readers and the same fallback chain */
-function amountUnit(v, g) {
-  return (v && v.unit) || (g && g.tally && g.tally.unit) || 'unit';
+function quantityStats(d, facts) {
+  const groups = new Map();
+  for (const v of d.events) {
+    const g = d.groups.get(v.gid);
+    if (!groups.has(v.gid)) groups.set(v.gid, {
+      gid:v.gid, name:g?.name || 'No group', records:0, missing:0,
+      policy:quantityPolicy(g), currentUnit:g?.type === 'tally' ? tallyUnit(g) : g?.quantity?.unit,
+      units:new Map()
+    });
+    const group = groups.get(v.gid);
+    group.records++;
+    const q = recordedQuantity(v, g);
+    if (!q) group.missing++;
+    // Missing records have no historical unit. Associate them only with
+    // the configured unit for the purpose of a zero-inclusive average.
+    const unit = q?.unit ?? group.currentUnit;
+    if (!unit) continue;
+    if (!group.units.has(unit)) group.units.set(unit, {unit, measured:0, ticks:0});
+    const line = group.units.get(unit);
+    if (q) {
+      line.measured++;
+      line.ticks += amountTicks(q.value);
+      facts.tallyLines++;
+    }
+  }
+  const result = [];
+  for (const group of groups.values()) {
+    if (!group.units.size) continue;
+    group.units = [...group.units.values()].map(({unit, measured, ticks}) => {
+      const included = measured + (unit === group.currentUnit && group.policy === 'zero' ? group.missing : 0);
+      if (included) facts.tallyByUnit[unit] = (facts.tallyByUnit[unit] ?? 0) + ticks;
+      return {unit, measured, included, total:included ? ticks / Jab.limits.QUANTITY_SCALE : null,
+        average:included ? ticks / included / Jab.limits.QUANTITY_SCALE : null};
+    });
+    result.push(group);
+  }
+  for (const unit of Object.keys(facts.tallyByUnit)) facts.tallyByUnit[unit] /= Jab.limits.QUANTITY_SCALE;
+  return result;
+}
+
+function quantityStatsMarkup(groups) {
+  const esc = v => String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const amounts = n => n + (n === 1 ? ' amount' : ' amounts');
+  return groups.map(g => {
+    const count = g.records + (g.records === 1 ? ' record' : ' records');
+    const missing = g.missing ? amounts(g.missing) + (g.policy === 'zero'
+      ? ' missing · counted as zero in ' + esc(g.currentUnit) : ' missing · excluded from averages') : '';
+    return '<section class="qty-report"><h4>' + esc(g.name) + '</h4><p>' + count +
+      (missing ? ' · ' + missing : '') + '</p>' +
+      g.units.map(row => {
+        const format = value => value == null ? '—' : esc(quantityReportNumber(value)) + ' ' + esc(row.unit);
+        const used = row.included + (row.included === 1 ? ' record' : ' records');
+        return '<dl><div><dt>Total · ' + row.measured + ' recorded</dt><dd>' + format(row.total) +
+          '</dd></div><div><dt>Average · ' + used + '</dt><dd>' + format(row.average) + '</dd></div></dl>';
+      }).join('') + '</section>';
+  }).join('');
 }
 
 function reportFacts(d) {
@@ -119,20 +164,14 @@ function reportFacts(d) {
     markers: d.markers.length, active: active, archived: d.markers.length - active,
     first: d.events.length ? d.events[0].at : null,
     last: d.events.length ? d.events[d.events.length - 1].at : null,
-    perWeek: 0, sides: { front: 0, back: 0 }, tallyLines: 0, tallyByUnit: {}
+    perWeek: 0, sides: { front: 0, back: 0 }, tallyLines: 0, tallyByUnit: Object.create(null)
   };
   for (const m of d.markers) if (facts.sides[m.side] !== undefined) facts.sides[m.side]++;
   if (facts.first && facts.last) {
     const weeks = Math.max(1, (new Date(facts.last) - new Date(facts.first)) / (7 * 86400000));
     facts.perWeek = Math.round((facts.records / weeks) * 10) / 10;
   }
-  for (const v of d.events) {
-    const g = d.groups.get(v.gid);
-    if (!isAmount(v, g)) continue;
-    facts.tallyLines++;
-    const u = amountUnit(v, g);
-    facts.tallyByUnit[u] = (facts.tallyByUnit[u] || 0) + (Number.isFinite(v.amount) ? v.amount : 1);
-  }
+  facts.quantities = quantityStats(d, facts);
   return facts;
 }
 
@@ -157,74 +196,75 @@ function reportSeries(events, unit) {
 }
 
 /* fourteen LOCAL days ending today, stepped by setDate so the day the clocks change is one day
-   (BUG-78's walk, salvaged); tally amounts only, one series per unit (BUG-63). */
+   (BUG-78's walk, salvaged); separate the recorded amounts by unit. */
 function reportFortnight(events) {
   const days = [];
   const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 13);
   for (let i = 0; i < 14; i++) { days.push(localDay(d)); d.setDate(d.getDate() + 1); }
   const idx = new Map(days.map((k, i) => [k, i]));
   const groups = new Map(state.groups.map(g => [g.gid, g]));
-  const byUnit = {};
+  // A blank day is different from a recorded zero. Track zero-inclusive
+  // days separately so the chart explains how a zero entered the data.
+  const byUnit = Object.create(null), missing = Object.create(null);
   for (const v of events) {
-    const g = groups.get(v.gid);
-    /* THE SAME QUESTION THE TILE ABOVE ASKS - see isAmount. This read `g.type !== 'tally'` and so
-       drew nothing for a record carrying its own unit whose group is not a tally, which is what
-       an orphan dose is once its group has gone. */
-    if (!isAmount(v, g)) continue;
     const i = idx.get(localDay(new Date(v.at)));
     if (i === undefined) continue;
-    const u = amountUnit(v, g);
-    (byUnit[u] = byUnit[u] || new Array(14).fill(0))[i] += Number.isFinite(v.amount) ? v.amount : 1;
-  }
-  return { days: days, byUnit: byUnit };
-}
-
-/* THE CSV, with the events at last. One fixed header, two row kinds of the same width - the old
-   sheet advertised event rows for a field load() had deleted, and mismatched its own header by
-   two cells on the rows it did write. Marker rows carry the dimensions; event rows carry the
-   facts (when, how much, of what), orphans included under the name their marker had (A40 kept:
-   a unit-less event takes its group's unit). When is ISO 8601 - the sheet is for sending, and
-   a receiving spreadsheet parses ISO without guessing at locales. */
-function csvText(d, opts) {
-  const o = opts || {};
-  /* HIDDEN names WHY, not merely that - 'its group', 'this marker', 'a rule' - because a
-     reader with a row in front of them needs to know where to go and change it. */
-  const HEAD = ['Type', 'Rung', 'Label', 'Side', 'Group', 'When', 'Amount', 'Unit', 'Note',
-                'Archived', 'Hidden'];
-  const lines = [HEAD.map(csvEscape).join(',')];
-  const rm = rungMap();
-  /* A RECORD'S MARKER IS LOOKED UP AMONG EVERY MARKER IN VIEW, not only the ones filed in this
-     bucket. runReportCsv splits a MARKER by its latest record's month and each RECORD by its own,
-     so a marker last used in August lives in the August file while its July record sits in the
-     July one - and this map, built from the bucket's own list, did not find it. The record was
-     written "no marker" with a blank Side and a blank Hidden: the same words, and the same empty
-     columns, a genuinely orphaned record gets. Measured on one marker with a July and an August
-     record: `event,,no marker,,Insulin,2026-07-14T09:00:00.000Z` for a live, named marker.
-     The marker ROWS still come from d.markers, so no marker is written into two files. */
-  const mById = new Map((d.allMarkers || d.markers).map(m => [m.id, m]));
-  for (const m of d.markers) {
-    const g = d.groups.get(m.gid);
-    lines.push([
-      'marker', m.archived ? '' : (rm.get(m.id) || ''), labelOf(m), m.side,
-      g ? g.name : '', reportedIso(m, d.ix), '', '', m.note || '', m.archived ? 'yes' : '',
-      whyIn(d, m)
-    ].map(csvEscape).join(','));
-  }
-  if (o.events !== false) {
-    for (const v of d.events) {
-      const g = d.groups.get(v.gid);
-      const m = mById.get(v.mid);
-      const label = m ? (labelOf(m))
-        : v.pendingLocation ? 'Location needed' : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
-      lines.push([
-        'event', '', label, m ? m.side : '', g ? g.name : '', v.at,
-        Number.isFinite(v.amount) ? v.amount : 1,
-        v.unit || (g && g.tally && g.tally.unit) || '', '', '',
-        /* a record is hidden exactly when its marker is - it has no visibility of its own */
-        m ? whyIn(d, m) : ''
-      ].map(csvEscape).join(','));
+    const g = groups.get(v.gid);
+    const q = recordedQuantity(v, g);
+    if (!q && quantityPolicy(g) !== 'zero') continue;
+    const unit = q?.unit ?? g.quantity.unit;
+    byUnit[unit] ??= new Array(14).fill(null);
+    byUnit[unit][i] = (byUnit[unit][i] ?? 0) + amountTicks(q?.value ?? 0);
+    if (!q) {
+      missing[unit] ??= new Array(14).fill(0);
+      missing[unit][i]++;
     }
   }
+  for (const u of Object.keys(byUnit)) byUnit[u] = byUnit[u].map(n => n === null ? null : n / Jab.limits.QUANTITY_SCALE);
+  return {days, byUnit, missing};
+}
+
+// One layout for spreadsheet and HTML exports. Keep numeric actual amounts
+// blank for missing values. Current defaults have their own labelled columns.
+const reportHead = ['Type','Rung','Label','Side','Group','When','Amount','Unit','Note',
+  'Archived','Hidden','Amount status','Current group default','Current group unit',
+  'Marker override','Override unit','Missing amounts'];
+
+function* exportRows(d, withEvents = true) {
+  const rm = rungMap();
+  // A marker can be in another file when an export is split by month.
+  const markers = new Map((d.allMarkers || d.markers).map(m => [m.id, m]));
+  for (const m of d.markers) {
+    const g = d.groups.get(m.gid);
+    const tally = g?.type === 'tally';
+    const cfg = tally ? g.tally : g?.quantity;
+    const value = tally ? m.tallyAmount : m.quantity?.value;
+    const unit = tally ? tallyUnit(g) : m.quantity?.unit;
+    yield {kind:'marker', cells:[
+      'marker',m.archived ? '' : (rm.get(m.id) || ''),labelOf(m),m.side,
+      g?.name || '',reportedIso(m, d.ix),'','',m.note || '',m.archived ? 'yes' : '',
+      whyIn(d,m),'', (tally ? cfg?.amount : cfg?.value) ?? '',cfg?.unit || '',
+      value ?? '',value == null ? '' : unit || '',''
+    ]};
+  }
+  if (!withEvents) return;
+  for (const v of d.events) {
+    const g = d.groups.get(v.gid);
+    const m = markers.get(v.mid);
+    const label = m ? labelOf(m) : v.pendingLocation ? 'Location needed'
+      : v.deadCopy?.name ? 'was ' + v.deadCopy.name : 'no marker';
+    const q = recordedQuantity(v,g);
+    const policy = q ? '' : quantityPolicy(g) === 'zero' ? 'Count as zero in ' + g.quantity.unit : 'Exclude';
+    yield {kind:'event', cells:[
+      'event','',label,m?.side || '',g?.name || '',v.at,q?.value ?? '',q?.unit || '','','',
+      m ? whyIn(d,m) : '',q ? 'Recorded' : 'Not recorded','','','','',policy
+    ]};
+  }
+}
+
+function csvText(d, opts) {
+  const lines = [reportHead.map(csvEscape).join(',')];
+  for (const row of exportRows(d, opts?.events !== false)) lines.push(row.cells.map(csvEscape).join(','));
   return lines.join('\r\n');
 }
 
@@ -251,9 +291,10 @@ let reportUnit = 'day';
 function chartMarkup(pairs, opts) {
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const all = pairs || [];
-  const shown = all.slice(-((opts && opts.maxBars) || 30));
+  const maxBars = opts?.maxBars || 30;
+  const shown = opts?.top ? all.slice(0, maxBars) : all.slice(-maxBars);
   const dropped = all.length - shown.length;
-  if (!shown.length || shown.every(p => !p.value)) {
+  if (!shown.some(p => Number.isFinite(p.value))) {
     return '<p class="empty-note">Nothing in view for this chart.</p>';
   }
   // Use percentages for horizontal positions, leaving text and chart
@@ -261,21 +302,27 @@ function chartMarkup(pairs, opts) {
   // below five pixels on many phones.
   const H = 146, count = shown.length, step = 100 / count;
   const width = Math.min(42, step * .84);
-  const max = Math.max(...shown.map(p => p.value));
+  const max = Math.max(...shown.map(p => p.value ?? 0)) || 1;
+  const valueLabel = p => p.value == null ? 'No amount' :
+    String(p.value) + (p.missing ? ' (' + p.missing + ' missing counted as zero)' : '');
   const labels = shown.map(p => {
     const chars = Array.from(p.label);
     return chars.length <= 8 ? p.label : chars.slice(0,7).join('') + '…';
   });
   const valueWidth = count * (Math.max(...shown.map(p => String(p.value).length)) * 10 + 6);
   const detail = count > 2 || valueWidth > 160 || shown.some((p,i) => p.label !== labels[i]);
-  const summary = shown.map(p => p.label + ' ' + p.value).join(', ');
+  const summary = shown.map(p => p.label + ' ' + valueLabel(p)).join(', ');
   let out = '<svg width="100%" height="' + (H + 26) + '" class="report-chart" role="img" aria-label="' +
     esc(summary) + '">';
   shown.forEach((p, i) => {
-    const h = (H - 20) * p.value / max;
+    const h = (H - 20) * (p.value ?? 0) / max;
     const x = (i + .5) * step;
-    out += '<rect x="' + (x-width/2) + '%" y="' + (H - h) + '" width="' + width + '%" height="' + h +
-      '" rx="2" class="chart-bar"><title>' + esc(p.label + ': ' + p.value) + '</title></rect>';
+    if (p.value != null) out += '<rect x="' + (x-width/2) + '%" y="' + (H - h) + '" width="' + width + '%" height="' + h +
+      '" rx="2" class="chart-bar"><title>' + esc(p.label + ' · ' + valueLabel(p)) + '</title></rect>';
+    if (opts?.amounts && p.value === 0) {
+      out += '<circle cx="' + x + '%" cy="' + (H - 2) + '" r="2" class="chart-bar"><title>' +
+        esc(p.label + ' · ' + valueLabel(p)) + '</title></circle>';
+    }
     // Keep the endpoints visible on phones. The complete list remains
     // available by touch, including long names that only fit in a tooltip.
     const edge = count > 2 && (i === 0 || i === count - 1);
@@ -287,7 +334,7 @@ function chartMarkup(pairs, opts) {
         '" text-anchor="' + anchor + '" class="chart-label' + tier + '">' +
         esc(labels[i]) + '<title>' + esc(p.label) + '</title></text>';
     }
-    if (valueWidth <= 500) {
+    if (valueWidth <= 500 && p.value != null) {
       const tier = valueWidth > 320 ? ' chart-wide' : valueWidth > 160 ? ' chart-mid' : '';
       out += '<text x="' + x + '%" y="' + (H - h - 6) + '" text-anchor="middle" class="chart-value' + tier + '">' +
         esc(p.value) + '</text>';
@@ -296,13 +343,12 @@ function chartMarkup(pairs, opts) {
   out += '</svg>';
   if (detail) {
     out += '<details class="chart-data"><summary>View values</summary><dl>' +
-      shown.map(p => '<dt>' + esc(p.label) + '</dt><dd>' + esc(p.value) + '</dd>').join('') +
+      shown.map(p => '<dt>' + esc(p.label) + '</dt><dd>' + esc(valueLabel(p)) + '</dd>').join('') +
       '</dl></details>';
   }
   if (dropped > 0) {
-    out += '<p class="chart-note">Showing the most recent ' + shown.length + ' of ' +
-      all.length + ' — ' + dropped + ' earlier ' +
-      (dropped === 1 ? 'one is' : 'ones are') + ' not shown.</p>';
+    out += '<p class="chart-note">Showing ' + (opts?.top ? 'the top ' : 'the latest ') +
+      shown.length + ' of ' + all.length + '.</p>';
   }
   return out;
 }
@@ -317,8 +363,9 @@ function unitChartsMarkup(fortnight) {
      relied on the chart slicing the first five characters off them; the activity chart has always
      formatted its own, and now both callers do the same thing and read the same way. */
   const day = k => fmtDay(new Date(k + 'T12:00:00'));
-  return units.map(u => '<h4 class="rep-unit-h">' + esc(u) + '</h4>' +
-    chartMarkup(fortnight.days.map((k, i) => ({ label: day(k), value: fortnight.byUnit[u][i] })))
+  return '<p class="chart-note">A dot marks zero. A gap means no amount.</p>' +
+    units.map(u => '<h4 class="rep-unit-h">' + esc(u) + '</h4>' +
+    chartMarkup(fortnight.days.map((k, i) => ({ label: day(k), value: fortnight.byUnit[u][i], missing:fortnight.missing?.[u]?.[i] })), {amounts:true})
   ).join('');
 }
 
@@ -348,7 +395,9 @@ function renderReports() {
   if (facts.orphans) tile(facts.orphans, plural(facts.orphans, 'kept orphan'));
   tile(facts.perWeek, 'per week');
   if (facts.first) tile(fmtDay(facts.first) + ' \u2013 ' + fmtDay(facts.last), 'span');
-  for (const u of Object.keys(facts.tallyByUnit)) tile(facts.tallyByUnit[u] + ' ' + u, 'total ' + u);
+  for (const u of Object.keys(facts.tallyByUnit)) tile(facts.tallyByUnit[u] + ' ' + u, 'total amount');
+  $('rep-quantities').hidden = !facts.quantities.length;
+  $('rc-quantities').innerHTML = quantityStatsMarkup(facts.quantities);
 
   for (const [oid, unit] of [['ru-day', 'day'], ['ru-week', 'week'], ['ru-month', 'month']]) {
     const b = $(oid); if (b) b.classList.toggle('active', unit === reportUnit);
@@ -361,12 +410,10 @@ function renderReports() {
 
   const perGroup = new Map();
   for (const v of d.events) {
-    const g = d.groups.get(v.gid);
-    const k = g ? g.name : 'no group';
-    perGroup.set(k, (perGroup.get(k) || 0) + 1);
+    perGroup.set(v.gid, (perGroup.get(v.gid) || 0) + 1);
   }
   $('rc-groups').innerHTML = chartMarkup(
-    [...perGroup.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: k, value: n })));
+    [...perGroup.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: d.groups.get(k)?.name || 'no group', value: n })), {top:true});
   $('rc-sides').innerHTML = chartMarkup(
     [{ label: 'front', value: facts.sides.front }, { label: 'back', value: facts.sides.back }]);
 
@@ -443,31 +490,7 @@ function runPngExport(sideName) {
    same strings the page draws. Light, ink-friendly styling: it is for sending, not for the
    app's theme (R5). */
 function reportRows(d) {
-  const rows = [];
-  const rm = rungMap();
-  /* the same lookup csvText makes, and for the same reason - see the note there */
-  const mById = new Map((d.allMarkers || d.markers).map(m => [m.id, m]));
-  for (const m of d.markers) {
-    const g = d.groups.get(m.gid);
-    rows.push({ kind: 'marker', cells: [
-      'marker', m.archived ? '' : (rm.get(m.id) || ''), labelOf(m), m.side,
-      g ? g.name : '', reportedIso(m, d.ix), '', '', m.note || '', m.archived ? 'yes' : '',
-      whyIn(d, m)
-    ] });
-  }
-  for (const v of d.events) {
-    const g = d.groups.get(v.gid);
-    const m = mById.get(v.mid);
-    const label = m ? (labelOf(m))
-      : v.pendingLocation ? 'Location needed' : ((v.deadCopy && v.deadCopy.name) ? 'was ' + v.deadCopy.name : 'no marker');
-    rows.push({ kind: 'event', cells: [
-      'event', '', label, m ? m.side : '', g ? g.name : '', v.at,
-      Number.isFinite(v.amount) ? v.amount : 1,
-      v.unit || (g && g.tally && g.tally.unit) || '', '', '',
-      m ? whyIn(d, m) : ''
-    ] });
-  }
-  return rows;
+  return [...exportRows(d)];
 }
 
 function reportHtml() {
@@ -476,7 +499,11 @@ function reportHtml() {
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const css = 'body{font-family:system-ui,sans-serif;margin:24px;color:#111;background:#fff}' +
     'h1{font-size:22px}h2{font-size:16px;margin:20px 0 6px}h4{margin:12px 0 2px;font-size:13px}' +
-    'table{border-collapse:collapse;width:100%;margin-top:16px}' +
+    'table{border-collapse:collapse;width:100%;margin-top:16px}.table-wrap{overflow-x:auto}' +
+    '.qty-report{border-top:1px solid #ccc;break-inside:avoid;padding-bottom:10px}' +
+    '.qty-report p,.qty-report dt{font-size:13px;color:#555;margin:4px 0 0}' +
+    '.qty-report dl{display:flex;flex-wrap:wrap;gap:36px;margin:6px 0}.qty-report dd{margin:0;font-weight:bold}' +
+    '.qty-report,.rep-unit-h{overflow-wrap:anywhere}' +
     'th,td{border:1px solid #ccc;padding:5px 8px;font-size:13px;text-align:left}' +
     'figure{display:inline-block;margin:0 12px 0 0;text-align:center}' +
     'figure svg{max-width:260px;height:auto}svg.report-chart{max-width:560px;display:block}' +
@@ -493,17 +520,16 @@ function reportHtml() {
     '.rt-marker>td:first-child{font-weight:600}' +
     '.rt-event>td:first-child{padding-left:20px;color:#555}' +
     '.rep-unit-h{margin:14px 0 2px;font-size:13px;color:#333}' +
-    '.fig-note,.chart-note,.empty-note{color:#555;font-size:12px;margin:4px 0 0}';
-  /* HIDDEN names WHY, not merely that - 'its group', 'this marker', 'a rule' - because a
-     reader with a row in front of them needs to know where to go and change it. */
-  const HEAD = ['Type', 'Rung', 'Label', 'Side', 'Group', 'When', 'Amount', 'Unit', 'Note',
-                'Archived', 'Hidden'];
+    '.fig-note,.chart-note,.empty-note{color:#555;font-size:12px;margin:4px 0 0}' +
+    '@media print{@page{size:landscape}body{margin:0}.table-wrap{overflow:visible}' +
+    'table{table-layout:fixed}th,td{font-size:8pt;overflow-wrap:anywhere;padding:2px}' +
+    '.rt-event>td:first-child{padding-left:2px}tr{break-inside:avoid}}';
   const rows = reportRows(d);
-  const table = '<table><tr>' + HEAD.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr>' +
+  const table = '<div class="table-wrap"><table><thead><tr>' + reportHead.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(r => '<tr class="rt-' + r.kind + '">' +
-      r.cells.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</table>';
+      r.cells.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   const label = k => reportUnit === 'month' ? k : fmtDay(new Date(k + 'T12:00:00'));
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Jabbity report</title>' +
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jabbity report</title>' +
     '<style>' + css + '</style></head><body>' +
     '<h1>Jabbity \u2014 report</h1>' +
     '<p class="meta">Made ' + fmtFull(new Date().toISOString()) +
@@ -515,7 +541,8 @@ function reportHtml() {
     '</div>' +
     '<h2>Activity</h2>' + chartMarkup(reportSeries(d.events, reportUnit)
       .map(b => ({ label: label(b.key), value: b.count }))) +
-    '<h2>Amounts</h2>' + unitChartsMarkup(reportFortnight(d.events)) +
+    (facts.quantities.length ? '<h2>Quantities by group</h2>' + quantityStatsMarkup(facts.quantities) : '') +
+    '<h2>Amounts, last 14 days</h2>' + unitChartsMarkup(reportFortnight(d.events)) +
     table + '</body></html>';
 }
 

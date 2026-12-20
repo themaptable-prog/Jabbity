@@ -1,0 +1,55 @@
+/* Per-record values share one draft panel across map, history and settings. */
+#quantity-overlay {
+  z-index: 66;
+  padding: max(10px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 10px
+    max(10px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+body.app-locked #quantity-overlay { display:none; }
+#quantity-overlay .card {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  padding:16px;
+  overflow-wrap:anywhere;
+  max-height:min(100%, calc(var(--dvh) - 24px));
+  overscroll-behavior:contain;
+}
+#quantity-overlay :is(h2,p,.field) { margin:0; min-width:0; }
+#quantity-overlay .btn { min-height:44px; white-space:normal; }
+#quantity-overlay :is(select,input), .quantity-reports select { width:100%; font-size:16px; min-height:44px; }
+/* Native option text can expand WebKit's scrollable area past the visible
+   picker at large scales. Keep the focus outline inside the card padding. */
+:is(#grp-detail, #marker-sections, #quantity-overlay) :is(.field, .grp-field):has(select) {
+  overflow:clip;
+  overflow-clip-margin:4px;
+}
+#quantity-overlay .field > span { font-size:14px; }
+#quantity-overlay .hint, .quantity-error { font-size:14px; line-height:1.4; }
+#quantity-overlay .quantity-context {
+  background:var(--tint); color:var(--accent); padding:10px;
+  font-size:15px; font-weight:600; border-radius:8px;
+}
+#quantity-overlay .quantity-error { color:var(--danger); }
+#quantity-overlay .quantity-error:empty { display:none; }
+#quantity-overlay .section-actions .btn { flex:1 1 100px; }
+#quantity-overlay .section-actions { padding-top:10px; border-top:1px solid var(--line); }
+#marker-quantity {
+  display:flex; flex-wrap:wrap; align-items:center;
+  gap:8px; padding:10px; border-radius:9px; background:var(--bg);
+}
+#marker-quantity > * { flex:1 1 125px; min-width:0; }
+#marker-quantity > button { min-height:42px; white-space:normal; }
+#marker-quantity > .hint { font-size:14px; color:var(--fg); }
+.lad-cell.lad-quantity {
+  min-height:36px; display:flex; align-items:center;
+  text-decoration:underline dotted; text-underline-offset:3px;
+  white-space:normal; overflow-wrap:anywhere;
+}
+#grp-new-quantity, #chooser-quantity { max-width:100%; white-space:normal; }
+#chooser-overlay:has(#chooser-quantity) button[data-status] { width:100%; margin-block-start:6px; }
+#toast:has(.toast-quantity) { flex-wrap:wrap; justify-content:center; gap:6px; }
+#toast:has(.toast-quantity) .toast-btn { min-height:44px; padding-inline:5px; }
+@media(max-width:540px) {
+  #toast .toast-quantity-summary { flex-basis:100%; min-width:0; }
+}
+#place-pop .pp-quantity { min-height:44px; white-space:normal; overflow-wrap:anywhere; }

@@ -262,7 +262,10 @@ function clickIntent(id) {
         return { kind: 'circuit-offorder', g: tg, e: te, next: nx,
           text: 'Not the next site — tap for the choices' };
       }
-      return { kind: 'circuit-event', g: tg, e: te, text: 'Tap to record an event on this marker' };
+      const text = !tg.quantity ? 'Tap to record an event on this marker' :
+        needsQuantityPrompt(tg, te) ? 'Tap to enter an amount for this site' :
+        'Tap to record ' + quantityText(quantityOf(tg, te)) + ' here';
+      return { kind: 'circuit-event', g: tg, e: te, text };
     }
     return { kind: 'open-marker', g: tg, e: te, text: 'Tap to open this marker' };
   }
@@ -290,6 +293,12 @@ function clickIntent(id) {
     return { kind: 'series-place', g: actG, text: countdownDone(actG)
       ? 'Tap to place a completed step'
       : 'Tap to place a completed record or log a new activity' };
+  }
+  if (actG?.quantity) {
+    if (countdownDone(actG)) return { kind:'series-place', g:actG, text:'Tap to reuse the oldest site and log a record' };
+    return { kind:'series-place', g:actG, text:needsQuantityPrompt(actG, null)
+      ? 'Tap to place a site and enter an amount'
+      : 'Tap to place a site and record ' + quantityText(quantityOf(actG, null)) };
   }
   return { kind: 'series-place', g: actG, text: 'Tap to add a new marker and event' };
 }

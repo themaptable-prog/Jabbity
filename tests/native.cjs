@@ -12,6 +12,7 @@ const dist = path.resolve(root, 'dist');
 const headers = Object.entries({
   Filesystem: 'rmdir readdir writeFile readFile deleteFile',
   App: 'addListener removeListener minimizeApp',
+  JabbityUpdate: 'check download install allowInstalls discard',
   SystemBars: 'setStyle',
   Share: 'share',
   LocalNotifications: 'getAll areEnabled listChannels checkPermissions requestPermissions ' +
@@ -431,6 +432,66 @@ async function run(platform) {
     await page.evaluate(()=>undo());
     await reply('complete',current);
     assert.deepEqual(await counts(),[initial[0]+6,3],'Undo must not reactivate a spent notification');
+
+    // A notification never reveals a unit or silently records an amount
+    // when entry is required. Edits to a site replace the old reply token.
+    const measured=await page.evaluate(start=>{
+      const create=(type,minute,mode,value)=>{
+        const g=newGroup(type,'Private '+type,{sid:'measured-'+type,endsAfter:1,
+          startAt:new Date(start+minute*60000).toISOString()});
+        g.quantity={unit:'Private units',mode,missing:'exclude'};
+        if (value!=null) g.quantity.value=value;
+        return g;
+      };
+      const ask=create('series',10,'ask',2.5);
+      const site=create('circuit',11,'default',5);
+      const a=addEntry(30,40,{gid:site.gid,noEvent:true});
+      addEntry(36,40,{gid:site.gid,noEvent:true});
+      a.quantity={value:3.25,unit:'Private units'};
+      const course=create('countdown',12,'ask');
+      course.start=1;
+      save();
+      return {ask:ask.gid,mid:a.id,course:course.gid};
+    },start);
+    await wait('quantity alerts',()=>[10,11,12].every(n=>alertAt(at(n))?.extra.token));
+    await idle();
+    const askTime=alertAt(at(10)),oldSite=alertAt(at(11));
+    assert.ok(!JSON.stringify([...queue.values()]).includes('Private units'));
+    await setTime(at(10)+1000);
+    await page.evaluate(gid=>window.promptQuantity(groupById(gid),null,()=>{}),measured.ask);
+    await reply('complete',askTime);
+    assert.ok(await page.evaluate(()=>window.quantityPromptOpen()));
+    if (android) await emit('backButton');
+    else await page.locator('#quantity-cancel').click();
+    await panel.locator('.reply-quantity').waitFor();
+    assert.deepEqual(await counts(),[initial[0]+6,3]);
+    assert.equal(await panel.locator('.reply-quantity').inputValue(),'');
+    await panel.locator('.reply-quantity').fill('0');
+    await reply('complete',askTime);
+    assert.equal(await panel.locator('.reply-quantity').inputValue(),'0','A late action discarded typed input');
+    await panel.locator('.mark-done').click();
+    assert.deepEqual(await page.evaluate(()=>state.events.at(-1).quantity),{value:0,unit:'Private units'});
+    await idle();
+    await page.evaluate(mid=>{byId(mid).quantity.value=4.125;save();},measured.mid);
+    await wait('new site default',()=>alertAt(at(11))?.extra.token && alertAt(at(11)).extra.token!==oldSite.extra.token);
+    await idle();
+    const updatedSite=alertAt(at(11));
+    await setTime(at(11)+1000);
+    await reply('complete',oldSite);
+    assert.deepEqual(await counts(),[initial[0]+7,4]);
+    await reply('complete',updatedSite);
+    assert.deepEqual(await page.evaluate(()=>[state.events.at(-1).mid,state.events.at(-1).quantity]),
+      [measured.mid,{value:4.125,unit:'Private units'}]);
+    await idle();
+    await setTime(at(12)+1000);
+    await reply('complete',alertAt(at(12)));
+    await panel.locator('.reply-quantity').waitFor();
+    assert.equal(await page.evaluate(gid=>courseProgress(groupById(gid)),measured.course),0);
+    await panel.locator('.reply-omit').click();
+    await panel.locator('.mark-done').click();
+    assert.deepEqual(await page.evaluate(gid=>[courseProgress(groupById(gid)),'quantity' in state.events.at(-1)],
+      measured.course),[1,false]);
+
     await page.evaluate(()=>openReminders({alerts:true}));
     await idle();
     await tap('Turn off alerts');
@@ -466,7 +527,8 @@ async function run(platform) {
   } finally { await browser.close(); }
 }
 
-(async () => {
+module.exports={bridgeSource,phone};
+if (require.main===module) (async () => {
   await run('android');
   await run('ios');
 })().catch(e => { console.error(e); process.exitCode = 1; });

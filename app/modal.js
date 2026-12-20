@@ -123,6 +123,11 @@ function renderModalEvents(id) {
   host.textContent = '';
   const m = byId(id);
   $('record-reminder-actions')?.remove();
+  $('marker-quantity')?.remove();
+  const member=m && groupOf(m);
+  if (member && member.type!=='tally') {
+    host.parentElement.before(window.markerQuantityControls(m,member));
+  }
   if (m?.gid) {
     const actions = document.createElement('div');
     actions.id = 'record-reminder-actions';
@@ -157,15 +162,23 @@ function renderModalEvents(id) {
     when.textContent = fmtDay(v.at) + ' · ' + fmtClock(v.at);
     when.title = 'Change when this happened';
     when.addEventListener('click', () => openQuickWhen(v, when, { details: false }));
-    const amt = document.createElement(g?.type === 'tally' ? 'button' : 'span');
+    const recorded=recordedQuantity(v,g);
+    const amt = document.createElement(g ? 'button' : 'span');
     if (g?.type === 'tally') {
       amt.type = 'button';
       amt.title = 'Edit this record’s amount';
       amt.className = 'btn small';
       amt.addEventListener('click', () => openEventEditor(ladderRun([v], 'run'), g, m));
+    } else if (g) {
+      amt.type='button';
+      amt.className='btn small';
+      amt.title=recorded?'Edit record amount':'Add record amount';
+      amt.setAttribute('aria-label',amt.title+' · '+quantityText(recorded)+' · '+fmtShort(v.at));
+      amt.addEventListener('click',()=>window.editRecordQuantity(v));
     }
     amt.classList.add('ev-amount');
-    amt.textContent = (g && g.type === 'tally') ? (v.amount + ' ' + (v.unit || tallyUnit(g))) : '';
+    amt.textContent = (g && g.type === 'tally') ? (v.amount + ' ' + (v.unit || tallyUnit(g))) :
+      recorded || g?.quantity ? quantityText(recorded) : g ? '+ Amount' : '';
     const drop = document.createElement('button');
     drop.type = 'button'; drop.className = 'ev-drop';
     drop.textContent = '\u00d7';
@@ -648,13 +661,20 @@ function addRecordFromModal() {
   const e = byId(modalId);
   if (!e) return false;
   const g = groupOf(e);
-  const commit = g ? beginMapActivity(g) : save;
-  const v = addEvent(e, {noMatch:isCircuit(g)});
-  if (!v || !commit()) return false;
-  renderModalEvents(e.id);      // it takes an ID; the object matched no events at all
-  renderAll();
-  toastU('Record added \u2014 open it to correct the time');
-  return true;
+  if (($('f-group').value==='__site' ? homeGroup().gid : $('f-group').value)!==g?.gid) {
+    toast('Save your group change before adding a record.');
+    return false;
+  }
+  return recordWithQuantity(g,e,opts=>{
+    if (modalId!==e.id || byId(e.id)!==e) return false;
+    const commit = g ? beginMapActivity(g) : save;
+    const v = addEvent(e,{...opts,noMatch:isCircuit(g)});
+    if (!v || !commit()) return false;
+    renderModalEvents(e.id);
+    renderAll();
+    toastU('Record added · Open it to correct the time');
+    return true;
+  },true);
 }
 
 function saveModal(ev) {

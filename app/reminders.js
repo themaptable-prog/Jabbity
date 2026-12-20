@@ -43,10 +43,12 @@
     if (activity && owner.type==='tally' && (!marker || sc.amountMode==='ask' ||
         t.mid!==sc.targetMid || t.unit!==tallyUnit(owner) ||
         !Number.isInteger(t.amount) || t.amount<1 || t.amount>TALLY_MAX)) return null;
+    const quantityRule=activity && reminderQuantityRule(owner,marker);
     const identity=JSON.stringify([g.gid,owner.type,owner.created,g.rid,g.mid,g.eid,sc.sid,activity,
       row.at,row.when,latestReminderResponse(g,row.at)?.id,t.mid,t.eid,t.step,t.lap,t.pos,t.amount,t.unit,
-      marker?.side,marker?.x,marker?.y]);
-    return {identity,options:{when:row.when,mid:t.mid,step:t.step,amount:t.amount}};
+      marker?.side,marker?.x,marker?.y,quantityRule]);
+    return {identity,ask:activity && needsQuantityPrompt(owner,marker),
+      options:{when:row.when,mid:t.mid,step:t.step,amount:t.amount,quantityRule}};
   }
   function savedReplies() {
     try {
@@ -77,7 +79,7 @@
     }
   }
   function replyRoute({kind,token,when,id}) {
-    if (!kind || !enabled || id===testId || !token || !Number.isSafeInteger(when) || when>Date.now() ||
+    if (!enabled || id===testId || !token || !Number.isSafeInteger(when) || when>Date.now() ||
         storeRefused() || storageWarned) return;
     const saved=savedReplies().find(r=>r.when===when && r.token===token);
     if (!saved) return;
@@ -92,6 +94,11 @@
     // retire this occurrence while the delivered notification is still visible.
     const {due,upcoming}=collectReminderTimes(g,now,1,size);
     if (!due.some(r=>!r.blocked && r.at===row.at && r.when===row.when)) return;
+    if (target.ask && (!kind || kind==='actioned')) {
+      // Keep this time open until an amount or an explicit omission is confirmed.
+      return {gid:g.gid,sourceId:g.rid||'primary',when,mode:'due',manageAt:row.at};
+    }
+    if (!kind) return;
     let to=null;
     if (kind==='snoozed') {
       const delay=nextSnooze(g,row.at);
@@ -112,8 +119,13 @@
     return to ? {gid:g.gid,sourceId:g.rid||'primary',when:Date.parse(to),mode:'upcoming'} : {gid:g.gid,mode:'history',responseId:response?.id};
   }
   function routeWhenReady() {
-    while (routes.length && !appLocked && !window.reminderEditing?.() && $('wt-overlay').hidden &&
+    while (routes.length && !appLocked && !window.reminderEditing?.() &&
+        !window.quantityPromptOpen?.() && !window.updateDialogOpen?.() && $('wt-overlay').hidden &&
         $('modal-overlay').hidden && $('confirm-overlay').hidden) {
+      // Do not replace an override being typed with a second phone action.
+      // Recheck the queued reply against the live record once editing ends.
+      if (!views.reminders.hidden && $('agenda').querySelector(
+          ':is(.agenda-controls,.agenda-correct[open]) .reply-quantity[data-editing]')) return;
       const route=routes.shift(), {when}=route;
       window.openReminders(replyRoute(route) || {when, mode:when && when<=Date.now()?'due':'upcoming'});
     }
@@ -121,6 +133,11 @@
   // Wait even for a foreground notification action. A plain tap only navigates.
   for (const id of ['wt-overlay','modal-overlay','confirm-overlay']) {
     new MutationObserver(routeWhenReady).observe($(id),{attributes:true,attributeFilter:['hidden']});
+  }
+  if (api) {
+    const edits=new MutationObserver(()=>{if(routes.length)routeWhenReady();});
+    edits.observe($('agenda'),{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+    edits.observe(views.reminders,{attributes:true,attributeFilter:['hidden']});
   }
   window.addEventListener('jabbity:unlocked',routeWhenReady);
   window.addEventListener('jabbity:editor-closed',routeWhenReady);
@@ -373,7 +390,7 @@
     const signature=JSON.stringify([rows.map(g=>{
       const owner=reminderOwner(g), target=activityTarget(g), mid=target.mid || g.mid, marker=mid && byId(mid);
       return [g.gid,g.rid,g.mid,g.eid,g.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null,
-        target,owner?.start,owner?.snooze,owner?.reviewSkips,marker?.side,marker?.x,marker?.y,
+        target,owner?.start,owner?.snooze,owner?.reviewSkips,owner?.quantity,marker?.quantity,marker?.side,marker?.x,marker?.y,
         marker?.gid,marker?.archived,reminderProblems(g),g.eid && state.events.find(e=>e.eid===g.eid)?.mid];
     }),state.occurrences,state.responses,state.settings.snooze,state.settings.reviewSkips,
       state.events.filter(e=>e.pendingLocation).map(e=>e.eid)]);
@@ -417,6 +434,8 @@
     if (android) device.app.addListener('backButton',()=>{
       if (appLocked) {device.app.minimizeApp();return;}
       if (!$('info-pop').hidden) {closeInfo();return;}
+      if (window.cancelQuantityPrompt?.()) return;
+      if ($('confirm-overlay').hidden && window.updateDialogOpen?.()) return;
       if (chooserEl || ['confirm-overlay','modal-overlay','wt-overlay','filter-panel','place-pop','tally-value-pop','menu'].some(id=>!$(id).hidden)) {
         document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return;
       }
