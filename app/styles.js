@@ -173,7 +173,7 @@ function renderStyleDetail(st) {
   $('sty-name').value = st.name;
   $('sty-type').value = st.type;
   $('sty-incycle').checked = !!st.inCycle;
-  for (const cb of $('sty-fits').querySelectorAll('input[type="checkbox"]')) {
+  for (const cb of $('sty-fits').querySelectorAll('button[data-fit]')) {
     cb.checked = Array.isArray(st.fits) && st.fits.includes(cb.getAttribute('data-fit'));
   }
   $('sty-erase').hidden = state.styles.length <= 1;   // there is always one style
@@ -842,11 +842,11 @@ $('sty-name').addEventListener('change', () => {
   save(); renderAll();
 });
 
-/* the fits checkboxes write the list in markup order - a stable order, so two saves of the
-   same ticks are byte-identical in the store */
+/* the fits buttons write the list in markup order - a stable order, so two saves of the
+   same choices are byte-identical in the store */
 $('sty-fits').addEventListener('change', () => {
   const st = styleById(openStyleSid); if (!st) return;
-  st.fits = [...$('sty-fits').querySelectorAll('input[type="checkbox"]')]
+  st.fits = [...$('sty-fits').querySelectorAll('button[data-fit]')]
     .filter(cb => cb.checked).map(cb => cb.getAttribute('data-fit'));
   save(); renderAll();
 });

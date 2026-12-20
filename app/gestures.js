@@ -492,8 +492,8 @@ document.addEventListener('keydown', evt => {
      (2.189.0): with no crosshair to arm, this chain is the innermost Escape again */
   /* AND NOT THROUGH A COVER. `inert` stops a pointer and a tab; it does not stop a key, so
      a single press reached past a lock screen into whatever was open behind it. The lock has
-     its own way out - the passcode - and the privacy cover lifts on its own. */
-  if (appLocked || !$('privacy-cover').hidden) return;
+     its own way out - the passcode. */
+  if (appLocked) return;
   /* A16: the walkthrough is an overlay like any other and Escape had no way to dismiss it. */
   if (!$('confirm-overlay').hidden) { settleConfirm(false); return; }
   if (!$('wt-overlay').hidden) { closeWalkthrough(); return; }

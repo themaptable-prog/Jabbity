@@ -3,7 +3,7 @@
 'use strict';
 
 let storeTooNew = false, storeTooOld = false, storeUnreadable = false;
-let storageWarned = false, storeStale = false;
+let storageWarned = false, storeStale = false, reminderSaveBlocked = false;
 const storeRefused = () => storeTooNew || storeTooOld || storeUnreadable || storeStale;
 
 // undefined means the initial read failed. null means a verified empty store.
@@ -69,7 +69,7 @@ function rawClear() {
   try {
     if (!withoutStoredUndo(() => localStorage.removeItem(STORE_KEY))) return false;
     storedBaseline = null;
-    storageWarned = false;
+    reminderSaveBlocked = storageWarned = false;
     storeRevision++;
     return true;
   } catch (err) { return false; }
@@ -167,9 +167,20 @@ function cleanGroups(arr) {
       tally: type === 'tally' ? cleanTallyCfg(g.tally) : null,
       /* a schedule is any type's to have - what a group EXPECTS is unrelated to how its markers
          are numbered - so this one is not gated on the type at all */
-      schedule: g.schedule ? Jab.clean('schedule', g.schedule) : null
+      schedule: g.schedule || null
     }), null);
     if (!out) return null;
+    // Calendar calculations compare original slots by instant. Offset-bearing
+    // inputs and UTC spellings must identify the same occurrence.
+    const canonicalise = sc => {
+      for (const c of sc.changes) {
+        c.at = new Date(c.at).toISOString();
+        c.changedAt = new Date(c.changedAt).toISOString();
+        if (c.to) c.to = new Date(c.to).toISOString();
+      }
+    };
+    if (out.schedule) canonicalise(out.schedule);
+    for (const item of out.followUps) canonicalise(item.schedule);
     /* an enum cannot declare "absent" as one of its values, so the tally's missing ordering is
        written after the declaration has run rather than inside it */
     if (type === 'tally') out.ordering = null;
@@ -360,7 +371,6 @@ function applySettings(obj, t) {
       requestAt: typeof obj.lock.requestAt === 'string' ? obj.lock.requestAt : null
     };
   }
-  if (typeof obj.privacyScreen === 'boolean') t.privacyScreen = obj.privacyScreen;
   if (obj.animSpeed === null || ['normal', 'slow', 'off'].includes(obj.animSpeed)) t.animSpeed = obj.animSpeed;
   if ([100, 125, 150].includes(obj.uiScale)) t.uiScale = obj.uiScale;
   if (['two', 'left', 'right'].includes(obj.handMode)) t.handMode = obj.handMode;
@@ -384,6 +394,81 @@ function applySettings(obj, t) {
   if (Number.isFinite(obj.remindDays)) t.remindDays = clamp(Math.round(obj.remindDays), 1, 365);
   if (typeof obj.lastBackupAt === 'string' && !isNaN(new Date(obj.lastBackupAt))) t.lastBackupAt = obj.lastBackupAt;
   if (Number.isFinite(obj.changesSince)) t.changesSince = Math.max(0, Math.round(obj.changesSince));
+}
+
+// Reject malformed reminders before schema defaults or list limits can
+// silently invent a new due time, reactivate a deleted slot or truncate a list.
+// Pre-reminder schema 12 groups have no followUps, changes or sid fields.
+function validateStoredReminders(groups, occurrences) {
+  const reminderIds = new Set();
+  const isId = x => typeof x === 'string' && x.trim().length > 0;
+  const dateOk = x => typeof x === 'string' && Number.isFinite(Date.parse(x));
+  const kinds = Jab.def('scheduleChange').fields.kind.values;
+  const timing = Jab.def('schedule').fields;
+  const inRange = (n, field) => Number.isInteger(n) && n >= field.min && n <= field.max;
+  const isoTime = /^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+  function instant(x) {
+    const match = typeof x === 'string' && isoTime.exec(x);
+    if (!match || !Number.isFinite(Date.parse(x))) return false;
+    // Date.parse normalises February 30 into March in some engines. Days
+    // 1–28 always exist, avoiding another date conversion for most changes.
+    const date = match[1];
+    if (Number(date.slice(-2)) <= 28) return true;
+    const day = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(day.getTime()) && day.toISOString().startsWith(date);
+  }
+  function validateSchedule(sc) {
+    if (!sc || (sc.sid != null && !isId(sc.sid)) || !dateOk(sc.startAt)
+        || !Array.isArray(sc.repeats) || !sc.repeats.length || sc.repeats.length > Jab.limits.MAX_REPEATS
+        || (sc.anchor !== undefined && !timing.anchor.values.includes(sc.anchor))
+        || (sc.dayClock !== undefined && !timing.dayClock.values.includes(sc.dayClock))
+        || (sc.endsAfter != null && !inRange(sc.endsAfter, timing.endsAfter))
+        || (sc.allowance !== undefined && !inRange(sc.allowance, timing.allowance))
+        || (sc.neverAsk !== undefined && typeof sc.neverAsk !== 'boolean')
+        || (sc.endsOn != null && !dateOk(sc.endsOn)) || (sc.pausedAt != null && !dateOk(sc.pausedAt))
+        || (sc.pauses != null && (!Array.isArray(sc.pauses) || sc.pauses.length > Jab.limits.MAX_OCCURRENCES
+          || sc.pauses.some(p => !p || !dateOk(p.from) || !dateOk(p.to) || Date.parse(p.from) > Date.parse(p.to))))
+        || sc.repeats.some(r => !r || !Number.isInteger(r.every) || r.every < 1
+          || r.every > Jab.limits.REPEAT_MAX || !Jab.vocab.UNITS.includes(r.unit))) {
+      throw new Error('Invalid reminder schedule');
+    }
+    if (sc.changes === undefined) return;
+    if (!Array.isArray(sc.changes) || sc.changes.length > Jab.limits.MAX_OCCURRENCES) {
+      throw new Error('Invalid reminder changes');
+    }
+    const seen = new Set();
+    for (const change of sc.changes) {
+      if (!change || !kinds.includes(change.kind) || !instant(change.at) || !instant(change.changedAt)) {
+        throw new Error('Invalid reminder change');
+      }
+      const at = Date.parse(change.at);
+      const rescheduled = change.kind === 'moved' || change.kind === 'snoozed';
+      if (seen.has(at) || (rescheduled ? !instant(change.to) : change.to !== null)) {
+        throw new Error('Duplicate or invalid reminder time');
+      }
+      seen.add(at);
+    }
+  }
+  for (const g of groups) {
+    if (g.schedule != null) validateSchedule(g.schedule);
+    if (g.followUps === undefined) continue;
+    if (!Array.isArray(g.followUps) || g.followUps.length > Jab.limits.MAX_FOLLOW_UPS) {
+      throw new Error('Invalid follow-up reminders');
+    }
+    for (const reminder of g.followUps) {
+      if (!reminder || !isId(reminder.rid) || reminderIds.has(reminder.rid)
+          || typeof reminder.title !== 'string' || reminder.title.length > Jab.limits.FOLLOW_UP_TITLE_MAX
+          || (reminder.mid != null && !isId(reminder.mid)) || (reminder.eid != null && !isId(reminder.eid))) {
+        throw new Error('Duplicate or invalid follow-up reminder');
+      }
+      reminderIds.add(reminder.rid);
+      validateSchedule(reminder.schedule);
+    }
+  }
+  // Older answers may refer to a schedule that was removed or replaced.
+  for (const answer of occurrences) {
+    if (answer.sid != null && !isId(answer.sid)) throw new Error('Invalid schedule identity');
+  }
 }
 
 // A schema number alone cannot distinguish an intact log from a truncated
@@ -415,18 +500,9 @@ function decodeRecords(src) {
       throw new Error('Invalid record date or amount');
     }
   }
+  validateStoredReminders(src.groups, src.occurrences);
   for (const g of src.groups) {
     if (g.type != null && !Jab.vocab.TYPES.includes(g.type)) throw new Error('Unknown group type');
-    const sc = g.schedule;
-    if (sc != null && (!dateOk(sc.startAt) || !Array.isArray(sc.repeats) || !sc.repeats.length
-        || sc.repeats.length > Jab.limits.MAX_REPEATS || (sc.endsOn != null && !dateOk(sc.endsOn))
-        || (sc.pausedAt != null && !dateOk(sc.pausedAt))
-        || (sc.pauses != null && (!Array.isArray(sc.pauses) || sc.pauses.length > Jab.limits.MAX_OCCURRENCES
-          || sc.pauses.some(p => !p || !dateOk(p.from) || !dateOk(p.to) || Date.parse(p.from) > Date.parse(p.to))))
-        || sc.repeats.some(r => !r || !Number.isInteger(r.every) || r.every < 1
-          || r.every > Jab.limits.REPEAT_MAX || !Jab.vocab.UNITS.includes(r.unit)))) {
-      throw new Error('Invalid group schedule');
-    }
   }
   if (!src.groups.length && (src.entries.length || src.events.length || src.occurrences.length)) {
     throw new Error('Missing groups');
@@ -481,6 +557,7 @@ let state = load();
 
 function saveBlockedWhy() {
   if (storeStale) return 'Saving paused. This log changed in another tab. Back up any edits here, then reload to open the latest log.';
+  if (reminderSaveBlocked) return 'Saving paused. An invalid or duplicate reminder was found. Correct the reminder or reload the last saved log.';
   if (storageWarned) return 'Storage unavailable. Back up your edits now in Settings before closing this page.';
   if (storeTooNew || storeTooOld || storeUnreadable) {
     const why = storeTooNew ? 'a newer app version' : storeTooOld ? 'an older app version' : 'an unreadable file';
@@ -507,6 +584,15 @@ function refreshDeadCopies() {
 
 function save(options) {
   if (storeRefused()) { syncSaveBanner(); return false; }
+  try { validateStoredReminders(state.groups, state.occurrences); }
+  catch (err) {
+    if (!options?.transactional) {
+      reminderSaveBlocked = storageWarned = true;
+      syncSaveBanner();
+    }
+    return false;
+  }
+  reminderSaveBlocked = false;
   refreshDeadCopies();
   const snapshot = typeof snapNow === 'function' ? snapNow() : null;
   // Persist the counter in the same commit as the change it counts.

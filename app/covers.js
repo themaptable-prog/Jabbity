@@ -1,24 +1,4 @@
-/* ---------- THE COVERS ----------
-   The two things that can be put over the whole app: the passcode lock and the privacy screen.
-   The passcode half is the substance - hashing a PIN, counting failed tries, the fifteen-minute
-   wait, requesting an unlock and answering it - and the privacy screen is three lines. They are
-   one module for one reason, and it is written on syncCoverInert below: it is ONE WRITER of
-   `inert` because with a writer each, raising one cover and lowering the other would clear the
-   inert the first still needs, leaving the app MORE reachable behind a cover than with none.
-
-   TWO CALLERS OF A ONE-WRITER INVARIANT MUST NOT LIVE IN DIFFERENT FILES. app.js filed
-   applyPrivacyCover under its own banner, IDEA-63, three lines away from showLock - and by that
-   banner it is a separate feature. It is not: it is the other half of the reason syncCoverInert
-   is a function at all.
-
-   A LEAF THAT REACHES OUT TO NOTHING IN THE SHELL. `clamp` from base, `$` from dom, `save` and
-   `state` from the store, and nothing else. anyOverlayOpen, the one caller this paragraph used
-   to name, went with the keyboard system in 2.189.0.
-
-   THE COVERABLE LIST IS NAMED, NOT WALKED, and app.js says why where it stands: walking
-   body.children would inert whatever a later change happened to put there, including a cover.
-   Naming them means a new top-level surface has to be added here on purpose, and a golden row
-   asks the markup whether one has appeared that nobody added. */
+/* Passcode screen and unlock timer. */
 'use strict';
 
 /* ---------- IDEA-62: the passcode lock ----------
@@ -104,23 +84,6 @@ function requestUnlock() {
   return { waitMs: left };
 }
 
-/* THE ONE PLACE THE COVERS' INERT IS WRITTEN. The app already knows this fault and wrote the
-   reason down for the ladder drawer: a panel hidden to the eye but left in the tab order
-   "walked into controls nobody could see". The lock screen and the privacy cover did exactly
-   that - a screen reader read straight through a screen put up to stop anyone reading.
-
-   ONE WRITER, not two, and that is the whole reason this is a function rather than two lines
-   in showLock and applyPrivacyCover: with a writer each, raising one cover and lowering the
-   other would clear the inert the first still needs, leaving the app MORE reachable behind a
-   cover than it is with none. It asks both states and writes once.
-
-   The covers themselves stay live: a lock screen nobody can tab into cannot be answered.
-
-   THE LIST IS NAMED, not walked. Walking body.children would be shorter and would go stale
-   silently in the other direction - it would also inert whatever a later change happened to put
-   there, including a cover. Naming them means a new top-level surface has to be added here, and
-   a row asks the markup whether one has appeared that nobody added. The header and main carry
-   ids for this: the app cannot cover what it cannot address. */
 const COVERABLE = [
   'app-header', 'app-main', 'device-recovered', 'hand-bar', 'error-dot', 'storage-fail-banner', 'toast',
   'menu', 'info-pop', 'filter-panel', 'place-pop', 'tally-value-pop',
@@ -128,7 +91,7 @@ const COVERABLE = [
 ];
 
 function syncCoverInert() {
-  const covered = appLocked || !$('privacy-cover').hidden;
+  const covered = appLocked;
   for (const id of COVERABLE) {
     const el = $(id);
     if (!el || !el.setAttribute) continue;
@@ -165,35 +128,6 @@ function renderLockMsg(msg) {
     $('lock-forgot').textContent = 'Forgotten the code?';
   }
 }
-
-/* ---------- IDEA-63: the privacy screen ---------- */
-function applyPrivacyCover(coverOn) {
-  $('privacy-cover').hidden = !coverOn;
-  syncCoverInert();
-}
-
-/* ---------- THE COVERS' OWN WIRING ----------
-   C6 moved the covers and left every listener that drives them in the shell, which made this half
-   a module: app.js still owned the button that answers the lock and the events that raise the
-   privacy screen. Writing the same criticism into app/backup.js an hour later is what made it
-   obvious, so it is fixed here rather than noted.
-
-   promptPin CAME WITH THEM. It is called from exactly three places, all of them in this file -
-   setting a passcode, confirming the current one, and removing it - so a "generic" pin prompt
-   living in the shell was generic in name only.
-
-   THE WINDOW EVENTS ARE THE POINT OF THE PRIVACY SCREEN, not decoration on it: blur raises the
-   cover, focus lowers it, and visibilitychange handles the case where the tab is hidden without
-   losing focus. Splitting those three across two files would leave the cover raised by one file
-   and lowered by another.
-
-   IT REACHES renderSettings AND toast, and those stay in the shell for the ladder's reason:
-   repainting everything and saying something are the shell's jobs, not a feature's.
-
-   THE lock-wait SENTENCE IS DERIVED, and app.js's comment says why: the page once claimed an hour
-   while the code enforced fifteen minutes, because prose and constant had nothing tying them
-   together. It runs earlier now - covers.js loads before app.js - which is fine for setting a
-   label, and it now sits beside the constant it is derived from. */
 
 /* ---------- Set 6 wiring ---------- */
 $('lock-go').addEventListener('click', async () => {
@@ -251,20 +185,6 @@ $('pc-remove').addEventListener('click', async () => {
   save(); renderSettings();
   toast('Passcode removed');
 });
-
-$('pv-screen').addEventListener('change', () => {
-  state.settings.privacyScreen = $('pv-screen').checked;
-  save();
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (!state.settings.privacyScreen) return;
-  applyPrivacyCover(document.visibilityState === 'hidden');
-});
-
-window.addEventListener('blur', () => { if (state.settings.privacyScreen) applyPrivacyCover(true); });
-
-window.addEventListener('focus', () => applyPrivacyCover(false));
 
 /* A34: the Privacy page used to STATE the unlock wait in prose - "opens after one hour" - while
    the code enforced fifteen minutes, which is Hu's own A9 ruling recorded in the comment three

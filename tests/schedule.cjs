@@ -11,6 +11,7 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({
       timezoneId: 'Australia/Sydney', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true
     });
+    page.setDefaultTimeout(4500);
     const errors = [];
     page.on('pageerror', err => errors.push(String(err)));
     await page.goto(process.env.TEST_URL || 'http://127.0.0.1:8765/');
@@ -102,20 +103,39 @@ const { chromium } = require('playwright');
       showSetPage('Groups');
       openGroupDetail(state.groups[0].gid);
     });
+    const checkExtraLink = async () => {
+      await page.locator('.sch-extra').click();
+      assert.equal(await page.locator('#reminder-group').inputValue(),
+        await page.evaluate(() => state.groups[0].gid));
+      assert.equal(await page.locator('#reminder-target').inputValue(), 'group');
+      await page.locator('#reminder-cancel').click();
+      await page.evaluate(() => {
+        showView('settings'); showSetPage('Groups'); openGroupDetail(state.groups[0].gid);
+      });
+    };
+    assert.equal(await page.locator('.sch-device').isVisible(), true);
+    await checkExtraLink();
     await page.locator('.sch-add').click();
     const schedule = () => page.evaluate(() => state.groups[0].schedule);
     assert.equal((await schedule()).dayClock, 'local');
+    const sid = (await schedule()).sid;
+    assert.ok(sid);
+    const accept = () => page.locator('#confirm-yes').click();
     await page.locator('.sch-start').fill('2031-08-03T10:30');
+    await accept();
     assert.equal((await schedule()).startAt, '2031-08-03T00:30:00.000Z');
     await page.locator('.sch-ends').selectOption('after');
     await page.locator('.sch-ends-after').fill('3');
     await page.locator('.sch-ends-after').blur();
+    await accept();
     assert.equal((await schedule()).endsAfter, 3);
     await page.locator('.sch-ends').selectOption('on');
     await page.locator('.sch-ends-on').fill('2031-08-09');
+    await accept();
     assert.equal((await schedule()).endsOn, '2031-08-09T13:59:59.999Z');
     assert.equal((await schedule()).endsAfter, null);
     await page.locator('.sch-pause').click();
+    await accept();
     assert.ok((await schedule()).pausedAt);
     await page.reload();
     assert.ok((await schedule()).pausedAt);
@@ -123,11 +143,14 @@ const { chromium } = require('playwright');
       showView('settings'); showSetPage('Groups'); openGroupDetail(state.groups[0].gid);
     });
     await page.locator('.sch-pause').click();
+    await accept();
     assert.equal((await schedule()).pausedAt, null);
     assert.equal((await schedule()).pauses.length, 1);
+    await checkExtraLink();
     await page.locator('.sch-device').click();
-    assert.equal(await page.evaluate(() => state.settings.setPage), 'Reminders');
-    await page.locator('.alert-group').getByRole('button', {name:'Edit'}).click();
+    assert.equal(await page.locator('#view-reminders').isVisible(), true);
+    await page.locator('[data-agenda=schedules]').click();
+    await page.locator('.agenda-series .edit-schedule').first().click();
     assert.equal(await page.evaluate(() => state.settings.setPage), 'Groups');
     // A changed grid keeps historical slot IDs and offers a way out before editing.
     const original = await page.evaluate(() => {
@@ -142,6 +165,28 @@ const { chromium } = require('playwright');
     await page.locator('.sch-unit').selectOption('weeks');
     await page.locator('#confirm-yes').click();
     assert.equal((await schedule()).repeats[0].unit, 'weeks');
+    assert.equal(await page.evaluate(() => JSON.stringify(state.occurrences)), original);
+    assert.equal((await schedule()).sid, sid);
+    // A movement attached to a now absent slot must not fire as a phantom.
+    await page.evaluate(() => {
+      const g = state.groups[0];
+      const first = g.schedule.startAt;
+      changeReminderInstance(g, first, 'snoozed', new Date(Date.parse(first) + 3600000).toISOString());
+    });
+    await page.locator('.sch-start').fill('2031-08-04T10:30');
+    await accept();
+    assert.equal((await schedule()).changes.length, 1);
+    assert.equal(await page.evaluate(() => nextDue(state.groups[0])), '2031-08-04T00:30:00.000Z');
+    await page.locator('.sch-delete').click();
+    await accept();
+    await page.locator('#confirm-no').click();
+    assert.equal((await schedule()).sid, sid);
+    await page.locator('.sch-delete').click();
+    await accept(); await accept();
+    assert.equal(await schedule(), null);
+    assert.equal(await page.locator('.sch-extra').isVisible(), true);
+    await page.locator('.sch-add').click();
+    assert.notEqual((await schedule()).sid, sid);
     assert.equal(await page.evaluate(() => JSON.stringify(state.occurrences)), original);
     await page.evaluate(() => {
       const g = state.groups[0];

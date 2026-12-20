@@ -113,7 +113,11 @@ $('confirm-overlay').addEventListener('keydown', evt => {
 function confirmBox(msg, yesLabel, extraLabel) {
   if (confirmResolve) settleConfirm(false); // never abandon a pending confirm mid-flight
   $('confirm-text').textContent = msg;
-  $('confirm-yes').textContent = yesLabel || 'Delete';
+  const confirmButton = $('confirm-yes');
+  confirmButton.textContent = yesLabel || 'Delete';
+  const destructive = !yesLabel || /^(delete|erase|remove|replace|reset|clear|discard)/i.test(yesLabel);
+  confirmButton.classList.toggle('danger',destructive);
+  confirmButton.classList.toggle('primary',!destructive);
   const extra = $('confirm-extra');
   extra.hidden = !extraLabel;
   if (extraLabel) extra.textContent = extraLabel;

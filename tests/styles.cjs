@@ -135,7 +135,7 @@ const assert = require('node:assert/strict');
     });
     assert.equal(independent, true);
     await page.evaluate(() => openStyleDetail('s-trail'));
-    await page.locator('#sty-fits input[data-fit="series"]').uncheck();
+    await page.locator('#sty-fits button[data-fit="series"]').click();
     await page.evaluate(() => openStyleDetail('s-diamonds'));
     await page.locator('#sty-erase').tap();
     await page.locator('#confirm-yes').tap();

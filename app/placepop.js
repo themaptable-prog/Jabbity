@@ -226,6 +226,13 @@ function renderPlacePop() {
   details.addEventListener('click', () => { closePlacePop(); openModal(e.id); });
   actions.appendChild(details);
   pop.appendChild(actions);
+  if (e.gid) {
+    const reminders = document.createElement('div');
+    reminders.className = 'pp-quick pp-reminders';
+    reminders.appendChild(recordReminderButton({ gid: e.gid, mid: e.id }));
+    if (liveEv) reminders.appendChild(recordReminderButton(liveEv));
+    pop.appendChild(reminders);
+  }
   pop.hidden = false;
   positionPlacePop(e);
 }

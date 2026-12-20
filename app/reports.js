@@ -255,33 +255,49 @@ function chartMarkup(pairs, opts) {
   if (!shown.length || shown.every(p => !p.value)) {
     return '<p class="empty-note">Nothing in view for this chart.</p>';
   }
-  const W = 560, H = 150, pad = 4, gap = 3;
-  const bw = Math.max(4, (W - pad * 2) / shown.length - gap);
+  // Use percentages for horizontal positions, leaving text and chart
+  // height in real CSS pixels. A fixed 560-unit viewBox shrank labels
+  // below five pixels on many phones.
+  const H = 146, count = shown.length, step = 100 / count;
+  const width = Math.min(42, step * .84);
   const max = Math.max(...shown.map(p => p.value));
-  let out = '<svg viewBox="0 0 ' + W + ' ' + (H + 30) + '" class="report-chart" role="img">';
+  const labels = shown.map(p => {
+    const chars = Array.from(p.label);
+    return chars.length <= 8 ? p.label : chars.slice(0,7).join('') + '…';
+  });
+  const valueWidth = count * (Math.max(...shown.map(p => String(p.value).length)) * 10 + 6);
+  const detail = count > 2 || valueWidth > 160 || shown.some((p,i) => p.label !== labels[i]);
+  const summary = shown.map(p => p.label + ' ' + p.value).join(', ');
+  let out = '<svg width="100%" height="' + (H + 26) + '" class="report-chart" role="img" aria-label="' +
+    esc(summary) + '">';
   shown.forEach((p, i) => {
-    const h = Math.max(2, (H - 8) * p.value / max);
-    const x = pad + i * (bw + gap);
-    out += '<rect x="' + x + '" y="' + (H - h) + '" width="' + bw + '" height="' + h +
+    const h = (H - 20) * p.value / max;
+    const x = (i + .5) * step;
+    out += '<rect x="' + (x-width/2) + '%" y="' + (H - h) + '" width="' + width + '%" height="' + h +
       '" rx="2" class="chart-bar"><title>' + esc(p.label + ': ' + p.value) + '</title></rect>';
-    if (shown.length <= 16 || i % Math.ceil(shown.length / 12) === 0) {
-      /* TRUNCATE AT THE END, WHICH IS WHERE A READER EXPECTS IT. This read
-         `p.label.length > 7 ? p.label.slice(5) : p.label` - it took the first five characters OFF.
-         It was written for unitChartsMarkup, the one caller passing raw ISO day keys, where
-         '2026-08-14' -> '08-14' is exactly right. The groups and sides charts pass NAMES through
-         the same formatter, so a group called "Physiotherapy" drew as "otherapy". That caller now
-         formats its own days, as the activity chart always did, and this stops guessing what kind
-         of label it was handed. The full name rides along in a title. */
-      const t = p.label.length > 10 ? p.label.slice(0, 9) + '\u2026' : p.label;
-      out += '<text x="' + (x + bw / 2) + '" y="' + (H + 12) + '" text-anchor="middle" class="chart-label">' +
-        esc(t) + '<title>' + esc(p.label) + '</title></text>';
+    // Keep the endpoints visible on phones. The complete list remains
+    // available by touch, including long names that only fit in a tooltip.
+    const edge = count > 2 && (i === 0 || i === count - 1);
+    const middle = count > 2 && i === Math.floor((count-1)/2);
+    if (edge || middle || count <= 5) {
+      const anchor = edge ? (i ? 'end' : 'start') : 'middle';
+      const tier = edge || count <= 2 ? '' : middle ? ' chart-mid' : ' chart-wide';
+      out += '<text x="' + (edge ? (i ? 100 : 0) : x) + '%" y="' + (H + 19) +
+        '" text-anchor="' + anchor + '" class="chart-label' + tier + '">' +
+        esc(labels[i]) + '<title>' + esc(p.label) + '</title></text>';
     }
-    if (shown.length <= 20) {
-      out += '<text x="' + (x + bw / 2) + '" y="' + (H - h - 3) + '" text-anchor="middle" class="chart-value">' +
+    if (valueWidth <= 500) {
+      const tier = valueWidth > 320 ? ' chart-wide' : valueWidth > 160 ? ' chart-mid' : '';
+      out += '<text x="' + x + '%" y="' + (H - h - 6) + '" text-anchor="middle" class="chart-value' + tier + '">' +
         esc(p.value) + '</text>';
     }
   });
   out += '</svg>';
+  if (detail) {
+    out += '<details class="chart-data"><summary>View values</summary><dl>' +
+      shown.map(p => '<dt>' + esc(p.label) + '</dt><dd>' + esc(p.value) + '</dd>').join('') +
+      '</dl></details>';
+  }
   if (dropped > 0) {
     out += '<p class="chart-note">Showing the most recent ' + shown.length + ' of ' +
       all.length + ' — ' + dropped + ' earlier ' +
@@ -462,7 +478,8 @@ function reportHtml() {
     'th,td{border:1px solid #ccc;padding:5px 8px;font-size:13px;text-align:left}' +
     'figure{display:inline-block;margin:0 12px 0 0;text-align:center}' +
     'figure svg{max-width:260px;height:auto}svg.report-chart{max-width:560px;display:block}' +
-    '.chart-bar{fill:#888}.chart-label,.chart-value{font-size:9px;fill:#555}' +
+    '.chart-bar{fill:#888}.chart-label,.chart-value{font-size:12px;fill:#555}' +
+    '.chart-data dl{display:grid;grid-template-columns:1fr auto;max-width:560px}' +
     '.meta{color:#555;font-size:13px}' +
     /* SIX CLASSES THIS FILE WRITES AND THIS SHEET DID NOT CARRY. An exported report is one
        self-contained file with no second stylesheet anywhere behind it, so a class with no rule

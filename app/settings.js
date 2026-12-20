@@ -89,7 +89,6 @@ function renderSettings() {
   }
   $('pc-set').textContent = s.lock ? 'Change the passcode…' : 'Set a passcode…';
   $('pc-remove').hidden = !s.lock;
-  $('pv-screen').checked = s.privacyScreen;
   $('opt-circuit-showlast').checked = !!s.circuitShowLast;
   const n = state.entries.length;
   $('storage-note').textContent = n + (n === 1 ? ' entry' : ' entries') + ' stored · Jabbity v' + APP_VER;
@@ -247,14 +246,13 @@ function renderQuickTimes() {
     const row = document.createElement('div');
     row.className = 'qt-row';
 
-    const on = document.createElement('input');
-    on.type = 'checkbox'; on.checked = q.on;
+    const on = statusButton('', q.on, { ariaLabel: 'Offer quick time ' + q.label });
     on.title = 'Offer this on the placement popup';
     on.addEventListener('change', () => { q.on = on.checked; save(); });
 
     const label = document.createElement('input');
     label.type = 'text'; label.value = q.label; label.maxLength = 40;
-    label.addEventListener('change', () => { q.label = label.value.trim().slice(0, 40) || q.label; save(); });
+    label.addEventListener('change', () => { q.label = label.value.trim().slice(0, 40) || q.label; on.setAttribute('aria-label', 'Offer quick time ' + q.label); save(); });
 
     const mode = document.createElement('select');
     for (const [v, t] of [['time', 'At a time'], ['ago', 'Time ago'], ['ahead', 'Time to come']]) {

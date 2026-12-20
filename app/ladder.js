@@ -124,7 +124,7 @@ function ladderCells(row, rungs) {
 
 /* THE SHARED ROW RENDERER. Items 5 and 22: one DOM builder, parameterised on what each page adds
    and what each page does when a row is pressed. The ladder finds a marker and holds to edit;
-   History opens the modal and carries a checkbox. Neither behaviour belongs to the rows themselves,
+   History opens the modal and offers selection. Neither behaviour belongs to the rows themselves,
    which is why they arrive as options rather than as branches on a page name. */
 /* HOW MANY ROWS A LIST DRAWS BEFORE IT ASKS. MEASURED IN A REAL BROWSER, because the check
    harness cannot size DOM work - its stub element is 92x a plain object and it has no layout:
@@ -274,7 +274,6 @@ function renderRows(list, rows, opts) {
         /* THE SAME PATH EVERY OTHER DELETE TAKES. This called the raw mutator, so it asked
            nothing about the records, wrote nothing to the store, repainted nothing, and -
            because it is save() that records an undo step - could not be undone. */
-        if (!await confirmBox('Delete this marker permanently?')) return;
         if (!await deleteEntryAsking(it.m.id)) return;
         save(); renderAll(); toastU('Deleted');
       });
@@ -282,17 +281,14 @@ function renderRows(list, rows, opts) {
     }
 
     /* ITEM 22 and 24. THE PAGE SAYS WHAT A PRESS MEANS, and what a row carries beyond its cells.
-       History puts a checkbox on rows that stand for a MARKER - selection is marker-based, because
+       History puts a selection button on rows that stand for a MARKER - selection is marker-based, because
        bulk archive, move and delete all mean something for a marker and only delete means anything
        for a record. An event row under headers-off stands for a record, and carries none. */
     if (o.selectable && it.m && it.m.id !== NO_MARKER_ID && (row.kind === 'marker' || !row.rule.headers)) {
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'lad-pick';
+      const cb = statusButton('', selection.has(it.m.id), { className: 'lad-pick', compact: true });
       cb.dataset.marker = it.m.id;
       cb.setAttribute('aria-label', ['Select marker', it.g?.name, markerName(it.m),
         it.run && fmtDay(it.run.at), it.run && fmtClock(it.run.at)].filter(Boolean).join(' · '));
-      cb.checked = selection.has(it.m.id);
       cb.addEventListener('click', ev => ev.stopPropagation());
       cb.addEventListener('change', () => {
         if (cb.checked) selection.add(it.m.id); else selection.delete(it.m.id);
@@ -306,6 +302,13 @@ function renderRows(list, rows, opts) {
          bend around the check harness, not around any browser, and it put the box at the wrong
          end of the row in exactly the place a row would look. The harness has insertBefore now. */
       li.insertBefore(cb, li.firstChild);
+    }
+
+    if (o.selectable && it.g) {
+      const groupRow = row.kind === 'group' || (it.rolled > 1 && it.run.all.some(v => v.mid !== it.m?.id));
+      const record = !groupRow && (row.kind === 'event' || it.orphan) && !(it.rolled > 1) && it.run;
+      const ref = { gid: it.g.gid, mid: groupRow ? null : it.m?.id, eid: record?.eid, at: record?.at };
+      li.insertBefore(recordReminderButton(ref, true), li.querySelector('.lad-cell'));
     }
 
     if (it.orphan && it.run) {
@@ -338,7 +341,7 @@ function renderRows(list, rows, opts) {
     }
 
     // Give each action its own keyboard target. Making the whole row a
-    // button would bury the checkbox and date controls in its accessible name.
+    // button would bury the selection and date controls in its accessible name.
     const action = it.orphan ? 'Attach record'
       : o.onOpen ? (it.m && it.m.id !== NO_MARKER_ID ? 'Open marker' : '')
       : row.kind === 'group' ? 'Toggle group'
@@ -411,6 +414,14 @@ function renderRows(list, rows, opts) {
 function buildLadHead(rule, apply, rows) {
   const head = document.createElement('li');
   head.className = 'lad-row lad-head';
+  if (rule === historyRule) {
+    for (const label of ['Pick', 'Alert']) {
+      const heading = document.createElement('span');
+      heading.className = 'history-action-label';
+      heading.textContent = label;
+      head.appendChild(heading);
+    }
+  }
   /* Hu: one icon per column, each cycling its own axis, split out from the sort. group, marker
      and date are two-stop; amount is three. */
   const AXES = { group: 2, marker: 2, sum: 2, date: 2, headers: 2 };
@@ -606,6 +617,7 @@ function openEventEditor(run, g, m) {
       } });
   }
 
+  if (ev.gid) pop.appendChild(recordReminderButton(ev));
   const row = document.createElement('div');
   row.className = 'tvp-row';
   const done = document.createElement('button');

@@ -140,29 +140,55 @@ function drawGroupSchedule(card, g) {
       invalid('The start is after the end. Change the end first.');
       return;
     }
-    if (shift && sc && state.occurrences.some(o => o.gid === g.gid)) {
-      const yes = await confirmBox('Change the schedule for “' + g.name + '”? Existing records and '
-        + 'skips keep their original times. Earlier dates on the new schedule may appear as missed. '
-        + 'Choose a future start to avoid that.', 'Change schedule');
-      if (!yes) { repaintGroupCards(); return; }
+    if (sc) {
+      const name = '“' + g.name + '”';
+      const endChanged = 'endsOn' in changes || 'endsAfter' in changes;
+      let message;
+      if ('pausedAt' in changes) {
+        message = next.pausedAt
+          ? 'Pause the main schedule for ' + name + '? Times during the pause will be skipped. Earlier missed times stay on the list when you resume.'
+          : 'Resume the main schedule for ' + name + '? Times during the pause stay skipped. The original end still applies.';
+      } else if (shift || endChanged) {
+        const preview = { ...g, schedule: next };
+        const upcoming = nextDue(preview);
+        const earlier = reminderInstances(preview, new Date().toISOString(), 1).due.length;
+        message = 'Change the main schedule for ' + name + '? Records keep their original times. '
+          + 'Answers, moves and snoozes apply only to matching original times on the new schedule.';
+        if (earlier) message += ' Earlier times may appear as due.';
+        if (!scheduleStopped(preview)) message += upcoming ? ' The next time is ' + fmtShort(upcoming) + '.' : ' No future times remain.';
+      } else if ('allowance' in changes) {
+        message = 'Change the grace period for ' + name + ' to ' + next.allowance + '%? This also changes which past times appear as missed.';
+      } else {
+        message = (next.neverAsk ? 'Hide' : 'Show') + ' missed times for ' + name + ' on the map? The Reminders list and future alerts stay the same.';
+      }
+      if (!await confirmBox(message, 'Change schedule')) { repaintGroupCards(); return; }
     }
     // A restore, undo or another edit may have replaced this card meanwhile.
     if (groupById(g.gid) !== g || g.schedule !== sc) { repaintGroupCards(); return; }
-    g.schedule = next;
-    groupsChanged();
+    if (!commitReminder(g, 'schedule', next, sc ? 'Schedule updated' : 'Main schedule added')) repaintGroupCards();
   };
   const head = make('div', 'grp-row');
-  card.appendChild(head);
+  card.append(make('strong', 'sch-label', 'Main schedule'),
+    make('span', 'grp-status', 'Logging a record answers the matching main reminder. Extra reminders stay independent until you handle them in Reminders.'), head);
+  const links = make('div', 'grp-row');
+  links.append(
+    button('View reminders', 'sch-device', () => window.openReminders({ gid: g.gid })),
+    button('Add extra reminder', 'sch-extra', () => window.newReminder({ gid: g.gid }))
+  );
+  card.appendChild(links);
   if (!sc) {
     head.appendChild(button('Add schedule', 'sch-add', () => {
       const first = new Date(Math.floor(Date.now() / 60000) * 60000 + 3600000);
-      commit({ startAt: first.toISOString(), dayClock: 'local' });
+      commit({ sid: 'sch-' + mintId(), startAt: first.toISOString(), dayClock: 'local' });
     }));
     return;
   }
   const grid = sc.anchor === 'grid';
   if (grid && state.occurrences.length >= Jab.limits.MAX_OCCURRENCES) {
-    card.appendChild(make('div', 'grp-status', 'Schedule history is full. New records cannot mark a time complete, and missed times cannot be skipped.'));
+    card.appendChild(make('div', 'grp-status', 'Automatic schedule history is full. New records will no longer mark reminders complete. Use Reminders to handle them individually.'));
+  }
+  if (sc.changes?.length >= Jab.limits.MAX_OCCURRENCES) {
+    card.appendChild(make('div', 'grp-status', 'This schedule has reached the limit for individual changes.'));
   }
   const status = groupScheduleStatus(g);
   head.append(make('strong', 'sch-status', status), make('span', 'spacer'));
@@ -182,7 +208,6 @@ function drawGroupSchedule(card, g) {
     }
     commit({ pausedAt: null, pauses });
   }));
-  head.appendChild(button('Device reminders', 'sch-device', () => window.openReminders?.()));
   if (sc.pausedAt) card.appendChild(make('div', 'grp-status',
     'No reminders during a pause. Times in this period will not appear as missed.'));
   const anchor = choices('sch-anchor', 'Counted from', [
@@ -295,14 +320,15 @@ function drawGroupSchedule(card, g) {
     card.appendChild(row);
   }
   if (grid) {
-    const ask = make('label', 'check-field');
-    const hide = make('input', 'sch-never-ask');
-    hide.type = 'checkbox';
-    hide.checked = !!sc.neverAsk;
+    const hide = statusButton('Hide missed times', sc.neverAsk, { className: 'sch-never-ask' });
     hide.addEventListener('change', () => commit({ neverAsk: hide.checked }));
-    ask.append(hide, document.createTextNode('Hide missed times. Upcoming reminders continue.'));
-    card.appendChild(ask);
+    card.append(hide, make('span', 'grp-status', 'Only affects the map. The Reminders list and phone alerts continue.'));
   }
+  const remove = make('div', 'grp-row');
+  remove.appendChild(button('Delete main schedule', 'sch-delete danger', async () => {
+    if (await window.deleteReminderSeries(g)) repaintGroupCards();
+  }));
+  card.appendChild(remove);
 }
 
 function groupCard(g) {
@@ -569,29 +595,26 @@ function groupCard(g) {
     /* WHAT THIS GROUP TAKES AWAY. Three subtractions, never additions - the wording says so,
        because "never here" and "off" are different claims and only one of them is true. */
     const supRow = document.createElement('div');
-    supRow.className = 'grp-row';
+    supRow.className = 'grp-row grp-text';
+    supRow.setAttribute('role', 'group');
+    supRow.setAttribute('aria-label', 'Marker text');
     const supLab = document.createElement('span');
     supLab.className = 'grp-status';
-    supLab.textContent = 'Never write on these markers';
+    supLab.textContent = 'Marker text';
     supRow.appendChild(supLab);
     const supKeys = g.type === 'tally'
       /* a tally's count IS its number, and the count is what a tally is for - so there is
-         nothing here to take away, and a checkbox that cannot act is not offered */
-      ? [['caption', 'a label'], ['stamp', 'a date']]
-      : [['caption', 'a label'], ['stamp', 'a date'], ['number', 'a number']];
+         nothing here to take away, and a toggle that cannot act is not offered */
+      ? [['caption', 'labels'], ['stamp', 'dates']]
+      : [['caption', 'labels'], ['stamp', 'dates'], ['number', 'numbers']];
     for (const [key, word] of supKeys) {
-      const box = document.createElement('label');
-      box.className = 'check-field'; box.style.margin = '0';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.className = 'grp-suppress';
-      cb.checked = !!(g.suppress && g.suppress[key]);
+      const cb = statusButton('Hide ' + word, g.suppress?.[key], { className: 'grp-suppress' });
       cb.addEventListener('change', () => {
         g.suppress = Object.assign({}, g.suppress || {}, { [key]: cb.checked });
         Object.assign(g, Jab.clean('group', g));
         groupsChanged();
       });
-      box.append(cb, document.createTextNode(' ' + word));
-      supRow.appendChild(box);
+      supRow.appendChild(cb);
     }
     card.appendChild(supRow);
 
@@ -601,19 +624,13 @@ function groupCard(g) {
        have left it set forever with no way to change or clear it.
        ONE HOLDER, not a flag each group carries on its own: setDefaultGroup writes every group
        in a single pass, so choosing one necessarily releases the last. */
-    const suRow = document.createElement('label');
-    suRow.className = 'check-field';
-    const suBox = document.createElement('input');
-    suBox.type = 'checkbox';
-    suBox.className = 'grp-startup';
-    suBox.checked = !!g.defaultActive;
+    const suBox = statusButton('Use this group at startup', g.defaultActive, { className: 'grp-startup' });
     suBox.addEventListener('change', () => {
       setDefaultGroup(suBox.checked ? g.gid : null);
       groupsChanged();
       renderGroupBar();
     });
-    suRow.append(suBox, document.createTextNode(' Start-up group \u2014 takes taps when the app opens'));
-    card.appendChild(suRow);
+    card.appendChild(suBox);
 
     /* WHERE THIS GROUP SITS IN THE CASCADE. Not the chip row above the map - that is the view,
        and it forgets itself when the app closes. This is stored, undone, and exported with the
@@ -753,15 +770,14 @@ function groupCard(g) {
       slRow.append(slLab, slSel);
       card.appendChild(slRow);
 
-      const use = document.createElement('label');
-      use.className = 'check-field'; use.style.margin = '0';
-      const useCb = document.createElement('input');
-      useCb.type = 'checkbox'; useCb.checked = state.settings.activeSetGid === g.gid;
+      const use = document.createElement('div');
+      use.className = 'grp-row';
+      const useCb = statusButton('Follow this rotation', state.settings.activeSetGid === g.gid);
       useCb.addEventListener('change', () => {
         setActiveSet(useCb.checked ? g.gid : null); // one set followed at a time (IDEA-20)
         save(); renderAll();
       });
-      use.append(useCb, document.createTextNode(' Follow this rotation'), infoBtn('grp-follow', 'following a rotation'));
+      use.append(useCb, infoBtn('grp-follow', 'following a rotation'));
 
       const status = document.createElement('span');
       status.className = 'grp-status';

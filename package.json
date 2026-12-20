@@ -1,8 +1,10 @@
 {
   "name": "jabbity",
-  "version": "2.198.0",
+  "version": "2.199.0",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node tools/build.mjs",
     "android": "npm run build && node tools/mobile.mjs android",

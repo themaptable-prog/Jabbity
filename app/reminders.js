@@ -7,7 +7,7 @@
   const key = 'jabbity.alerts.v1';
   const testId = 2147483646;
   const size = 60;
-  const panel = $('reminders');
+  const panel = $('alert-mount');
   let enabled = false, muted = new Set(), permission = '', exact = false;
   let pending = [], error = '', working = false, again = false, force = false, testAt = 0;
   let route = false, prevList = '', lastSignature = '', timer;
@@ -17,24 +17,19 @@
     muted = new Set(Array.isArray(prefs.muted) ? prefs.muted : []);
   } catch (_) { /* The store itself reports storage failures. Never opt in on error. */ }
 
-  function settingsPage(page) {
-    $('set-search').value = '';
-    filterSettings();
-    showView('settings');
-    showSetPage(page);
-  }
-  window.openReminders = () => { settingsPage('Reminders'); draw(); };
   function routeWhenReady() {
-    if (!route || appLocked || !$('privacy-cover').hidden || !$('wt-overlay').hidden ||
+    if (!route || appLocked || window.reminderEditing?.() || !$('wt-overlay').hidden ||
         !$('modal-overlay').hidden || !$('confirm-overlay').hidden) return;
+    const when = route.when;
     route = false;
-    window.openReminders();
+    window.openReminders({when, mode:when && when <= Date.now() ? 'due' : 'upcoming'});
   }
   // Notification taps never add records, change the active group, or bypass a cover.
-  for (const id of ['wt-overlay','privacy-cover','modal-overlay','confirm-overlay']) {
+  for (const id of ['wt-overlay','modal-overlay','confirm-overlay']) {
     new MutationObserver(routeWhenReady).observe($(id),{attributes:true,attributeFilter:['hidden']});
   }
   window.addEventListener('jabbity:unlocked',routeWhenReady);
+  window.addEventListener('jabbity:editor-closed',routeWhenReady);
   function elem(tag, text, cls) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
@@ -69,20 +64,15 @@
   warning.setAttribute('role','alert');
   actions.append(toggle,prompt,test,timing,retry);
   top.append(title,info,actions,result,warning);
-  const heading = elem('div',null,'alert-heading');
-  heading.append(elem('h3','Your schedules'),button('Manage groups',()=>{
-    closeGroupDetail();
-    settingsPage('Groups');
-  }));
   const list = elem('div',null,'alert-list');
   const note = elem('p',api
     ? 'Notifications keep group names and notes private. Reopen Jabbity to refresh the next 60 alert times, especially after changing time zones. Phone settings can delay or silence an alert.'
     : 'For alerts with the app closed, use the Android or iPhone app. Calendar exports are static copies of up to 30 upcoming times. Replacing or pausing a schedule here will not update your calendar. Remove old copies before importing again.','hint');
-  panel.append(top,heading,list,note);
+  panel.append(top,list,note);
   function draw() {
     if (!api) {
       title.textContent='In-app reminders';
-      info.textContent='The map shows due and missed times while Jabbity is open. This browser cannot schedule background alerts.';
+      info.textContent='Use Schedules to save upcoming times to your calendar. This browser cannot schedule background alerts.';
       actions.hidden=true;
     } else {
       title.textContent=error ? 'Check your reminders' : !enabled ? 'Phone alerts are off'
@@ -101,42 +91,27 @@
       warning.textContent=error;
       result.textContent=testAt>Date.now()?'Test requested for '+fmtClock(testAt)+'. Lock the phone now to check delivery.':'';
     }
-    const now = new Date().toISOString();
-    const rows=schedGroups(now);
-    const current=new Set(rows.map(r=>r.g.gid));
-    for (const g of state.groups) if (g.schedule && !current.has(g.gid)) rows.push({g,missed:[]});
-    const signature=JSON.stringify(rows.map(r=>[r.g.gid,r.g.name,r.g.schedule.pausedAt,r.due,r.missed.length,r.next,muted.has(r.g.gid)]))+enabled;
+    $('alert-summary').textContent = !api ? 'Browser only' : error ? 'Check alerts' :
+      !enabled ? 'Off' : permission !== 'granted' ? 'Blocked' : 'On · '+pending.length+' queued';
+    const rows=state.groups.filter(g=>g.schedule || g.followUps?.length);
+    const signature=JSON.stringify(rows.map(g=>[g.gid,g.name,muted.has(g.gid)]))+enabled;
     if (signature===prevList) return;
     prevList=signature;
     list.replaceChildren();
-    if (!rows.length) list.append(elem('p','Choose Manage groups, open a group and select Add schedule. Your existing records will stay in place.','hint'));
-    for (const {g,missed,due,next} of rows) {
-      const item=elem('article',null,'alert-group');
-      const line=elem('div',null,'alert-heading');
-      line.append(elem('strong',g.name),button('Edit',()=>{settingsPage('Groups');openGroupDetail(g.gid);}));
-      item.append(line);
-      if (due || missed.length) item.append(elem('p',[due?'Due now':'',missed.length?missed.length+' missed':''].filter(Boolean).join(' · '),'alert-now'));
-      item.append(elem('p',g.schedule.pausedAt?'Paused':next?'Next · '+dateLabel(next):'No further times scheduled'));
-      const bar=elem('div',null,'alert-actions');
-      if (api && enabled && next) {
-        const label=elem('label',null,'check-field');
-        const control=elem('input');
-        control.type='checkbox';
-        control.checked=!muted.has(g.gid);
-        control.addEventListener('change',()=>{
-          const set=new Set(muted);
-          if (control.checked) set.delete(g.gid); else set.add(g.gid);
-          remember(true,set);
-        });
-        label.append(control,'Phone alerts');
-        bar.append(label);
-      }
-      if (!api && next) bar.append(button('Save calendar file',()=>calendar(g)));
-      bar.append(button('Open map',()=>{ setActiveGroup(g.gid); showView('body'); renderAll(); }));
-      item.append(bar);
-      list.append(item);
+    if (!api || !enabled || !rows.length) return;
+    list.append(elem('h3','Phone alerts by group'),elem('p','This setting includes every record and schedule in the group on this phone.','hint'));
+    for (const g of rows) {
+      const control=statusButton(g.name,!muted.has(g.gid),{className:'alert-group'});
+      control.addEventListener('change',()=>{
+        const set=new Set(muted);
+        if (control.checked) set.delete(g.gid); else set.add(g.gid);
+        remember(true,set);
+      });
+      list.append(control);
     }
   }
+  window.reminderMuted = gid => !!api && enabled && muted.has(gid);
+  window.jabbityCalendar = calendar;
   function calendar(g) {
     const now=new Date().toISOString();
     const stamp=iso=>iso.replace(/[-:]/g,'').replace(/\.\d{3}/,'');
@@ -155,7 +130,7 @@
   function fail(message) {
     error=message;
     draw();
-    if ($('view-settings').hidden || state.settings.setPage!=='Reminders') toast('Check your phone alerts',{label:'Review',fn:window.openReminders});
+    if (views.reminders.hidden || !$('alert-options').open) toast('Check your phone alerts',{label:'Review',fn:()=>window.openReminders({alerts:true})});
   }
   function remember(on,set) {
     try { localStorage.setItem(key,JSON.stringify({enabled:on,muted:[...set]})); }
@@ -166,6 +141,7 @@
     }
     enabled=on;
     muted=set;
+    window.refreshReminders?.();
     request(true);
   }
   async function toggleAlerts(askAgain) {
@@ -198,14 +174,9 @@
   function plan() {
     const now=new Date().toISOString();
     const times=new Set();
-    const answers=new Map();
-    for (const o of state.occurrences) {
-      if (!answers.has(o.gid)) answers.set(o.gid,new Set());
-      answers.get(o.gid).add(o.at);
-    }
-    for (const g of state.groups) {
-      if (!g.schedule || muted.has(g.gid)) continue;
-      for (const at of upcomingSlots(g,now,size,answers.get(g.gid)||new Set())) times.add(at);
+    for (const g of reminderSources()) {
+      if (muted.has(g.gid)) continue;
+      for (const at of upcomingSlots(g,now,size)) times.add(at);
     }
     const used = new Set();
     return [...times].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(0,size).map(at=>{
@@ -248,8 +219,10 @@
       // Android can discard the OS alarm while leaving the plugin record behind.
       return !before || (refresh && android) || Number(before.extra?.when)!==n.extra.when || before.extra?.exact!==n.extra.exact;
     });
-    if (add.length && !again) await api.schedule({notifications:add});
     if (again) return;
+    if (add.length) await api.schedule({notifications:add});
+    // Even if another edit arrived mid-write, finish observing this batch
+    // before looking for obsolete iOS requests in the next reconciliation.
     let ids=new Set();
     // iOS may return from schedule before all requests have reached the system queue.
     for (const delay of [0,180,600]) {
@@ -277,10 +250,11 @@
   }
   function saved() {
     // Avoid a bridge round trip on map pans, styling edits and ordinary tab switches.
-    const rows=state.groups.filter(g=>g.schedule);
-    const signature=JSON.stringify([rows.map(g=>[g.gid,g.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null]),state.occurrences]);
+    const rows=reminderSources();
+    const signature=JSON.stringify([rows.map(g=>[g.gid,g.rid,g.mid,g.eid,g.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null]),state.occurrences]);
     if (signature!==lastSignature) {
       lastSignature=signature;
+      window.refreshReminders?.();
       if (api && enabled) request();
       else draw();
     }
@@ -294,6 +268,7 @@
   function resume() {
     clearInterval(timer);
     if (document.hidden) return;
+    window.refreshReminders?.(true);
     request(true);
     timer=setInterval(()=>{
       if (document.hidden) return;
@@ -304,18 +279,18 @@
   document.addEventListener('visibilitychange',resume);
   $('device-recovered').addEventListener('click',()=>{ $('device-recovered').hidden=true; });
   if (api) {
-    api.addListener('localNotificationReceived',()=>{refreshScheduleStrip();request();});
-    api.addListener('localNotificationActionPerformed',event=>{if(event?.actionId!=='dismiss'){route=true;routeWhenReady();}});
+    api.addListener('localNotificationReceived',()=>{refreshScheduleStrip();window.refreshReminders?.(true);request();});
+    api.addListener('localNotificationActionPerformed',event=>{if(event?.actionId!=='dismiss'){route={when:Number(event?.notification?.extra?.when)};routeWhenReady();}});
     device.app.addListener('appStateChange',({isActive})=>{
-      if (isActive) {applyPrivacyCover(false);refreshScheduleStrip();resume();}
-      else if (state.settings.privacyScreen) applyPrivacyCover(true);
+      if (isActive) {refreshScheduleStrip();resume();}
     });
     if (android) device.app.addListener('backButton',()=>{
-      if (appLocked || !$('privacy-cover').hidden) {device.app.minimizeApp();return;}
+      if (appLocked) {device.app.minimizeApp();return;}
       if (!$('info-pop').hidden) {closeInfo();return;}
       if (chooserEl || ['confirm-overlay','modal-overlay','wt-overlay','filter-panel','place-pop','tally-value-pop','menu'].some(id=>!$(id).hidden)) {
         document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return;
       }
+      if (!views.reminders.hidden && window.reminderBack?.()) return;
       if (!views.settings.hidden) {
         if ($('set-search').value) { $('set-search').value='';filterSettings();return; }
         for (const id of ['rl','sty','grp']) if (!$(id+'-detail').closest('[hidden]')) { $(id+'-back').click();return; }

@@ -72,6 +72,7 @@ function slotLimit(sc) {
 }
 
 function lastActionAt(g) {
+  if (g.type === 'reminder') return null;
   let best = -Infinity;
   for (const v of state.events) {
     if (v.gid !== g.gid) continue;
@@ -95,8 +96,21 @@ function scheduleEnded(g, nowIso) {
   return !nextDue(g, nowIso) && !currentDue(g, nowIso);
 }
 
+/* A legacy group has no schedule ID. Its old answers must survive a restart,
+   but must not silently answer a replacement with the same group and time.
+   Independent reminders always have their own changes, never event answers. */
+function scheduleHistoryKey(g) {
+  return JSON.stringify([g.gid, (g.schedule ? g.schedule.sid : g.sid) || null]);
+}
+
+function answersSchedule(g, occurrence) {
+  return g.type !== 'reminder' && g.gid === occurrence.gid
+    && (g.schedule?.sid || null) === (occurrence.sid || null);
+}
+
 function scheduleHandled(g) {
-  return new Set(state.occurrences.filter(o => o.gid === g.gid).map(o => o.at));
+  if (g.type === 'reminder') return new Set();
+  return new Set(state.occurrences.filter(o => answersSchedule(g, o)).map(o => o.at));
 }
 
 function slotsBefore(sc, rep, instant) {
@@ -110,111 +124,218 @@ function scheduleBreak(sc, at) {
   return sc.pauses.find(p => Date.parse(p.from) <= t && t < Date.parse(p.to));
 }
 
-/* Merge the rhythms without duplicate reminders. Staying on the original
-   anchor avoids month-end drift when scheduling several future notifications.
-   Rolling starts one full interval after the latest record. A fixed schedule
-   starts at its anchor, including when that anchor is still in the future. */
-function upcomingSlots(g, nowIso, count = 1, doneSet) {
-  const sc = g && g.schedule;
-  if (!sc?.repeats.length || scheduleStopped(g) || !Number.isFinite(count) || count < 1) return [];
+function scheduleISO(value) {
+  if (typeof value !== 'string' || !/^(?:[+-]\d{6}|\d{4})-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+function reminderClock(g) {
+  const sc = g.schedule;
+  if (sc.anchor !== 'rolling' || g.type === 'reminder') return sc;
+  return { ...sc, startAt: lastActionAt(g) || sc.startAt };
+}
+
+function lastGridIndex(sc, rep, now) {
+  const cutoff = sc.endsOn && Date.parse(sc.endsOn) < Date.parse(now) ? sc.endsOn : now;
+  const count = slotsBy(sc, rep, cutoff);
+  return (sc.anchor === 'rolling' ? count : Math.min(count, slotLimit(sc))) - 1;
+}
+
+// Return the actual duration of the shortest rhythm calling for this slot.
+// Validate the original instant, not its new time. A legitimate final slot
+// can be snoozed until tomorrow, but a removed recurrence cannot reappear.
+function scheduleSlotDuration(clock, at) {
+  if (!at || (clock.endsOn && Date.parse(at) > Date.parse(clock.endsOn))) return null;
+  const rolling = clock.anchor === 'rolling';
+  let duration = Infinity;
+  for (const rep of clock.repeats) {
+    const i = slotsBy(clock, rep, at) - 1;
+    if (i < (rolling ? 1 : 0) || (!rolling && i >= slotLimit(clock))) continue;
+    if (slotAt(clock, rep, i) !== at) continue;
+    const span = Date.parse(slotAt(clock, rep, i + 1)) - Date.parse(at);
+    duration = Math.min(duration, span > 0 ? span : repeatMs(rep));
+  }
+  return Number.isFinite(duration) ? duration : null;
+}
+
+function scheduleChanges(sc) {
+  const changes = new Map();
+  for (const c of sc.changes || []) {
+    const at = scheduleISO(c.at);
+    if (!at || !Jab.def('scheduleChange').fields.kind.values.includes(c.kind)) continue;
+    const shift = c.kind === 'moved' || c.kind === 'snoozed';
+    const to = shift ? scheduleISO(c.to) : null;
+    // A corrupt move must not suppress the underlying reminder.
+    if (shift && !to) continue;
+    changes.set(at, { at, to, kind: c.kind });
+  }
+  return changes;
+}
+
+/* Only the caller saves. One edited row per original instant, even after
+   several snoozes. A manual action does not fabricate an event in the log. */
+function changeReminderInstance(g, at, kind, to = null) {
+  const sc = g?.schedule;
+  const original = scheduleISO(at);
+  if (!sc?.repeats.length || scheduleStopped(g) || !original || !Jab.def('scheduleChange').fields.kind.values.includes(kind)) return false;
+  if (scheduleSlotDuration(reminderClock(g), original) === null || scheduleHandled(g).has(original)) return false;
+  const shift = kind === 'moved' || kind === 'snoozed';
+  const target = scheduleISO(to);
+  if (shift ? !target : to !== null) return false;
+  const changes = sc.changes || [];
+  const index = changes.findIndex(c => scheduleISO(c.at) === original);
+  const prior = changes[index];
+  // A stale button cannot reopen an already completed, ignored or deleted time.
+  // Reopening from history explicitly clears that decision first.
+  if (prior && !prior.to) return false;
+  const effective = prior?.to || original;
+  if (shift && Date.parse(target) === Date.parse(effective)) return false;
+  if (kind === 'snoozed' && Date.parse(target) < Date.parse(effective)) return false;
+  if (index < 0 && (changes.length >= Jab.limits.MAX_OCCURRENCES || scheduleBreak(sc, original))) return false;
+  if (shift && scheduleBreak(sc, target)) return false;
+  const row = { at: original, to: target, kind, changedAt: new Date().toISOString() };
+  if (index < 0) sc.changes = [...changes, row];
+  else sc.changes = changes.map((old, i) => i === index ? row : old);
+  return true;
+}
+
+/* Build bounded windows on either side of now. Jump directly to each
+   rhythm's boundary, merging by original slot to deduplicate overlaps.
+   Changes are scanned separately, so a far-future slot moved to today and a
+   very old slot snoozed to tomorrow both survive the normal window cap. */
+function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = false) {
+  ahead = reminderLimit(ahead);
+  behind = reminderLimit(behind);
+  const result = { upcoming: [], due: [] };
   const now = nowIso || new Date().toISOString();
-  const rolling = sc.anchor === 'rolling';
-  const clock = rolling ? { ...sc, startAt: lastActionAt(g) || sc.startAt } : sc;
-  const limit = rolling ? Infinity : slotLimit(sc);
-  const until = sc.endsOn ? Date.parse(sc.endsOn) : Infinity;
-  const done = rolling ? new Set() : doneSet || scheduleHandled(g);
-  const cursors = sc.repeats.map(rep => {
-    let i = Math.max(rolling ? 1 : 0, slotsBy(clock, rep, now));
-    function advance() {
-      while (i < limit) {
+  const nowMs = Date.parse(now);
+  if ((!ahead && !behind) || !g?.schedule?.repeats.length || !Number.isFinite(nowMs) || scheduleStopped(g)) return result;
+  const clock = reminderClock(g);
+  const rolling = clock.anchor === 'rolling';
+  const min = rolling ? 1 : 0;
+  const max = rolling ? Infinity : slotLimit(clock);
+  const until = clock.endsOn ? Date.parse(clock.endsOn) : Infinity;
+  const done = g.type === 'reminder' ? new Set() : doneSet || scheduleHandled(g);
+  const changes = scheduleChanges(clock);
+  const earlier = new Map(), later = new Map();
+  // On a rolling series only the latest due time is relevant. Clearing it
+  // should not bring back yesterday's reminder.
+  let clearedThrough = -Infinity;
+  for (const rep of clock.repeats) {
+    if (ahead) {
+      let i = Math.max(min, slotsBy(clock, rep, now));
+      for (let found = 0; i < max && found < ahead;) {
         const at = slotAt(clock, rep, i++);
         if (!at || Date.parse(at) > until) break;
-        const pause = scheduleBreak(sc, at);
+        const pause = scheduleBreak(clock, at);
         if (pause) {
           i = Math.max(i, slotsBefore(clock, rep, pause.to));
           continue;
         }
-        if (!done.has(at)) return at;
+        if (done.has(at) || changes.has(at)) continue;
+        later.set(at, { at, when: at, kind: 'scheduled' });
+        found++;
       }
-      return null;
     }
-    return { at: advance(), advance };
-  });
-  const out = [];
-  while (out.length < Math.min(Math.floor(count), Jab.limits.MAX_OCCURRENCES)) {
-    let best = null;
-    for (const c of cursors) {
-      if (c.at && (!best || Date.parse(c.at) < Date.parse(best))) best = c.at;
+    if (!behind) continue;
+    let i = lastGridIndex(clock, rep, now);
+    for (let found = 0; i >= min && found < behind;) {
+      const at = slotAt(clock, rep, i);
+      if (!at) break;
+      const pause = scheduleBreak(clock, at);
+      if (pause || done.has(at) || changes.has(at)) {
+        if (rolling) {
+          const change = changes.get(at);
+          if (!change?.to || Date.parse(change.to) > nowMs) {
+            clearedThrough = Math.max(clearedThrough, Date.parse(at));
+          }
+          break;
+        }
+        i = pause ? Math.min(i - 1, slotsBefore(clock, rep, pause.from) - 1) : i - 1;
+        continue;
+      }
+      const expiry = Date.parse(at) + scheduleGrace(clock, rep, i, at);
+      const old = earlier.get(at);
+      if (!old || expiry < old.expiry) earlier.set(at, { at, when: at, kind: 'scheduled', expiry });
+      if (rolling) break;
+      i--; found++;
     }
-    if (!best) break;
-    out.push(best);
-    for (const c of cursors) if (c.at === best) c.at = c.advance();
   }
-  return out;
+  for (const {at, to, kind} of changes.values()) {
+    if (!to || done.has(at)) continue;
+    const future = Date.parse(to) > nowMs;
+    if (!(future ? ahead : behind) || scheduleBreak(clock, to)) continue;
+    const span = scheduleSlotDuration(clock, at);
+    if (span === null) continue;
+    if (future) later.set(at, { at, when: to, kind });
+    else earlier.set(at, { at, when: to, kind,
+      expiry: Date.parse(to) + Math.round(span * clock.allowance / 100) });
+  }
+  const order = (a, b) => Date.parse(a.when) - Date.parse(b.when) || Date.parse(a.at) - Date.parse(b.at);
+  if (ahead) {
+    const times = [...later.values()].sort(order);
+    // Distinct instances can share one notification time without sharing
+    // their Done, Ignore or Snooze actions in the reminder list.
+    result.upcoming = (uniqueTimes ? times.filter((v, i) => !i || v.when !== times[i - 1].when) : times)
+      .slice(0, ahead);
+  }
+  if (behind) result.due = [...earlier.values()]
+    .filter(row => Date.parse(row.when) > clearedThrough)
+    .sort(order).slice(rolling ? -1 : -behind);
+  return result;
+}
+
+function reminderLimit(n) {
+  return Number.isFinite(n) ? Math.min(Jab.limits.MAX_OCCURRENCES, Math.max(0, Math.floor(n))) : 0;
+}
+
+function reminderInstances(g, nowIso, limit = 60) {
+  const count = reminderLimit(limit);
+  const { upcoming, due } = collectReminderTimes(g, nowIso, count, count);
+  return { upcoming, due: due.map(({ at, when, kind }) => ({ at, when, kind })) };
+}
+
+function upcomingSlots(g, nowIso, count = 1, doneSet) {
+  return collectReminderTimes(g, nowIso, reminderLimit(count), 0, doneSet, true)
+    .upcoming.map(v => v.when);
 }
 
 function nextDue(g, nowIso) {
   return upcomingSlots(g, nowIso, 1)[0] || null;
 }
 
-// Start the scan at the end of the schedule even if it ended years ago.
-function lastGridIndex(sc, rep, now) {
-  const cutoff = sc.endsOn && Date.parse(sc.endsOn) < Date.parse(now) ? sc.endsOn : now;
-  return Math.min(slotsBy(sc, rep, cutoff), slotLimit(sc)) - 1;
-}
-
-// At a shared slot the shortest applicable grace period wins. A slot must
-// never appear as both currently due on one rhythm and missed on another.
 function scheduleExpiry(sc, at) {
-  let expiry = Infinity;
-  for (const rep of sc.repeats) {
-    const i = slotsBy(sc, rep, at) - 1;
-    if (i >= 0 && i < slotLimit(sc) && slotAt(sc, rep, i) === at) {
-      expiry = Math.min(expiry, Date.parse(at) + scheduleGrace(sc, rep, i, at));
-    }
-  }
-  return expiry;
+  const change = sc.changes?.find(c => c.to === at || c.at === at);
+  const span = scheduleSlotDuration(sc, change?.at || at);
+  return span === null ? Infinity : Date.parse(change?.to || at) + Math.round(span * sc.allowance / 100);
 }
 
-// A just-due slot is distinct from the next one and from a missed one.
-// Only show a slot that an entry made right now could answer.
-function currentDue(g, nowIso, doneSet) {
-  if (scheduleStopped(g)) return null;
-  const now = nowIso || new Date().toISOString();
-  const at = slotAnswered(g, now);
-  if (!at || (doneSet || scheduleHandled(g)).has(at)) return null;
-  return Date.parse(now) <= scheduleExpiry(g.schedule, at) ? at : null;
-}
-
-/* Scan backwards per rhythm, then take the newest unique slots across all
-   rhythms. Previously the first rhythm could fill the whole queue on its own. */
-function missedFor(g, nowIso, doneIn) {
-  const sc = g && g.schedule;
-  if (!sc || sc.anchor !== 'grid' || sc.neverAsk || scheduleStopped(g)) return [];
+function mapScheduleTimes(g, nowIso, doneSet, needNext = false) {
   const now = nowIso || new Date().toISOString();
   const nowMs = Date.parse(now);
-  const done = doneIn ? (doneIn.get(g.gid) || new Set()) : scheduleHandled(g);
-  const seen = new Set();
-  const cap = Jab.limits.MAX_MISSED_SHOWN;
-  for (const rep of sc.repeats) {
-    let i = lastGridIndex(sc, rep, now);
-    let looked = 0, found = 0;
-    while (i >= 0 && found < cap && looked++ < Jab.limits.MAX_MISSED_SCAN) {
-      const slot = slotAt(sc, rep, i);
-      if (!slot) break;
-      const pause = scheduleBreak(sc, slot);
-      if (pause) {
-        i = Math.min(i - 1, slotsBefore(sc, rep, pause.from) - 1);
-        continue;
-      }
-      if (!done.has(slot) && Date.parse(slot) + scheduleGrace(sc, rep, i, slot) < nowMs) {
-        seen.add(slot);
-        found++;
-      }
-      i--;
-    }
-  }
-  return [...seen].sort((a, b) => Date.parse(a) - Date.parse(b)).slice(-cap);
+  const max = Jab.limits.MAX_MISSED_SHOWN;
+  const { upcoming, due } = collectReminderTimes(g, now, needNext ? 1 : 0, max + 1, doneSet);
+  const active = due.filter(v => v.expiry >= nowMs);
+  const dueInstance = active[active.length - 1] || null;
+  const missedInstances = !g?.schedule || g.schedule.neverAsk || g.schedule.anchor === 'rolling'
+    ? [] : due.filter(v => v.expiry < nowMs).slice(-max);
+  return {
+    g, due: dueInstance?.when || null, dueInstance, expiry: dueInstance?.expiry ?? Infinity,
+    missed: missedInstances.map(v => v.when), missedInstances, next: upcoming[0]?.when || null
+  };
+}
+
+function currentDue(g, nowIso, doneSet) {
+  if (!g?.schedule || scheduleStopped(g)) return null;
+  return mapScheduleTimes(g, nowIso, doneSet).due;
+}
+
+function missedFor(g, nowIso, doneIn) {
+  const sc = g?.schedule;
+  if (!sc || sc.anchor !== 'grid' || sc.neverAsk || scheduleStopped(g)) return [];
+  const done = doneIn ? doneIn.get(scheduleHistoryKey(g)) || (!sc.sid && doneIn.get(g.gid)) || new Set() : null;
+  return mapScheduleTimes(g, nowIso, done).missed;
 }
 
 /* WRITING DOWN WHAT HAPPENED TO A SLOT. Actioned or ignored, and the record it made. A slot can
@@ -227,10 +348,10 @@ function missedFor(g, nowIso, doneIn) {
    BACKWARD over a bounded window now, so an ancient handled slot falls out of consideration by
    TIME and never needs evicting; the cap refuses instead of forgetting, and says so. */
 function handleOccurrence(g, atIso, how, eid) {
-  if (!g || !atIso) return null;
+  if (!g || g.type === 'reminder' || !atIso) return null;
   if (!Number.isFinite(Date.parse(atIso))) return null;
   atIso = new Date(atIso).toISOString();
-  const already = state.occurrences.find(o => o.gid === g.gid && o.at === atIso);
+  const already = state.occurrences.find(o => answersSchedule(g, o) && o.at === atIso);
   if (already) return already;
   if (state.occurrences.length >= Jab.limits.MAX_OCCURRENCES) {
     noteTrim('a schedule has reached ' + Jab.limits.MAX_OCCURRENCES + ' handled occurrences');
@@ -238,7 +359,7 @@ function handleOccurrence(g, atIso, how, eid) {
   }
   const o = Jab.clean('occurrence', {
     oid: 'o-' + Math.random().toString(36).slice(2, 9),
-    gid: g.gid, at: atIso,
+    gid: g.gid, sid: g.schedule?.sid, at: atIso,
     handled: Jab.vocab.HANDLED.includes(how) ? how : 'ignored',
     eid: eid || null
   });
@@ -283,67 +404,65 @@ function allowanceText(sc) {
   return spanText(scheduleGrace(sc, rep, i, slotAt(sc, rep, i)));
 }
 
-/* Build the strip in priority order, including groups with only a current slot. */
-function schedGroups(nowIso) {
+/* Build the strip in priority order. Independent reminders may be supplied by
+   the caller; they never consult the parent group's recorded events. */
+function schedGroups(nowIso, groups = state.groups) {
   const now = nowIso || new Date().toISOString();
-  /* ONE pass over the occurrences for the whole strip. missedFor scanned the entire list once
-     per scheduled group, so a store with sixty schedules paid sixty full scans on every marker
-     tap - and renderAll runs on every marker tap. */
   const doneAll = new Map();
   for (const o of state.occurrences) {
-    if (!doneAll.has(o.gid)) doneAll.set(o.gid, new Set());
-    doneAll.get(o.gid).add(o.at);
+    const key = scheduleHistoryKey(o);
+    if (!doneAll.has(key)) doneAll.set(key, new Set());
+    doneAll.get(key).add(o.at);
   }
   const out = [];
-  for (const g of state.groups) {
-    if (!g.schedule) continue;
-    /* A STOPPED SCHEDULE IS NOT DUE ANYTHING, so the strip - which is for what is owed - has
-       nothing to show for it. It used to be listed, which meant "the course is finished" was
-       re-announced on every repaint forever and the strip could never collapse again; and
-       because its next is null, it also sorted to the FRONT and suppressed the timing line of
-       whichever group actually had something coming. The standing fact lives on the group's
-       own card, which already states it. */
-    if (scheduleStopped(g)) continue;
-    const done = doneAll.get(g.gid) || new Set();
-    const missed = missedFor(g, now, doneAll);
-    const next = upcomingSlots(g, now, 1, done)[0] || null;
-    const due = currentDue(g, now, done);
-    if (!missed.length && !next && !due) continue;
-    out.push({ g, missed, next, due });
+  for (const g of groups) {
+    if (!g.schedule || scheduleStopped(g)) continue;
+    const done = doneAll.get(scheduleHistoryKey(g)) || new Set();
+    const row = mapScheduleTimes(g, now, done, true);
+    if (row.missed.length || row.next || row.due) out.push(row);
   }
-  // A current slot needs attention before an older backlog or tomorrow's slot.
   out.sort((a, b) => Number(!!b.due) - Number(!!a.due)
     || b.missed.length - a.missed.length
     || (a.next ? Date.parse(a.next) : Infinity) - (b.next ? Date.parse(b.next) : Infinity));
   return out;
 }
 
-/* Match the latest valid grid time in its interval. An ended schedule must
-   not keep adding occurrences forever. Use the real next boundary so a late
-   entry on a 31-day month or 25-hour day still matches its correct slot. */
+/* A record answers the latest effective time within its original interval.
+   Return the ORIGINAL slot so a moved or snoozed reminder stays answered
+   when its effective time differs from its position on the underlying grid.
+   Do not filter by existing event answers. Editing a record must still find
+   the slot it originally answered. */
 function slotAnswered(g, atIso) {
-  const sc = g && g.schedule;
-  if (!sc || sc.anchor !== 'grid' || !sc.repeats.length) return null;
-  if (sc.pausedAt && Date.parse(atIso) >= Date.parse(sc.pausedAt)) return null;
-  let best = null;
+  const sc = g?.schedule;
+  const eventMs = Date.parse(atIso);
+  if (!sc?.repeats.length || g.type === 'reminder' || sc.anchor !== 'grid' || !Number.isFinite(eventMs)) return null;
+  if (sc.pausedAt && eventMs >= Date.parse(sc.pausedAt)) return null;
+  if (scheduleBreak(sc, atIso)) return null;
+  const changes = scheduleChanges(sc);
+  let best = null, latest = -Infinity;
   for (const rep of sc.repeats) {
     const i = slotsBy(sc, rep, atIso) - 1;
     if (i < 0 || i >= slotLimit(sc)) continue;
     const slot = slotAt(sc, rep, i);
-    if (!slot || (sc.endsOn && Date.parse(slot) > Date.parse(sc.endsOn))) continue;
-    if (scheduleBreak(sc, slot)) continue;
-    if (!best || Date.parse(slot) > Date.parse(best)) best = slot;
+    if (!slot || changes.has(slot) || scheduleBreak(sc, slot)) continue;
+    const when = Date.parse(slot);
+    if (sc.endsOn && when > Date.parse(sc.endsOn)) continue;
+    if (when > latest) { best = slot; latest = when; }
+  }
+  for (const { at, to } of changes.values()) {
+    if (!to || scheduleBreak(sc, to)) continue;
+    const when = Date.parse(to);
+    if (when > eventMs || when < latest) continue;
+    const span = scheduleSlotDuration(sc, at);
+    if (span === null || eventMs - when >= span) continue;
+    if (when > latest || Date.parse(at) < Date.parse(best)) { best = at; latest = when; }
   }
   return best;
 }
 
-/* RECORDING SATISFIES THE SCHEDULE. Called wherever a record is made, so the queue answers to
-   what the user DID rather than only to what they pressed on a strip. Without this the feature
-   failed at its own purpose: the queue counted up while the user kept every appointment. */
 function satisfySchedule(gid, atIso, eid) {
   const g = groupById(gid);
-  if (!g || !g.schedule) return null;
+  if (!g?.schedule || g.type === 'reminder') return null;
   const slot = slotAnswered(g, atIso);
-  if (!slot) return null;
-  return handleOccurrence(g, slot, 'actioned', eid || null);
+  return slot ? handleOccurrence(g, slot, 'actioned', eid || null) : null;
 }

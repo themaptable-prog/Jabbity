@@ -88,6 +88,7 @@ function snapNow() {
        were: undoing a placement kept its event, pointing at a marker that no longer existed, and
        undoing a delete brought the marker back with nothing attached. An event is a record in its
        own right, so the stack has to hold it exactly as it holds markers and groups. */
+    // Groups own their primary schedule, follow-ups and changes to individual times.
     e: state.entries, g: state.groups, y: state.styles, l: state.rules, v: state.events,
     /* snapNow is also the CHANGE DETECTOR - it compares serialised text - so a collection
        left out of it means handling an occurrence is not a change and pushes no undo step */
@@ -123,7 +124,7 @@ function applyHistory(from, to) {
     const o = JSON.parse(from[from.length - 1]);
     target = decodeRecords({ entries: o.e, groups: o.g, rules: o.l, styles: o.y, events: o.v, occurrences: o.o });
     target.schema = SCHEMA;
-    target.settings = o.p ? restoreSettings(o.p, current.settings) : { ...current.settings };
+    target.settings = o.p ? restoreSettings(o.p, current.settings) : JSON.parse(JSON.stringify(current.settings));
     target.settings.activeGid = typeof o.a === 'string' ? o.a : null;
     target.settings.activeSetGid = typeof o.s === 'string' ? o.s : null;
     reverse = o.p ? snapshotWithSettings(histSnap, current.settings) : histSnap;

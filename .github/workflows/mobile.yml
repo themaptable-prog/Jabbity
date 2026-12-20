@@ -39,14 +39,23 @@ jobs:
       - run: npm test
 
   android:
-    name: Build Android APK
-    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.build, 'Android')
+    name: Build Android ${{ inputs.build == 'Android release' && 'release' || 'preview' }} APK
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+       (inputs.build == 'Android preview' || inputs.build == 'Android release'))
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       BUILD_NUMBER: ${{ github.run_number }}
+      VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.build == 'Android release' && 'Release' || 'Preview' }}
     steps:
+      - name: Require the default branch for a release
+        if: env.VARIANT == 'Release' && (github.ref_name != github.event.repository.default_branch || github.ref_type != 'branch')
+        run: |
+          echo "::error::Choose the default branch when starting an Android release."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -60,46 +69,48 @@ jobs:
           java-version: 21
       - name: Prepare Android SDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ||
+                ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
+          fi
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
       - run: npm ci && npm run android
       - name: Assemble
-        env:
-          VARIANT: ${{ inputs.build }}
         run: |
           cd android
           chmod +x gradlew
-          if [[ "$VARIANT" == "Android release" ]]; then
+          if [[ "$VARIANT" == "Release" ]]; then
             ./gradlew --no-daemon :app:assembleRelease
           else
             ./gradlew --no-daemon :app:assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../Jabbity-Preview.apk
           fi
       - name: Sign release on the default branch
-        if: inputs.build == 'Android release' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        if: github.event_name == 'workflow_dispatch' && env.VARIANT == 'Release' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
         env:
           JABBITY_KEYSTORE_BASE64: ${{ secrets.JABBITY_KEYSTORE_BASE64 }}
           JABBITY_KEYSTORE_PASSWORD: ${{ secrets.JABBITY_KEYSTORE_PASSWORD }}
         run: bash tools/sign-android.sh
       - name: Verify and checksum
         run: |
-          if ! compgen -G 'Jabbity-*.apk' >/dev/null; then
-            echo "Run the release build on the default branch." >&2
-            exit 1
-          fi
-          apksigner verify --verbose --print-certs Jabbity-*.apk
-          sha256sum Jabbity-*.apk > SHA256SUMS.txt
+          apk="Jabbity-${VARIANT}.apk"
+          apksigner verify --verbose --print-certs "$apk"
+          zipalign -c -P 16 4 "$apk"
+          sha256sum "$apk" > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Jabbity-${{ inputs.build }}-${{ github.run_number }}
+          name: Jabbity-Android-${{ env.VARIANT }}-${{ github.run_number }}
           if-no-files-found: error
           path: |
-            Jabbity-*.apk
+            Jabbity-${{ env.VARIANT }}.apk
             SHA256SUMS.txt
 
   iphone:
     name: Build iPhone simulator app
-    if: github.event_name == 'workflow_dispatch' && inputs.build == 'iPhone simulator'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.build == 'iPhone simulator')
     needs: verify
     runs-on: macos-26
     timeout-minutes: 35

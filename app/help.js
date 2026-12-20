@@ -169,7 +169,7 @@ Object.assign(INFO, {
   'tools': 'Four lenses over the same log.\n' +
     '**Search** \u2014 one box, shared with History: typing here narrows both the ladder and the History list, and the text stays there when you switch pages.\n' +
     '**Filter** \u2014 narrows what is shown by date, group, label and more.\n' +
-    '**Heat** \u2014 press to cycle five settings: none, active (markers not archived), selected (only what you have ticked in History), historical (only archived markers), all. Warm areas are where markers overlap.\n' +
+    '**Heat** \u2014 press to cycle five settings: none, active (markers not archived), selected (only the markers selected in History), historical (only archived markers), all. Warm areas are where markers overlap.\n' +
     '**Measure** \u2014 press once for a line, again for a circle, again to switch it off. The line counts the markers either side of it; the circle counts what is inside and outside.\n' +
     '**Replay** \u2014 plays the log back over time. Its group picker is its own: hiding a group on the bar above does not narrow a replay.\n' +
     'Opening the heat map closes replay, and measuring closes the ladder drawer \u2014 one lens at a time.',
@@ -184,7 +184,7 @@ Object.assign(INFO, {
   'grp-defaults': 'The label every marker in this group shows when it has none of its own \u2014 blank means none, and it appears on the map only while Show on each marker \u2192 Label is on.\n' +
     'Everything about how these markers LOOK is the style above, which is shared: change it and every group wearing it changes with it.',
 
-  'ph-groups': 'A **Series** records a new spot each time you tap the map. A **Circuit** rotates through sites in order. A **Countdown** has a set number of uses. A **Tally** counts amounts when you tap an existing marker.\nOpen a group to edit it or add a schedule. You can also select “with a schedule” before creating a group. Review the times and phone alert options in Settings → Reminders.',
+  'ph-groups': 'A **Series** records a new spot each time you tap the map. A **Circuit** rotates through sites in order. A **Countdown** has a set number of uses. A **Tally** counts amounts when you tap an existing marker.\nOpen a group to edit it or add a schedule. You can also select “with a schedule” before creating a group. Review the times and phone alert options in Reminders.',
 
   'grp-tally': 'How much one tap on this group\u2019s markers records, and the wording stamped on every event.\n' +
     'A single marker can carry an amount of its own, so one group can hold a 200 marker and a 50 marker; set here the amount you tap most often. This field only seeds new markers \u2014 changing it does not touch a marker already placed.',
@@ -193,7 +193,7 @@ Object.assign(INFO, {
   'grp-follow': 'The pulsing ring points to the next site in the circuit. The dotted ring marks the previous site. Tap the next site to record it. A loop is one pass through the sites in order.',
 
   /* ---- settings: markers ---- */
-  'ph-quick': 'The choices offered on the popup when a marker is placed. Ticked ones appear; the first three show before \u201cMore times\u201d.\n' +
+  'ph-quick': 'The choices offered on the popup when a marker is placed. Turn on the choices you want to see. The first three appear before \u201cMore times\u201d.\n' +
     'Days is how far from today: 0 today, -1 yesterday, +1 tomorrow, out to 100 either way.',
 
   'ph-anim': 'Every animation in the app, so you know what moves and where. One control governs them all; on System, a device asking for reduced motion wins.',

@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="css/navigation.css">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/reminders.css">
+<link rel="stylesheet" href="css/record-reminders.css">
+<link rel="stylesheet" href="css/toggles.css">
 </head>
 <body>
 
@@ -26,6 +28,7 @@
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab active" id="tab-body" data-view="body" role="tab" aria-controls="view-body" aria-selected="true" tabindex="0">Body</button>
     <button class="tab" id="tab-history" data-view="history" role="tab" aria-controls="view-history" aria-selected="false" tabindex="-1">History</button>
+    <button class="tab" id="tab-reminders" data-view="reminders" role="tab" aria-controls="view-reminders" aria-selected="false" tabindex="-1">Reminders</button>
     <button class="tab" id="tab-reports" data-view="reports" role="tab" aria-controls="view-reports" aria-selected="false" tabindex="-1">Reports</button>
     <button class="tab" id="tab-settings" data-view="settings" role="tab" aria-controls="view-settings" aria-selected="false" tabindex="-1">Settings</button>
   </nav>
@@ -115,12 +118,12 @@
           </select>
         </div>
         <div class="rb-row">
-          <label class="check-field replay-arch"><input type="checkbox" id="replay-arch"> archived</label>
-          <button id="replay-groups" class="btn small" aria-haspopup="true" aria-expanded="false">All groups</button>
+          <button type="button" data-status aria-pressed="false" class="replay-arch" id="replay-arch">Archived</button>
+          <button id="replay-groups" class="btn small" aria-controls="replay-gpop" aria-expanded="false">All groups</button>
           <span id="replay-when" class="replay-when"></span>
           <button id="replay-close" class="btn small" aria-label="Close replay">&#215;</button>
         </div>
-        <div id="replay-gpop" class="replay-gpop" hidden></div>
+        <div id="replay-gpop" class="replay-gpop" role="group" aria-label="Replay groups" hidden></div>
       </div>
       <div id="move-banner" class="move-banner" hidden>
         <span id="move-banner-text">Tap the new spot for this marker</span>
@@ -288,6 +291,14 @@
   </section>
 
   <!-- ================= REPORTS VIEW (IDEA-28 + 33) ================= -->
+  <section id="view-reminders" class="view" role="tabpanel" aria-labelledby="tab-reminders" hidden>
+    <div id="reminders">
+      <div class="agenda-head"><h2>Reminders</h2><button id="reminder-add" class="btn primary">+ Reminder</button></div>
+      <details id="alert-options"><summary>Phone alerts <span id="alert-summary"></span></summary><div id="alert-mount"></div></details>
+      <div id="agenda"></div>
+    </div>
+  </section>
+
   <section id="view-reports" class="view" role="tabpanel" aria-labelledby="tab-reports" hidden>
     <div class="report-toolbar">
       <h2 class="panel-title" style="margin:0">Reports</h2>
@@ -345,7 +356,7 @@
           </select>
         </label>
         <button id="rep-csv" class="btn" type="button">CSV</button>
-        <label class="check-field"><input type="checkbox" id="rep-csv-events" checked> with event rows</label>
+        <button type="button" data-status aria-pressed="true" id="rep-csv-events">Include event rows</button>
         <select id="rep-csv-split" class="btn small" aria-label="Split the CSV">
           <option value="none" selected>One file</option>
           <option value="group">One per group</option>
@@ -379,8 +390,7 @@
         <button type="button" id="grp-new-circuit" class="btn small">+ Circuit</button>
         <button type="button" id="grp-new-countdown" class="btn small">+ Countdown</button>
         <button type="button" id="grp-new-tally" class="btn small">+ Tally group</button>
-        <label class="check-field"><input type="checkbox" id="grp-new-sched">
-          with a schedule</label>
+        <button type="button" data-status aria-pressed="false" id="grp-new-sched">With a schedule</button>
       </div>
     <div id="grp-list" class="grp-list"></div>
     <!-- one group at a time, opened from the list above. The list is for finding a group; this
@@ -395,7 +405,7 @@
 
 
     <h2 class="panel-title" id="ph-reminders">Reminders</h2>
-    <div id="reminders"></div>
+    <button id="reminder-settings-link" class="btn">Reminders &amp; phone alerts</button>
     <h2 class="panel-title" id="ph-styles">Styles</h2>
     <p class="hint">Choose a style to edit. Changes apply to every group and marker using it.</p>
     <div class="new-group-row" id="sty-new-row">
@@ -422,17 +432,16 @@
             <option value="single">Single rule</option>
           </select></label>
       </div>
-      <label class="check-field"><input type="checkbox" id="sty-incycle">
-        Offer this style to new groups</label>
-      <!-- Hu 2026-08-26: which group types this style FITS. Nothing ticked means open to all -
-           the pickers offer it everywhere; ticks narrow it to those types. -->
+      <button type="button" data-status aria-pressed="false" id="sty-incycle">Offer this style to new groups</button>
+      <!-- Hu 2026-08-26: which group types this style FITS. All off means open to all -
+           the pickers offer it everywhere. Turn types on to narrow the choice. -->
       <div class="grp-row sty-fits-row" id="sty-fits" role="group" aria-label="Which group types this style fits">
         <span class="grp-status">Fits</span>
-        <label class="check-field"><input type="checkbox" data-fit="series"> Series</label>
-        <label class="check-field"><input type="checkbox" data-fit="circuit"> Circuits</label>
-        <label class="check-field"><input type="checkbox" data-fit="countdown"> Countdowns</label>
-        <label class="check-field"><input type="checkbox" data-fit="tally"> Tallies</label>
-        <span class="grp-status" id="sty-fits-note">Leave all unticked for any group</span>
+        <button type="button" data-status aria-pressed="false" data-fit="series">Series</button>
+        <button type="button" data-status aria-pressed="false" data-fit="circuit">Circuits</button>
+        <button type="button" data-status aria-pressed="false" data-fit="countdown">Countdowns</button>
+        <button type="button" data-status aria-pressed="false" data-fit="tally">Tallies</button>
+        <span class="grp-status" id="sty-fits-note">Leave all off for any group</span>
       </div>
       <div id="sty-detail-body"></div>
       <div class="grp-row">
@@ -522,9 +531,9 @@
 
     <h2 class="panel-title" id="show-each-head">Show on each marker</h2>
     <div role="group" aria-labelledby="show-each-head">
-    <label class="check-field"><input type="checkbox" id="opt-label"> Label</label>
-    <label class="check-field"><input type="checkbox" id="opt-date"> Date</label>
-    <label class="check-field"><input type="checkbox" id="opt-time"> Time</label>
+    <button type="button" data-status aria-pressed="false" id="opt-label">Label</button>
+    <button type="button" data-status aria-pressed="false" id="opt-date">Date</button>
+    <button type="button" data-status aria-pressed="false" id="opt-time">Time</button>
     </div>
 
     <h2 class="panel-title" id="ph-reset-defaults">Start afresh</h2>
@@ -538,8 +547,7 @@
     <div id="set-slop" role="group" aria-labelledby="set-slop-label"></div>
     <!-- Hu 2026-08-26: a circuit draws ONE ring, the next site. The last-used site is a second,
          optional ring - this is the app-wide default; each circuit's card can overrule it. -->
-    <label class="check-field"><input type="checkbox" id="opt-circuit-showlast">
-      Circuits also mark the last-used site</label>
+    <button type="button" data-status aria-pressed="false" id="opt-circuit-showlast">Circuits also mark the last-used site</button>
 
     <h2 class="panel-title" id="ph-quick">Quick times</h2>
     <div id="qt-list" class="qt-list"></div>
@@ -562,9 +570,9 @@
       <button class="option-card" data-t="ocean">Ocean</button>
     </div>
     <h2 class="panel-title" id="ph-figure">The figure</h2>
-    <label class="check-field"><input type="checkbox" id="opt-refnavel"> Belly button on the front figure</label>
-    <label class="check-field"><input type="checkbox" id="opt-refnipples"> Nipples on the front figure</label>
-    <label class="check-field"><input type="checkbox" id="opt-showheight"> Show the figure&#8217;s height on the body page</label>
+    <button type="button" data-status aria-pressed="false" id="opt-refnavel">Belly button on the front figure</button>
+    <button type="button" data-status aria-pressed="false" id="opt-refnipples">Nipples on the front figure</button>
+    <button type="button" data-status aria-pressed="false" id="opt-showheight">Show the figure&#8217;s height on the body page</button>
 
     <h2 class="panel-title" id="ph-access">Accessibility</h2>
     <span class="field-label" id="sc-label">Interface scale</span>
@@ -579,7 +587,7 @@
       <button id="hm-right">Right thumb</button>
     </div>
 
-    <label class="check-field"><input type="checkbox" id="opt-reading"> Reading comfort &mdash; wider letter and word spacing, taller lines</label>
+    <button type="button" data-status aria-pressed="false" id="opt-reading">Reading comfort &mdash; wider letter and word spacing, taller lines</button>
 
 
     <h2 class="panel-title" id="ph-anim">Animations</h2>
@@ -604,7 +612,6 @@
       <button class="option-card" id="pc-set">Set a passcode…</button>
       <button class="option-card" id="pc-remove" hidden>Remove the passcode…</button>
     </div>
-    <label class="check-field"><input type="checkbox" id="pv-screen"> Cover the app when it loses focus</label>
     <p class="about-text muted">The passcode is a screen, not encryption — the log itself stays readable in this browser’s storage and in any backup file. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same. The cover hides the app from a glance when you switch away; what the system shows in its own task switcher is up to the system.</p>
 
     <h2 class="panel-title" id="ph-yourdata">Your data</h2>
@@ -631,7 +638,7 @@
     </p>
 
     <h2 class="panel-title" id="ph-autobackup">Automatic backup</h2>
-    <label class="check-field"><input type="checkbox" id="auto-on"> Keep a backup up to date automatically</label>
+    <button type="button" data-status aria-pressed="false" id="auto-on">Keep a backup up to date automatically</button>
     <p class="hint">
       When this is on, Jabbity saves a copy after every change to a marker and whenever you switch
       views. It keeps a <strong>safety copy</strong> of its own on this device, and can also write
@@ -645,7 +652,7 @@
     <p class="about-text muted" id="auto-status"></p>
     <div id="auto-list" class="copy-list"></div>
     <p id="auto-list-note" class="hint" hidden>Dated copies appear here once the first automatic save has run — one per day, the last few kept.</p>
-    <label class="check-field"><input type="checkbox" id="remind-on"> Remind me to back up</label>
+    <button type="button" data-status aria-pressed="false" id="remind-on">Remind me to back up</button>
     <div class="colour-row">
       <label class="colour-field"><span>after this many days</span><input type="number" id="remind-days" min="1" max="365" step="1" style="width:5em"></label>
     </div>
@@ -691,8 +698,8 @@
   <div class="fp-row"><label class="field"><span>Time from</span><input type="time" id="fp-tfrom"></label>
   <label class="field"><span>Time to</span><input type="time" id="fp-tto"></label></div>
   <div class="fp-row">
-    <label class="check-field"><input type="checkbox" id="fp-active" checked> active</label>
-    <label class="check-field"><input type="checkbox" id="fp-arch" checked> archived</label>
+    <button type="button" data-status aria-pressed="true" id="fp-active">Active</button>
+    <button type="button" data-status aria-pressed="true" id="fp-arch">Archived</button>
   </div>
   <div class="fp-row"><span class="hint" style="margin:0">Groups</span></div>
   <div id="fp-groups" class="fp-groups"></div>
@@ -700,7 +707,7 @@
        aligned, Clear all immediately to its left. -->
   <div class="fp-row" id="fp-save-row" hidden>
     <input type="text" id="fp-view-name" placeholder="Name this view" maxlength="30">
-    <label class="check-field"><input type="checkbox" id="fp-view-default"> open with this</label>
+    <button type="button" data-status aria-pressed="false" id="fp-view-default">Open with this view</button>
     <span class="spacer"></span>
     <button class="btn small" id="fp-clear">Clear all</button>
     <button class="btn small primary" id="fp-view-save">Save</button>
@@ -791,7 +798,7 @@
            that the omission was not a deletion. It sits with the style block because a marker's
            number is drawn BY its style - the rules decide whether a number appears at all, and
            this decides which number it would be. -->
-      <label class="check-field"><input type="checkbox" id="f-pin"> Lock its number (<code id="f-pin-num">&ndash;</code>) so no other marker takes it</label>
+      <button type="button" data-status aria-pressed="false" id="f-pin">Lock its number (<code id="f-pin-num">&ndash;</code>) so no other marker takes it</button>
 
       <!-- SIZE. A value, and whether that value is fixed or a FACTOR applied to whatever the
            winning rule gives - so a marker set half again as big stays half again as big when
@@ -799,7 +806,7 @@
            TWO ROWS, as Hu's list has them: the slider and its number get the width to themselves,
            and the two controls that say what that number MEANS sit beneath. All three on one flex
            row put a slider, a select and a button across the width of a phone. -->
-      <label class="check-field"><input type="checkbox" id="f-size-own"> Give this marker its own size</label>
+      <button type="button" data-status aria-pressed="false" id="f-size-own">Give this marker its own size</button>
       <div class="field-row">
         <div id="f-size"></div>
       </div>
@@ -835,7 +842,7 @@
       </div>
       <p class="hint">Leave X and Y empty to log an entry with no spot yet &mdash; you can place it on the map later.</p>
 
-      <label class="check-field"><input type="checkbox" id="f-archived"> Archived</label>
+      <button type="button" data-status aria-pressed="false" id="f-archived">Archived</button>
       <label class="field"><span>ID</span><code id="f-id" class="ro-id"></code></label>
 
       <div class="card-actions">
@@ -896,15 +903,11 @@
   </div>
 </div>
 
-<!-- IDEA-63: the privacy cover -->
-<div id="privacy-cover" class="privacy-cover" hidden>
-  <img src="assets/icon.svg" alt="" width="56" height="56">
-</div>
-
 <!-- IDEA-58: the one-handed bottom bar -->
 <div id="hand-bar" class="hand-bar" hidden>
   <button data-hb="body" class="btn small">Body</button>
   <button data-hb="history" class="btn small">History</button>
+  <button data-hb="reminders" class="btn small">Reminders</button>
   <button data-hb="reports" class="btn small">Reports</button>
   <button data-hb="settings" class="btn small">Set</button>
   <button id="hb-side" class="btn small">F/B</button>
@@ -964,6 +967,8 @@
 <script defer src="app/base.js"></script>
 
 <script defer src="app/dom.js"></script>
+
+<script defer src="app/toggles.js"></script>
 
 <script defer src="app/notify.js"></script>
 
@@ -1041,8 +1046,12 @@
 
 <script defer src="app/settings.js"></script>
 
+<script defer src="app/reminder-model.js"></script>
+<script defer src="app/record-reminders.js"></script>
 <script defer src="app.js"></script>
 <script defer src="app/navigation.js"></script>
+<script defer src="app/reminder-editor.js"></script>
+<script defer src="app/agenda.js"></script>
 <script defer src="app/reminders.js"></script>
 
 </body>

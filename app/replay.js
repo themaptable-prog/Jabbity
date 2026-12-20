@@ -101,38 +101,44 @@ const replayLast = () => replay.steps.length - 1;
 
 const replayInterval = () => Math.max(60, Math.round(REPLAY_STEP_MS / (replay.rate || 1)));
 
-/* the replay bar's own group picker */
-function renderReplayGroups() {
+function updateReplayGroupName() {
   const btn = $('replay-groups');
-  const pop = $('replay-gpop');
   const names = replay.gids.map(gid => (groupById(gid) || {}).name).filter(Boolean);
   btn.textContent = !names.length ? 'All groups' : (names.length === 1 ? names[0] : names.length + ' groups');
+}
+
+/* The buttons keep focus while a filter change rebuilds the timeline. */
+function renderReplayGroups() {
+  updateReplayGroupName();
+  const pop = $('replay-gpop');
   pop.textContent = '';
+  const help = document.createElement('p');
+  help.className = 'hint';
+  help.textContent = 'Leave all off to replay every group.';
+  pop.appendChild(help);
   const addG = (gid, name) => {
-    const lab = document.createElement('label');
-    lab.className = 'check-field';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = replay.gids.includes(gid);
+    const cb = statusButton(name, replay.gids.includes(gid));
     cb.addEventListener('change', () => {
       if (cb.checked) replay.gids.push(gid);
       else replay.gids = replay.gids.filter(g => g !== gid);
-      renderReplayGroups();
-      // the step list belongs to the chosen pool, exactly as the archived toggle does it
-      if (replay.on) { const keep = replay.gids.slice(); replayClose(); replay.gids = keep; replayOpen(); }
-      else renderStage();
+      updateReplayGroupName();
+      if (replay.on) replayOpen();
     });
-    lab.append(cb, document.createTextNode(' ' + name));
-    pop.appendChild(lab);
+    pop.appendChild(cb);
   };
   state.groups.forEach(g => addG(g.gid, g.name));
 }
 
 function replayOpen() {
   const steps = replaySteps();
-  /* the body class went on BEFORE this check, so a bounce off "Nothing to replay" left the page
-     styled as though a replay were running - the footbar stayed lifted with no bar under it */
-  if (!steps.length) { toast('Nothing to replay'); return; }
+  // An empty selection must leave the filters reachable, even on the next
+  // visit. Otherwise selecting an empty group locks the user out of replay.
+  if (!replay.on && !steps.length && !state.entries.some(e => e.x !== null)) {
+    toast('No placed markers to replay');
+    return;
+  }
+  if (replay.playing) replayPause();
+  updateReplayGroupName();
   document.body.classList.add('replay-on');
   // DEBT-01 follow-up: the stage is inert during a replay, so a placement left pending would
   // sit behind a banner telling you to tap a body that will not answer
@@ -153,6 +159,8 @@ function replayClose() {
   replay.on = false; replay.playing = false;
   clearInterval(replay.timer); replay.timer = null;
   replay.steps = []; replay.firstIdx = new Map(); replay.i = 0;
+  $('replay-gpop').hidden = true;
+  $('replay-groups').setAttribute('aria-expanded', 'false');
   setHidden($('replay-bar'), true);
   renderStage(); renderLadder();
 }
@@ -191,7 +199,7 @@ function replayTick() {
 }
 
 function replayPlayPause() {
-  if (!replay.on) return;
+  if (!replay.on || !replay.steps.length) return;
   if (replay.playing) { replayPause(); return; }
   replay.playing = true;
   if (replay.i >= replayLast()) replayGoTo(0);   // play from the start again
@@ -204,6 +212,8 @@ function renderReplayBar() {
   if (!replay.on) return;
   const last = replayLast();
   const sl = $('replay-slider');
+  sl.disabled = last < 0;
+  $('replay-play').disabled = last < 0;
   sl.min = '0';
   sl.max = String(Math.max(0, last));
   sl.value = String(replay.i);
@@ -213,9 +223,11 @@ function renderReplayBar() {
      11:59:53" - long enough to wrap the bar onto a third line on a phone. The ladder's own two
      formats say the same thing in a third of the width, and they are already on screen beside
      it, so the two now read alike. */
-  $('replay-when').textContent = last < 0 ? ''
-    : (replay.i + 1) + ' of ' + (last + 1) +
-      (s ? ' · ' + fmtDay(s.at) + ' ' + fmtClock(s.at) : '');
+  const when = s ? ' · ' + fmtDay(s.at) + ' ' + fmtClock(s.at) : '';
+  $('replay-when').textContent = last < 0 ? 'No matches'
+    : (replay.i + 1) + '/' + (last + 1) + when;
+  sl.setAttribute('aria-valuetext', last < 0 ? 'No matches'
+    : (replay.i + 1) + ' of ' + (last + 1) + when);
   $('replay-play').textContent = replay.playing ? '⏸' : '▶';
 }
 
@@ -239,17 +251,26 @@ $('replay-rate').addEventListener('change', () => {
   if (replay.playing) { clearInterval(replay.timer); replay.timer = setInterval(replayTick, replayInterval()); }
 });
 
-$('replay-groups').addEventListener('click', () => {
+$('replay-groups').addEventListener('click', evt => {
   const pop = $('replay-gpop');
   const opening = pop.hidden;
   if (opening) renderReplayGroups();
   pop.hidden = !opening;
   $('replay-groups').setAttribute('aria-expanded', String(opening));
+  if (opening && evt.detail === 0) pop.querySelector('button')?.focus();
+});
+
+$('replay-gpop').addEventListener('keydown', evt => {
+  if (evt.key !== 'Escape') return;
+  evt.preventDefault();
+  evt.stopPropagation();
+  $('replay-groups').click();
+  $('replay-groups').focus();
 });
 
 $('replay-arch').addEventListener('change', () => {
   replay.incArchived = $('replay-arch').checked;
-  if (replay.on) { replayClose(); replayOpen(); }
+  if (replay.on) replayOpen();
 });
 
 $('replay-slider').addEventListener('input', () => {

@@ -1332,7 +1332,7 @@ $('side-front').addEventListener('click', () => setSide('front'));
 $('side-back').addEventListener('click', () => setSide('back'));
 
 /* ---------- tabs ---------- */
-const views = { body: $('view-body'), history: $('view-history'), reports: $('view-reports'), settings: $('view-settings') };
+const views = { body: $('view-body'), history: $('view-history'), reminders: $('view-reminders'), reports: $('view-reports'), settings: $('view-settings') };
 function showView(name) {
   if (!views[name].hidden) return;
   const from = Object.keys(views).find(key => !views[key].hidden);
@@ -1363,6 +1363,7 @@ function showView(name) {
   });
   if (name === 'history') renderHistory();
   if (name === 'reports') renderReports();
+  if (name === 'reminders') window.refreshReminders?.();
   /* the styles list is gated on being visible inside renderSettings, so the moment it BECOMES
      visible is the one moment nothing else covers - the same reason the two lines above exist */
   if (name === 'settings') renderStyles();
@@ -1409,22 +1410,9 @@ document.querySelectorAll('.tab').forEach(t =>
 $('bulk-delete').addEventListener('click', async () => {
   const n = selection.size; if (!n) return;
   const ids = [...selection];
-  /* ITEM 29. This called deleteEntry directly, walking straight past deleteEntryAsking - the door
-     that asks whether to keep the records. Deleting twenty markers destroyed every event on them
-     silently, with no prompt and no orphan, while deleting one at a time always asked. Asked ONCE
-     for the whole selection rather than once per marker: the question is the same twenty times over
-     and answering it twenty times is not consent, it is attrition. */
-  const recs = ids.reduce((t, id) => t + eventsOfMarker(id).length, 0);
-  if (!await confirmBox('Delete ' + n + (n === 1 ? ' entry' : ' entries') + ' permanently?')) return;
-  let keep = false;
-  if (recs) {
-    const ans = await confirmBox(
-      'Between them they hold ' + recs + ' record' + (recs === 1 ? '' : 's') +
-      '. Delete those with them, or keep them without a marker?',
-      'Delete them', 'Keep them');
-    if (!ans) return;                       // cancelled at the second question: nothing happens
-    keep = ans === 'extra';
-  }
+  const plan = await confirmMarkerDeletion(ids);
+  if (!plan) return;
+  const { keep, recs } = plan;
   snapshotSelection();
   for (const id of ids) {
     if (keep) dropEventMarker(id);          // the records survive, pointing at the sentinel
@@ -1959,7 +1947,6 @@ function stageSvgMarkup(sideName, transparent, only) {
 /* hideLock moved to app/covers.js */
 /* renderLockMsg moved to app/covers.js */
 
-/* applyPrivacyCover moved to app/covers.js */
 
 /* ANIMATIONS moved to app/settings.js */
 /* animSetting moved to app/appearance.js */
@@ -1990,11 +1977,7 @@ function stageSvgMarkup(sideName, transparent, only) {
 /* promptPin moved to app/covers.js */
 /* $('pc-set').addEventListen moved to app/covers.js */
 /* $('pc-remove').addEventLis moved to app/covers.js */
-/* $('pv-screen').addEventLis moved to app/covers.js */
 
-/* document.addEventListener( moved to app/covers.js */
-/* window.addEventListener('b moved to app/covers.js */
-/* window.addEventListener('f moved to app/covers.js */
 
 /* for (const [id, v] of [['an-system', null] moved to app/appearance.js */
 /* for (const [id, v] of [['sc-100', 100] moved to app/appearance.js */

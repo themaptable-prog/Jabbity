@@ -70,7 +70,6 @@ function defaultSettings() {
     savedViews: [],                                         // IDEA-26
     heatColour: '#ff3b30', heatStrength: 35, heatRadius: 18, // IDEA-19 (strength %, radius vb units)
     lock: null,                                             // IDEA-62 {salt,hash,algo,failures,lockedUntil,requestAt,tier}
-    privacyScreen: false,                                   // IDEA-63 off by default
     animSpeed: null,                                        // IDEA-59 null = follow the system
     uiScale: 100,                                           // IDEA-57
     handMode: 'two',                                        // IDEA-58 two | left | right

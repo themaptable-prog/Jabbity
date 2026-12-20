@@ -1,4 +1,4 @@
-# Jabbity 2.198.0
+# Jabbity 2.199.0
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs from a static folder, or as a bundled Android or iPhone app with local notifications. There is no account, server or cross-device sync.
 
@@ -6,6 +6,14 @@ Jabbity records timestamped body-map markers, repeated events, tallies, circuits
 
 - [Installation, migration, signing and phone tests](SETUP.md)
 - [Review, changes, test evidence and limitations](REVIEW.md)
+
+## Reminders
+
+Open the **Reminders** tab and choose **+ Reminder** for a group, marker or individual record. **Manage** separates the current time from the whole series. A bell beside a record opens its reminders. Use **Schedules** for pauses and changes to repeating times. A fixed group schedule can be answered by logging. Independent reminders are completed manually.
+
+**Reminders → Phone alerts** controls on-device delivery and group muting. Browser users can export a calendar file in **Schedules**. See the [reminder guide](SETUP.md#use-the-reminders-tab) for details.
+
+A push or merge to `main` runs checks, then builds an Android preview APK and an iPhone Simulator app. Pull requests run checks only. Signed Android releases remain a manual choice.
 
 ## Working on the app
 
@@ -26,11 +34,13 @@ Always run `npm run build` after editing front-end files and commit the updated 
 
 | Where | Responsibility |
 | --- | --- |
-| `index.html` | Screen markup and ordered list of 59 scripts. Keep the schema first and the app boot after its dependencies. |
+| `index.html` | Screen markup and ordered list of 64 scripts. Keep the schema first and the app boot after its dependencies. |
 | `lib/` | Schema 12, field validation, limits and shared record types. |
 | `app/store.js`, `app/undo.js`, `app/backup.js` | Primary store, undo, recovery, JSON and merge or replace. |
 | `app/events.js`, `markers.js`, `rotation.js`, `history.js`, `rows.js` | Event ownership, history, tallies, circuits and countdowns. Files in this and the following four rows live in `app/`. |
 | `schedule.js`, `schedstrip.js`, `groupcard.js` | Time calculation, live map strip and group editor. |
+| `reminder-model.js`, `reminder-editor.js`, `agenda.js`, `record-reminders.js` | Independent reminders, scoped edits, agenda, source links and group transfers. |
+| `toggles.js`, `css/toggles.css` | On, Off, mixed and disabled buttons with keyboard and touch handling. |
 | `reminders.js` | Device permission, notification queue, test alerts, tap routing and web calendar export. |
 | `look.js`, `styles.js`, `preview.js`, `mapdraw.js` | Style rules, previews and map visibility. |
 | `camera.js`, `gestures.js`, `ladder.js`, `navigation.js`, `setnav.js` | Map gestures, responsive navigation, drawer and settings search. |

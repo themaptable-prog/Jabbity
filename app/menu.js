@@ -61,7 +61,7 @@ function attachOrphans(run) {
   openChooser(rows.length ? 'Attach ' + count + ' to a marker' : 'No compatible marker for ' + count,
     choices, async pick => {
       if (pick !== null) { attachOrphansTo(evs, pick); return; }
-      if (!await confirmBox('Permanently delete ' + count + ' without a marker?', 'Delete')) return;
+      if (!await confirmEventDeletion(evs, 'Delete ' + count + ' without a marker?')) return;
       const targets = new Set(evs);
       if (state.events.filter(v => targets.has(v) && isOrphanEvent(v)).length !== targets.size) {
         toast('Those records changed. Review them before deleting.');
@@ -100,6 +100,10 @@ function attachOrphansTo(evs, mid) {
     toast('There is no room for these records in that group.');
     return false;
   }
+  const links = linkedFollowUps(new Set(), evs);
+  const target = groupOf(m);
+  if (!hasReminderRoom(target, links.filter(link => link.g !== target).length)) return false;
+  moveLinkedFollowUps(links, target, m.id);
   for (const v of evs) { v.mid = m.id; v.gid = m.gid; delete v.deadCopy; }
   save(); renderAll();
   toastU(evs.length + (evs.length === 1 ? ' record is' : ' records are') + ' now on ' + markerName(m));
@@ -110,7 +114,7 @@ let chooserEl = null;   // the open chooser, tracked so Escape and the overlay g
 
 function closeChooser() { if (chooserEl) { chooserEl.remove(); chooserEl = null; } }
 
-/* opts.check adds an optional checkbox. Its state rides to onPick as the second argument. */
+/* opts.check adds a toggle. Its state is passed to onPick as the second argument. */
 function openChooser(title, rows, onPick, opts) {
   closeChooser();
   const ov = document.createElement('div');
@@ -140,13 +144,8 @@ function openChooser(title, rows, onPick, opts) {
   }
   card.appendChild(list);
   if (opts && opts.check) {
-    const lab = document.createElement('label');
-    lab.className = 'check-field';
-    checkEl = document.createElement('input');
-    checkEl.type = 'checkbox';
-    checkEl.checked = !!opts.check.checked;
-    lab.append(checkEl, document.createTextNode(' ' + opts.check.label));
-    card.appendChild(lab);
+    checkEl = statusButton(opts.check.label, opts.check.checked);
+    card.appendChild(checkEl);
   }
   const act = document.createElement('div');
   act.className = 'card-actions';
@@ -281,6 +280,7 @@ function openMenu(id, cx, cy) {
       }
     });
   }));
+  if (e.gid) menu.appendChild(recordReminderButton({ gid: e.gid, mid: id }));
   menu.appendChild(menuButton('Archive', () => {
     archiveEntry(id);
     save(); renderAll(); closeMenu();
@@ -288,10 +288,8 @@ function openMenu(id, cx, cy) {
   }));
   menu.appendChild(menuButton('Delete', async () => {
     closeMenu();
-    if (await confirmBox('Delete this marker permanently?')) {
-      if (!await deleteEntryAsking(id)) return;
-      save(); renderAll(); toastU('Deleted');
-    }
+    if (!await deleteEntryAsking(id)) return;
+    save(); renderAll(); toastU('Deleted');
   }, true));
   menu.appendChild(menuButton('Details…', () => { closeMenu(); openModal(id); }));
   placeMenu(cx, cy);
@@ -337,6 +335,7 @@ function openGroupMenu(gid, anchorEl) {
   status.className = 'menu-step';
   status.textContent = groupStatusText(g);
   menu.appendChild(status);
+  menu.appendChild(recordReminderButton({ gid }));
 
   menu.appendChild(menuButton('Its settings\u2026', () => {
     /* no closeMenu() here: showView does it for every non-body view, and a mutant proved a

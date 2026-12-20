@@ -87,7 +87,7 @@ html[data-theme="ocean"] {
    corrected. The body page keeps its old floor until Phase 3 rebuilds the canvas. */
 html { margin: 0; height: 100%; }
 body { margin: 0; }
-button, .ladder li, .option-card, .face-btn, .check-field { touch-action: manipulation; }
+button, .ladder li, .option-card, .face-btn { touch-action: manipulation; }
 body {
   font-family: var(--font);
   background: var(--bg); color: var(--fg);
@@ -100,12 +100,12 @@ body {
   display: flex; flex-direction: column;
   height: var(--dvh, 100dvh); min-height: 0; overflow: hidden;
 }
-/* THE RECIPROCAL VIEWPORT UNITS (D9, measured in the shell prototype). The interface scale is
-   the zoom on these classes and NOWHERE in JS. zoom makes the subtree's coordinate space
-   BIGGER than the visual viewport, and dvh/vw resolve in REAL units even inside it - so every
-   viewport-sized length in the zoomed subtree reads these, which carry the reciprocal. The
-   prototype measured the failure both ways: 100dvh alone overflowed 406px at 150%, and a
-   plain 82dvh drawer put its handle at -88px. */
+/* Resolve viewport lengths on the unscaled root. WebKit already compensates
+   for zoom when resolving dvh inside body, while Chromium does not. Typed
+   properties inherit actual lengths so the reciprocal is applied exactly once. */
+@property --viewport-height { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --viewport-width { syntax: "<length>"; inherits: true; initial-value: 0px; }
+html { --viewport-height: 100dvh; --viewport-width: 100vw; }
 body { --dvh: 100dvh; --dvw: 100vw; }
 /* THE BOTTOM-STRIP CONSTANTS (Phase 3+4). One authoritative home; JS never writes any of them.
    --handle-h is the collapsed drawer's on-screen strip: handle 50 + the wrap's top padding 8,
@@ -127,9 +127,9 @@ body.one-handed { --hand-lift: var(--handbar-h); }
 /* the z ladder, restated in one place: stage-local overlay 4 < footbar 5 = banner 5, then the
    fixed set: header 20 < ladder 30 < replay bar 31 < group sheet 32 < menu 40 < modal 50 <
    record popup over the modal 55 < toast/hand-bar 60 < confirm 70 < fail-banner 100 <
-   error-dot 120 < privacy 190 < lock 200 */
-body.scale-125 { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: calc(100vw / 1.25); }
-body.scale-150 { zoom: 1.5; --dvh: calc(100dvh / 1.5); --dvw: calc(100vw / 1.5); }
+   error-dot 120 < lock 200 */
+body.scale-125 { zoom: 1.25; --dvh: calc(var(--viewport-height) / 1.25); --dvw: calc(var(--viewport-width) / 1.25); }
+body.scale-150 { zoom: 1.5; --dvh: calc(var(--viewport-height) / 1.5); --dvw: calc(var(--viewport-width) / 1.5); }
 /* the one scroller: main, on document pages. Sticky toolbars inside it pin at top 0 with no
    measured header offset - which is what let --hdr-h die. */
 body:not(.on-body) main { flex: 1; min-height: 0; overflow-y: auto; }
@@ -477,7 +477,7 @@ body.drawer-open .stage-footbar { pointer-events: none; }
 .ev-drop { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
 .ev-none { padding: 8px; color: var(--muted); font-size: 13px; }
 /* a ladder date or time opens the record's quick popup, so it has to look like it will */
-/* History's checkbox rides in front of the cells, so the row grid gains a column for it */
+/* History needs a leading column for its selection button */
 .lad-row:has(> .lad-pick) { grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) 1.6fr; }
 .lad-pick { margin: 0; }
 .lad-cell.lad-when { cursor: pointer; text-decoration: underline; text-decoration-style: dotted;
@@ -814,8 +814,6 @@ input, select, textarea {
   border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%;
 }
 textarea { resize: vertical; }
-.check-field { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; font-size: 14px; cursor: pointer; }
-.check-field input { width: 18px; height: 18px; accent-color: var(--accent); }
 .card-actions { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .spacer { flex: 1; }
 .face-btn {
@@ -919,7 +917,7 @@ body.on-body .toast {
    must say so, for the same reason the ladder's "show more" names its number */
 .map-cap-note { margin: 2px 0 0; font-size: 12px; color: var(--muted); pointer-events: none; }
 
-/* the style editor's fits row: four small checkboxes and their two captions on one wrapping line */
+/* Group types offered by the style editor */
 .sty-fits-row { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 /* and the list's type filter, a wrapping chip row above it */
 .sty-filter { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -1006,11 +1004,6 @@ body.reading-comfort .ladder li { padding-top: 9px; padding-bottom: 9px; }
 .lock-card h1 { text-align: center; margin: 0; }
 .lock-card input { text-align: center; font-size: 22px; letter-spacing: .3em; }
 body.app-locked main, body.app-locked .app-header { filter: blur(14px); pointer-events: none; user-select: none; }
-.privacy-cover {
-  position: fixed; inset: 0; z-index: 190;
-  background: var(--bg); display: flex; align-items: center; justify-content: center;
-}
-
 /* one-handed bar (IDEA-58) */
 .hand-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;

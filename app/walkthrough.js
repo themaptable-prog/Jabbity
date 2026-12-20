@@ -25,7 +25,7 @@ const WALKTHROUGH = {
   basic: [
     ['Record a spot', 'The ring around a group shows where new markers go. In your first group, Site, tap the body to record a spot and its time. Change sides with Front and Back. Drag to pan or pinch to zoom.'],
     ['Find and edit', 'Tap the Ladder handle to open your list, then tap a marker row to locate it. On the map, hold a marker for more actions or tap a series marker to change its time. Use Undo to reverse a recent change.'],
-    ['Set a reminder', 'Open Settings → Groups, choose a group and select Add schedule. Check upcoming times in Settings → Reminders. The Android and iPhone apps can send phone alerts after you enable them. The browser shows reminders while Jabbity is open.'],
+    ['Set a reminder', 'Use + Reminder in the Reminders tab or the bell beside a record. Use Manage to snooze, move, complete or ignore one time. Open Phone alerts to enable and test notifications in the Android or iPhone app.'],
     ['Keep a copy', 'Your log stays on this device. Use Settings → Data → Back up to a file before changing phones, moving from the browser to the app or removing Jabbity. Keep the file private.']
   ],
   advanced: [
@@ -33,7 +33,7 @@ const WALKTHROUGH = {
     ['Change the map', 'Swipe the group row to see more groups. Tap one to make it active or hold it to open its menu. Hiding a group on the map also hides it in the Ladder. Your saved records stay in History.'],
     ['Find records', 'Search and filters are shared between the Ladder and History. Swipe the Ladder toolbar sideways for the heat map, measuring tools and replay. In History, select markers to move, archive or delete them.'],
     ['Reports and backups', 'Open Reports to review activity and export a spreadsheet, picture or HTML report. To transfer the log itself, make a JSON backup from Settings → Data.'],
-    ['Your preferences', 'Settings → Comfort has larger controls, one-handed shortcuts and animation options. Settings → Privacy has a passcode and a cover that hides Jabbity when you switch apps.']
+    ['Your preferences', 'Settings → Comfort has larger controls, one-handed shortcuts and animation options. Settings → Privacy has a passcode.']
   ]
 };
 

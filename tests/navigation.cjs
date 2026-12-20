@@ -32,14 +32,41 @@ const { chromium } = require('playwright');
     assert.equal(await page.locator('#drawer-handle').getAttribute('aria-expanded'), 'false');
     await page.locator('#tab-body').press('ArrowRight');
     assert.equal(await page.locator('#tab-history').getAttribute('aria-selected'), 'true');
-    await page.locator('#history-list .lad-pick').first().check();
+    const firstSelection = page.locator('#history-list .lad-pick').first();
+    await firstSelection.tap();
+    assert.equal(await firstSelection.getAttribute('aria-pressed'), 'true');
     assert.ok(await page.locator('#bulk-delete').isVisible());
     await page.locator('#sel-none').tap();
     assert.ok(!await page.locator('#bulk-delete').isVisible());
+    assert.equal(await firstSelection.getAttribute('aria-pressed'), 'false');
     await page.locator('#history-list .lad-cell[role=button]').first().press('Enter');
     assert.ok(await page.locator('#marker-card').isVisible());
     await page.locator('#f-cancel').click();
-    await page.locator('#tab-history').press('End');
+    assert.deepEqual(await page.locator('.tabs .tab').allTextContents(), ['Body','History','Reminders','Reports','Settings']);
+    await page.locator('#tab-history').press('ArrowRight');
+    assert.equal(await page.locator('#tab-reminders').getAttribute('aria-selected'), 'true');
+    assert.ok(await page.locator('#tab-reminders .nav-icon').isVisible());
+    assert.ok(await page.locator('#view-reminders').isVisible());
+    await page.locator('#tab-reminders').press('ArrowRight');
+    assert.equal(await page.locator('#tab-reports').getAttribute('aria-selected'), 'true');
+    const chart = await page.evaluate(() => {
+      const host = $('rc-activity');
+      const labelHeight = host.querySelector('.chart-label').getBoundingClientRect().height;
+      host.innerHTML = chartMarkup(Array.from({length:14}, (_,i) => ({label:'Full label '+i,value:i})));
+      const values = host.querySelectorAll('.chart-data dd');
+      const result = [labelHeight >= 11, values.length, values[13].textContent,
+        host.querySelector('.chart-data dt').textContent, host.querySelector('.chart-bar').getAttribute('height')];
+      renderReports();
+      return result;
+    });
+    assert.deepEqual(chart, [true,14,'13','Full label 0','0']);
+    await page.evaluate(() => { state.settings.handMode = 'left'; applyHandMode(); });
+    const handReminder = page.locator('[data-hb=reminders]');
+    await handReminder.tap();
+    assert.equal(await handReminder.getAttribute('aria-current'), 'page');
+    assert.ok(await page.locator('#view-reminders').isVisible());
+    await page.evaluate(() => { state.settings.handMode = 'two'; applyHandMode(); });
+    await page.locator('#tab-reminders').press('End');
     await page.locator('#set-search').fill('Back up to a file');
     assert.ok(await page.locator('#set-data').isVisible());
     await page.locator('#set-search').fill('badquery4321');
@@ -47,6 +74,12 @@ const { chromium } = require('playwright');
     await page.getByRole('button',{name:'Reminders',exact:true}).tap();
     assert.equal(await page.locator('#set-search').inputValue(), '');
     assert.deepEqual(await page.evaluate(() => [...setPages].filter(([,p])=>!p.hidden).map(([k])=>k)), ['Reminders']);
+    await page.evaluate(() => toastU('Previous action'));
+    await page.locator('#reminder-settings-link').tap();
+    assert.ok(await page.locator('#view-reminders').isVisible());
+    assert.ok(await page.locator('#alert-options').evaluate(el=>el.open));
+    assert.ok(await page.locator('#toast').isHidden());
+    await page.locator('#tab-settings').tap();
     await page.getByRole('button',{name:'Groups',exact:true}).tap();
     await page.locator('#grp-list .grp-item').first().tap();
     await page.locator('#set-search').fill('nonsense');
@@ -66,8 +99,8 @@ const { chromium } = require('playwright');
 
     // Simulate different screen sizes and themes with a stable current log.
     // Check actual hit targets rather than the presence of CSS declarations.
-    const sizes = [[320,568,150,'dark'],[375,812,100,'light'],[390,844,125,'bubblegum'],
-      [768,1024,100,'ocean'],[812,375,150,'terminal'],[1280,800,100,'light']];
+    const sizes = [[320,568,150,'dark'],[320,568,100,'terminal'],[375,812,100,'light'],[390,844,125,'bubblegum'],
+      [430,932,150,'light'],[768,1024,100,'ocean'],[812,375,150,'terminal'],[1280,800,100,'light']];
     for (const [width,height,scale,theme] of sizes) {
       await page.setViewportSize({width,height});
       const failures = await page.evaluate(({scale,theme}) => {
@@ -82,6 +115,8 @@ const { chromium } = require('playwright');
         applyUiScale(); applyTheme();
         $('toast').hidden = true;
         showView('body');
+        if (Math.abs(document.body.getBoundingClientRect().height-innerHeight) > 1)
+          failures.push('interface scale changed the viewport height');
         for (const selector of ['.tab','#size-toggle','#side-front','#side-back','#drawer-handle']) {
           for (const item of document.querySelectorAll(selector)) hit(item);
         }
@@ -89,8 +124,17 @@ const { chromium } = require('playwright');
         if (stage.height < 100) failures.push('map height ' + stage.height);
         const tabTops = new Set([...document.querySelectorAll('.tab')].map(n=>n.getBoundingClientRect().top));
         if (tabTops.size !== 1) failures.push('tab wrap');
+        for (const tab of document.querySelectorAll('.tab')) {
+          const rect = tab.getBoundingClientRect();
+          const text = tab.querySelector('.nav-label').getBoundingClientRect();
+          if (text.width > 2 && (text.x < rect.x-1 || text.right > rect.right+1)) failures.push('label overflow ' + tab.id);
+          if (innerHeight > 480 && rect.height < 44) failures.push('short tab ' + tab.id);
+        }
         state.settings.handMode = 'right';
         applyHandMode();
+        hit(document.querySelector('[data-hb=reminders]'));
+        if ($('click-intent').getBoundingClientRect().top < document.querySelector('.overlay-row').getBoundingClientRect().bottom-1)
+          failures.push('map controls overlap');
         for (const node of ['size-toggle','side-front','side-back','drawer-handle']) hit($(node));
         replayOpen();
         hit($('replay-close'));
@@ -104,7 +148,7 @@ const { chromium } = require('playwright');
         if (currentDrawerOffset() !== 0) failures.push('invalid drawer pin was applied');
         setDrawer(false); state.settings.drawerPin = null;
         const main = $('app-main');
-        for (const view of ['history','reports','settings']) {
+        for (const view of ['history','reminders','reports','settings']) {
           showView(view);
           if (main.scrollWidth > main.clientWidth+1) failures.push('overflow in ' + view);
         }
@@ -140,7 +184,42 @@ const { chromium } = require('playwright');
         $('side-front').getBoundingClientRect().bottom < innerHeight-34];
     });
     assert.deepEqual(strip, [true,true,true,true]);
+
+    // Two follow-ups can belong to the same record. Review must preserve
+    // the link and open the correct list, and a snoozed time retains its
+    // original identity when skipped directly from the map.
+    const reminder = await page.evaluate(() => {
+      const {gid,mid,eid} = state.events[0];
+      const original = new Date(Date.now()-86400000).toISOString();
+      const moved = new Date(Date.now()-3600000).toISOString();
+      const future = new Date(Date.now()+86400000).toISOString();
+      const make = (rid,title,startAt) => ({rid,mid,eid,title,
+        schedule:Jab.clean('schedule',{startAt,endsAfter:1,allowance:0})});
+      const g = groupById(gid);
+      g.followUps = [make('nav-one','Moved reminder',original),make('nav-two','Future reminder',future)];
+      changeReminderInstance(reminderSources().find(s=>s.rid==='nav-one'), original, 'snoozed', moved);
+      renderSchedBanner();
+      const chip = txt => [...$('sched-banner').querySelectorAll('button')].find(b=>b.textContent.startsWith(txt));
+      const open = window.openReminders, calls = [];
+      try {
+        window.openReminders = ref => calls.push(ref);
+        chip('Review').focus();
+        refreshScheduleStrip();
+        const keptFocus = chip('Review') === document.activeElement;
+        chip('Review').click();
+        chip('Future reminder').click();
+        const skip = chip('Skip');
+        skip.click();
+        const change = g.followUps[0].schedule.changes[0];
+        return {calls,ref:{gid,mid,eid},keptFocus,shown:skip.textContent === 'Skip '+fmtShort(moved),
+          skipped:change.at===original && change.kind==='ignored',future:g.followUps[1].schedule.changes.length,
+          occurrences:state.occurrences.length};
+      } finally { window.openReminders = open; }
+    });
+    const ref = reminder.ref;
+    assert.deepEqual(reminder,{calls:[{...ref,mode:'due'},{...ref,mode:'upcoming'}],ref,
+      keptFocus:true,shown:true,skipped:true,future:0,occurrences:0});
     assert.deepEqual(errors, []);
-    console.log('PASS touch and keyboard navigation, editor/search state, drawer pin and six responsive layouts');
+    console.log('PASS touch and keyboard navigation, reminders shortcuts, editor/search state, drawer pin and ' + sizes.length + ' responsive layouts');
   } finally { await browser.close(); }
 })().catch(err => {console.error(err);process.exitCode=1;});

@@ -35,8 +35,10 @@ async function run(engine) {
     }),true);
     await page.locator('#tab-settings').tap();
     await page.locator('#set-chips button').filter({hasText:'Reminders'}).tap();
+    await page.locator('#reminder-settings-link').tap();
     assert.match(await page.locator('#reminders').innerText(),/In-app reminders/);
     if (engine===chromium) {
+      await page.locator('[data-agenda=schedules]').tap();
       const file=page.waitForEvent('download');
       await page.getByRole('button',{name:'Save calendar file'}).tap();
       const cal=fs.readFileSync(await (await file).path(),'utf8');

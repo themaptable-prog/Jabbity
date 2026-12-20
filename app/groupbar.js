@@ -247,18 +247,24 @@ async function deleteOrResetGroup(gid) {
      made, and - once groups had types - could turn a series marker's placement into a dose.
      They go with their group now, and undo brings the whole thing back. */
   const c = deleteGroupCounts(gid);
+  const before = histSnap;
   const bits = [];
   if (c.markers) bits.push(c.markers + (c.markers === 1 ? ' marker' : ' markers'));
   /* the records are named even when there are NO markers: a group can hold the kept records
      of markers deleted out of it, and calling that group empty while destroying them was the
      one thing this confirm exists to prevent */
   if (c.events) bits.push(c.events + (c.events === 1 ? ' record' : ' records'));
-  const what = bits.join(' and ');
+  const count = g.followUps?.length || 0;
+  if (g.schedule) bits.push('main schedule');
+  if (count) bits.push(count + (count === 1 ? ' follow-up reminder' : ' follow-up reminders'));
+  const what = bits.join(', ');
   if (!await confirmBox('Delete the group \u201c' + g.name + '\u201d? '
-      + (what ? 'Its ' + what + ' go with it. ' : 'It holds nothing. ')
-      + 'Its style and rules are not touched.', 'Delete'))
+      + (what ? 'This also removes its ' + what + '. ' : 'It holds nothing. ')
+      + 'Its style and rules are not touched.', g.schedule || count ? 'Continue' : 'Delete'))
     return false;
-  deleteGroupNow(gid);
+  if ((g.schedule || count) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
+      + 'This removes its ' + what + '.', 'Delete group') !== 'yes') return false;
+  if (histSnap !== before || g !== groupById(gid) || !deleteGroupNow(gid)) return false;
   /* deleting from inside the "+ group" popup used to leave that popup open, editing a group
      that no longer existed */
   groupsChanged();             // D1: one contract - reconcile, save, repaint everything
@@ -279,11 +285,8 @@ function comeToBody() {
   if ($('view-body').hidden) showView('body');
 }
 
-/* Q4: Merge into... - the husk's markers, records and kept-orphan records move, then the
-   husk is deleted, all as ONE confirmed step and ONE undo step. NOT the backup-import Merge
-   (a union where nothing dies) - this confirm names the deletion so the two cannot be
-   confused. Site is never a source (deleting it is forbidden); it is always a legal
-   destination. */
+/* Merge moves the contents and then removes the source. Both confirmations
+   precede any changes, and the whole move is one undo step. */
 async function mergeGroupInto(srcGid, dstGid) {
   const src = groupById(srcGid), dst = groupById(dstGid);
   if (!src || !dst || srcGid === dstGid || src.type !== dst.type) return false;
@@ -304,12 +307,27 @@ async function mergeGroupInto(srcGid, dstGid) {
     toast('\u201c' + dst.name + '\u201d cannot take that many records \u2014 ' + MAX_TALLY + ' per group is the most');
     return false;
   }
+  const before = histSnap;
+  const count = src.followUps?.length || 0;
+  if (!hasReminderRoom(dst, count + (src.schedule ? 1 : 0))) return false;
+  const converted = src.schedule ? scheduleAsFollowUp(src) : null;
+  if (src.schedule && !converted) return false;
+  const changes = [
+    count ? count + (count === 1 ? ' follow-up moves.' : ' follow-ups move.') : '',
+    converted ? 'Its main schedule becomes a separate follow-up.' : '',
+    converted?.schedule.pausedAt ? 'That follow-up stays paused.' : '',
+    converted?.schedule.anchor === 'rolling' ? 'It will no longer follow group records.' : '',
+    dst.schedule?.anchor === 'rolling' ? 'The destination’s rolling schedule includes the moved records.' : ''
+  ].filter(Boolean).join(' ');
   const msg = 'Merge \u201c' + src.name + '\u201d into \u201c' + dst.name + '\u201d? Its ' +
     movers.length + ' marker' + (movers.length === 1 ? '' : 's') + ' and ' +
     evN + ' record' + (evN === 1 ? '' : 's') + ' move there, and \u201c' + src.name + '\u201d is deleted.';
-  if (!await confirmBox(msg, 'Merge')) return false;
-  if (groupById(srcGid) !== src || groupById(dstGid) !== dst || !checkGroupCapacity(dstGid, movers)) return false;
-  state.occurrences = state.occurrences.filter(o => o.gid !== srcGid);
+  if (await confirmBox(msg + ' ' + changes, 'Continue') !== 'yes') return false;
+  if (await confirmBox('Move everything to “' + dst.name + '” and delete “' + src.name + '”? '
+      + changes, 'Merge and delete') !== 'yes') return false;
+  if (histSnap !== before || groupById(srcGid) !== src || groupById(dstGid) !== dst ||
+      !checkGroupCapacity(dstGid, movers) || !hasReminderRoom(dst, count + (converted ? 1 : 0))) return false;
+  mergeGroupReminders(src, dst, converted);
   state.groups = state.groups.filter(x => x.gid !== srcGid);   // the husk goes first
   for (const e of movers) assignGroup(e, dstGid);              // events, pins, rings - the one door
   for (const v of state.events) if (v.gid === srcGid) v.gid = dstGid;   // kept orphans follow
@@ -422,7 +440,7 @@ async function openNewGroup(type, wantsSched) {
     ? ($('grp-new-sched') && $('grp-new-sched').checked)   // a caller predating the argument
     : !!wantsSched;
   const g = newGroup(Jab.vocab.TYPES.includes(type) ? type : 'series', null,
-    wants ? { repeats: [{ every: 1, unit: 'days' }], anchor: 'grid', dayClock: 'local',
+    wants ? { sid: 'sch-' + mintId(), repeats: [{ every: 1, unit: 'days' }], anchor: 'grid', dayClock: 'local',
               startAt: new Date(Math.floor(Date.now() / 60000) * 60000 + 3600000).toISOString() } : null);
   if (!g) return;                        // BUG-49: at the cap, newGroup refuses and says so
   setActiveGroup(g.gid);

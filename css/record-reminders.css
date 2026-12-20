@@ -1,0 +1,39 @@
+/* The same bell identifies the reminder action on a map, marker, or record. */
+.btn.record-reminder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  white-space: normal;
+  line-height: 1.25;
+}
+.record-reminder svg { flex: none; }
+.btn.record-reminder.compact { width: 36px; min-width: 36px; padding: 0; }
+.btn.record-reminder.linked { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+.record-reminder.linked svg { fill: currentColor; }
+#record-reminder-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+#record-reminder-actions > button, .pp-reminders > button { flex: 1 1 120px; }
+#tally-value-pop .record-reminder { width: 100%; margin-top: 4px; }
+#f-events .ev-row { grid-template-columns: minmax(0,1fr) auto 36px 36px; gap: 4px; padding: 5px; }
+#f-events .ev-drop { min-height: 40px; font-size: 22px; }
+#f-events .ev-amount { max-width: 6rem; white-space: normal; overflow-wrap: anywhere; }
+#f-events .reminder-source { background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
+
+/* Reserve the same columns even for non-selectable records and table headings.
+   Both actions stay within reach on narrow phones. */
+#history-list .lad-row {
+  min-width: 370px;
+  grid-template-columns: 36px 36px minmax(54px,1.2fr) minmax(62px,1.5fr)
+    minmax(59px,1.1fr) minmax(48px,1fr) minmax(48px,1fr);
+  column-gap: 3px;
+}
+#history-list .lad-row .record-reminder { grid-column: 2; grid-row: 1; }
+#history-list .history-action-label {
+  align-self: end;
+  padding-bottom: 7px;
+  font-size: 13px;
+  text-align: center;
+}
+#history-list .lad-row .lad-cell:first-of-type { grid-column: 3; padding-left: 0; }
+#history-list .lad-row .lad-cell { padding-left: 0; }

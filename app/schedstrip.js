@@ -2,14 +2,15 @@
    independently and don't rely on this visible-page refresh timer. */
 'use strict';
 
-function ignoreMissed(g, nowIso, shown) {
-  const list = missedFor(g, nowIso);
-  // Never skip a different time if a reminder changed as the user tapped.
-  if (!list.length || (shown && !list.includes(shown))) { renderSchedBanner(); return false; }
-  const o = handleOccurrence(g, shown || list[0], 'ignored', null);
-  if (!o) { toast('That is the most handled occurrences the store can keep'); return false; }
-  save(); renderAll();
-  return true;
+function ignoreMissed(g, schedule, shown) {
+  // Two reminders can have the same displayed time after a move. Verify
+  // both times and the saved schedule, then answer only the original slot.
+  if (liveReminder(g)?.schedule !== schedule ||
+      !mapScheduleTimes(g).missedInstances.some(v => v.at === shown.at && v.when === shown.when)) {
+    renderSchedBanner();
+    return false;
+  }
+  return window.answerReminder(g, shown.at, 'ignored');
 }
 
 let schedRefreshTimer;
@@ -22,13 +23,14 @@ function refreshScheduleStrip() {
 }
 document.addEventListener('visibilitychange', refreshScheduleStrip);
 window.addEventListener('pageshow', refreshScheduleStrip);
+window.addEventListener('pagehide', () => clearTimeout(schedRefreshTimer));
 
 function renderSchedBanner(nowIso) {
   const host = $('sched-banner');
   if (!host) return;
   const now = nowIso || new Date().toISOString();
   const nowMs = Date.parse(now);
-  const rows = schedGroups(now);
+  const rows = schedGroups(now, reminderSources());
   const scroll = host.scrollLeft;
   const focus = host.contains(document.activeElement) ? document.activeElement.dataset.scheduleKey : null;
   host.textContent = '';
@@ -43,7 +45,7 @@ function renderSchedBanner(nowIso) {
     let delay = 30000;
     for (const r of rows) {
       if (r.next) delay = Math.min(delay, Date.parse(r.next) - nowMs);
-      if (r.due) delay = Math.min(delay, scheduleExpiry(r.g.schedule, r.due) - nowMs + 1);
+      if (r.due) delay = Math.min(delay, r.expiry - nowMs + 1);
     }
     schedRefreshTimer = setTimeout(refreshScheduleStrip, Math.max(50, delay));
   }
@@ -66,18 +68,22 @@ function renderSchedBanner(nowIso) {
     return b;
   };
 
-  const { g, missed, due, next } = rows[0];
-  const activate = group => { setActiveGroup(group.gid); renderAll(); };
+  const { g, missed, missedInstances, due, next } = rows[0];
+  const review = row => window.openReminders({
+    gid: row.g.gid, mid: row.g.mid, eid: row.g.eid,
+    mode: row.due || row.missed.length ? 'due' : 'upcoming'
+  });
+  const key = group => JSON.stringify([group.gid, group.rid || null]);
   const count = slots => slots.length + (slots.length === Jab.limits.MAX_MISSED_SHOWN ? '+' : '');
-  if (state.occurrences.length >= Jab.limits.MAX_OCCURRENCES) {
-    say('Schedule history full · cannot mark times complete');
-  }
-  chip('g' + g.gid, g.name, '', () => activate(g));
+  const name = chip('g' + key(g), g.name, 'sched-name', () => { setActiveGroup(g.gid); renderAll(); });
+  name.title = 'Select group · ' + g.name;
   if (due) say('Due now · ' + fmtTime(due));
+  chip('r' + key(g), missed.length ? 'Review · ' + count(missed) + ' missed' : 'Review',
+    missed.length ? 'is-late' : '', () => review(rows[0]));
   if (missed.length) {
-    chip('m' + g.gid, count(missed) + ' missed', 'is-late', () => activate(g));
-    chip('s' + g.gid + missed[0], 'Skip ' + fmtShort(missed[0]), '',
-      () => ignoreMissed(g, new Date().toISOString(), missed[0]));
+    const schedule = g.schedule, shown = missedInstances[0];
+    chip('s' + key(g) + shown.at, 'Skip ' + fmtShort(shown.when), '',
+      () => ignoreMissed(g, schedule, shown));
   } else if (!due && next) {
     say('Next ' + fmtShort(next) + ' · in ' + spanText(Date.parse(next) - nowMs));
   }
@@ -85,7 +91,7 @@ function renderSchedBanner(nowIso) {
   if (last && Date.parse(last) <= nowMs) say('Last ' + spanText(nowMs - Date.parse(last)) + ' ago');
   for (const r of rows.slice(1)) {
     const label = r.due ? 'Due now' : r.missed.length ? count(r.missed) + ' missed' : fmtShort(r.next);
-    chip('g' + r.g.gid, r.g.name + ' · ' + label, r.missed.length ? 'is-late' : '', () => activate(r.g));
+    chip('r' + key(r.g), r.g.name + ' · ' + label, r.missed.length ? 'is-late' : '', () => review(r));
   }
   host.scrollLeft = scroll;
 }

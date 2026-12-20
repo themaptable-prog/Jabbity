@@ -197,6 +197,8 @@ function checkGroupCapacity(gid, markers) {
   if (!moving.length) return true;
   const ids = new Set(moving.map(e => e.id));
   const incoming = state.events.filter(v => v.gid !== gid && ids.has(v.mid));
+  const extra = linkedFollowUps(ids, incoming).filter(link => link.g !== g).length;
+  if (!hasReminderRoom(g, extra)) return false;
   if (incoming.length > groupEventRoom(gid)) {
     toast('“' + g.name + '” cannot take that many records. Nothing moved.');
     return false;
@@ -234,6 +236,9 @@ function removeEvents(matches) {
     return false;
   });
   for (const o of state.occurrences) if (removed.has(o.eid)) o.eid = null;
+  for (const g of state.groups) {
+    for (const f of g.followUps || []) if (removed.has(f.eid)) f.eid = f.mid = null;
+  }
 }
 
 // A corrected timestamp can move the answer between fixed schedule slots.
@@ -249,7 +254,7 @@ function setEventTime(record, iso) {
   const prior = slotAnswered(g, ev.at);
   const target = slotAnswered(g, next);
   if (prior !== target) {
-    const old = state.occurrences.find(o => o.eid === ev.eid && o.gid === ev.gid
+    const old = state.occurrences.find(o => o.eid === ev.eid && g && answersSchedule(g, o)
       && o.handled === 'actioned' && o.at === prior);
     const alternate = old && state.events.find(v => v !== ev && v.gid === ev.gid && slotAnswered(g, v.at) === prior);
     if (old && !alternate) state.occurrences.splice(state.occurrences.indexOf(old), 1);

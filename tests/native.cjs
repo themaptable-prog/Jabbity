@@ -150,7 +150,7 @@ async function run(platform) {
         startAt:new Date(Date.now()+120000).toISOString(), repeats:[{every:1,unit:'hours'}]
       });
       save();
-      openReminders();
+      openReminders({alerts:true});
     });
     await idle();
     assert.ok(!calls.includes('LocalNotifications.requestPermissions'));
@@ -207,12 +207,14 @@ async function run(platform) {
     await wait('test alert', () => queue.size === 61);
     const test = queue.get(2147483646);
     assert.ok(test && Date.parse(test.schedule.at) >= before + 14000);
-    const group = panel.locator('.alert-group input[type=checkbox]');
-    await group.uncheck();
+    const group = panel.locator('.alert-group[data-status]');
+    await group.click();
+    assert.equal(await group.getAttribute('aria-pressed'),'false');
     await wait('mute', async () => queue.size === 1 && (await panel.locator('.alert-status').innerText()).includes('No future alerts'));
     assert.ok(queue.has(test.id));
     await idle();
-    await group.check();
+    await group.click();
+    assert.equal(await group.getAttribute('aria-pressed'),'true');
     await wait('unmute', async () => queue.size === 61 && (await panel.locator('.alert-status').innerText()).includes('60 alert times queued'));
     await idle();
 
@@ -226,6 +228,7 @@ async function run(platform) {
     assert.ok(await panel.isHidden(), 'Notification opened behind the lock');
     await page.evaluate(() => hideLock());
     await panel.waitFor();
+    await panel.locator('#alert-options summary').click();
     assert.equal(await page.evaluate(() => state.events.length), 0);
     await page.evaluate(() => {state.groups[0].schedule.pausedAt = new Date().toISOString(); save();});
     await wait('pause', async () => queue.size === 1 && (await panel.locator('.alert-status').innerText()).includes('No future alerts'));
@@ -241,6 +244,33 @@ async function run(platform) {
     await tap('Check again');
     await idle();
     assert.equal(queue.size, 4);
+    // A separate one-off shares no identity with the group's three times.
+    // Installing, snoozing and removing it must change the OS queue as well.
+    const extraAt=await page.evaluate(()=>{
+      const when=Date.now()+50000, g=state.groups[0];
+      g.followUps=[Jab.clean('followUp',{rid:'one',title:'Private follow up',schedule:{
+        startAt:new Date(when).toISOString(),endsAfter:1}})];
+      save();return when;
+    });
+    const hasTime=t=>[...queue.values()].some(n=>n.extra.when===t);
+    await wait('independent alert',()=>queue.size===5 && hasTime(extraAt));
+    assert.ok(!JSON.stringify([...queue.values()]).includes('Private follow up'));
+    await emit('localNotificationActionPerformed',{actionId:'tap',notification:{extra:{when:extraAt}}});
+    await wait('linked notification',()=>panel.locator('.agenda-item').count().then(n=>n===1));
+    await panel.locator('.manage-reminder').click();
+    await panel.locator('.snooze').first().click();
+    await wait('one snooze',()=>queue.size===5 && !hasTime(extraAt) && hasTime(extraAt+600000));
+    await page.evaluate(()=>openReminders({mode:'schedules'}));
+    const one=panel.locator('.agenda-series').filter({hasText:'Private follow up'});
+    await one.locator('.remove-reminder').click();
+    await page.locator('#confirm-yes').click();
+    await page.locator('#confirm-no').click();
+    assert.ok(hasTime(extraAt+600000));
+    await one.locator('.remove-reminder').click();
+    await page.locator('#confirm-yes').click();
+    await page.locator('#confirm-yes').click();
+    await wait('delete independent alert',()=>queue.size===4 && !hasTime(extraAt+600000));
+    await panel.locator('#alert-options summary').click();
     await tap('Turn off alerts');
     await wait('cancel including test', async () => queue.size === 0 && await button('Enable phone alerts').isVisible());
 

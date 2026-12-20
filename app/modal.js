@@ -49,6 +49,14 @@ function renderModalEvents(id) {
   if (!host) return;
   host.textContent = '';
   const m = byId(id);
+  $('record-reminder-actions')?.remove();
+  if (m?.gid) {
+    const actions = document.createElement('div');
+    actions.id = 'record-reminder-actions';
+    actions.append(recordReminderButton({ gid: m.gid, mid: m.id }),
+      recordReminderButton({ gid: m.gid }));
+    host.parentElement.before(actions);
+  }
   const evs = eventsOfMarker(id).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
   const head = $('f-events-head');
   if (head) head.textContent = evs.length === 1 ? '1 record' : evs.length + ' records';
@@ -63,6 +71,7 @@ function renderModalEvents(id) {
   for (const v of evs) {
     const li = document.createElement('li');
     li.className = 'ev-row';
+    li.dataset.eid = v.eid;
     const when = document.createElement('button');
     when.type = 'button'; when.className = 'ev-when';
     when.textContent = fmtDay(v.at) + ' · ' + fmtClock(v.at);
@@ -86,8 +95,7 @@ function renderModalEvents(id) {
        before deleting since it existed. It went on the first click, with no question and no way
        back offered, on a row whose OTHER control opens a popup on a plain click. */
     drop.addEventListener('click', async () => {
-      const ok = await confirmBox('Delete this record?\n' + fmtDay(v.at) + ' \u00b7 ' + fmtClock(v.at),
-        'Delete');
+      const ok = await confirmEventDeletion([v], 'Delete the record from ' + fmtDay(v.at) + ' · ' + fmtClock(v.at) + '?');
       if (!ok) return;
       /* RE-READ AFTER THE AWAIT. The confirm is raised over a page that stays live underneath it:
          the quick popup can write a date and call renderAll while the question is up, and undo is
@@ -97,7 +105,7 @@ function renderModalEvents(id) {
       save(); renderModalEvents(id); renderAll();
       toastU('Deleted');
     });
-    li.append(when, amt, drop);
+    li.append(when, amt, recordReminderButton(v, true), drop);
     host.appendChild(li);
   }
 }
@@ -155,6 +163,7 @@ function openQuickWhen(evIn, anchorEl, opts) {
     }
   });
   pop.appendChild(when);
+  if (ev.gid) pop.appendChild(recordReminderButton(ev));
 
   const row = document.createElement('div');
   row.className = 'tvp-row';
@@ -170,7 +179,7 @@ function openQuickWhen(evIn, anchorEl, opts) {
   });
   row.appendChild(cancel);
   /* A RECORD WITH NO MARKER OFFERS NO WAY INTO ONE. This asked `if (ev.mid)` inside the click,
-     and an orphan's mid is the string 'm-none' - truthy - while the row and the checkbox beside
+     and an orphan's mid is the string 'm-none' - truthy - while the row and the selection button beside
      it guard on `it.m.id !== NO_MARKER_ID`. Two pieces of code answering "is this a real marker"
      differently, and the app already owns the answer: isOrphanEvent covers both a missing mid and
      the sentinel, so asking IT removes an answer rather than adding a fourth.
@@ -276,7 +285,7 @@ function openModal(id) {
 
   const slot = slotOf(id);
   const fixedNumber = isTallyEntry(e) || isCircuit(groupOf(e));
-  $('f-pin').closest('label').hidden = fixedNumber;
+  $('f-pin').hidden = fixedNumber;
   $('f-add-record').textContent = isTallyEntry(e)
     ? '+ Record ' + tallyAmountOf(e) + ' ' + tallyUnit(groupOf(e))
     : isCircuit(groupOf(e)) ? '+ Add a one-off record' : '+ Add a record';
@@ -585,11 +594,9 @@ $('f-duplicate').addEventListener('click', () => {
 
 $('f-delete').addEventListener('click', async () => {
   const id = modalId;
+  if (!await deleteEntryAsking(id)) return;
   closeModal();
-  if (await confirmBox('Delete this marker permanently?')) {
-    if (!await deleteEntryAsking(id)) return;
-    save(); renderAll(); toastU('Deleted');
-  }
+  save(); renderAll(); toastU('Deleted');
 });
 
 $('f-size-own').addEventListener('change', () => {

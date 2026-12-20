@@ -224,21 +224,9 @@ function unarchiveEntry(id) {
    nothing can ever make one without one. Silent either way would be wrong - one choice loses
    history, the other leaves records with nothing to point at. */
 async function deleteEntryAsking(id) {
-  const marker = byId(id);
-  if (!marker || id === NO_MARKER_ID) return false;
-  const mine = eventsOfMarker(id);
-  if (mine.length) {
-    const keep = await confirmBox(
-      'This marker has ' + mine.length + ' record' + (mine.length === 1 ? '' : 's') +
-      '. Delete them with it, or keep them without a marker?',
-      'Delete them', 'Keep them');
-    if (keep !== 'yes' && keep !== 'extra') return false;
-    if (marker !== byId(id) || eventsOfMarker(id).length !== mine.length) {
-      toast('The marker changed. Review it before deleting.');
-      return false;
-    }
-    if (keep === 'extra') dropEventMarker(id);
-  }
+  const plan = await confirmMarkerDeletion([id]);
+  if (!plan) return false;
+  if (plan.keep) dropEventMarker(id);
   deleteEntry(id);
   return true;
 }
@@ -277,6 +265,9 @@ function deleteEntry(id) {
      there is nothing left matching this id - which makes "keep" and "delete" one code path and
      leaves no route that can orphan an event without being asked. */
   dropEventsOf(id);
+  for (const g of state.groups) {
+    for (const f of g.followUps || []) if (f.mid === id) f.mid = null;
+  }
   state.entries = state.entries.filter(e => e.id !== id);
   selection.delete(id);
   dropFromRotations(id);        // B4: a deleted marker must leave the rotation it was in

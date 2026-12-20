@@ -221,7 +221,14 @@ function assignGroup(e, gid) {
      moment each event happened; it is a maintained copy now, so the ladder's group column can
      never disagree with the marker it sits beside. An ORPHAN keeps its frozen gid, because there
      is no marker left to follow. */
-  if (gid && e.gid !== gid) for (const v of state.events) if (v.mid === e.id) v.gid = gid;
+  if (gid && e.gid !== gid) {
+    const records = eventsOfMarker(e.id);
+    const destination = groupById(gid);
+    if (destination && groupById(e.gid)?.followUps?.length) {
+      moveLinkedFollowUps(linkedFollowUps(new Set([e.id]), records), destination, e.id);
+    }
+    for (const v of records) v.gid = gid;
+  }
   if (e.gid !== gid) resolvePinClash(e, gid);
   e.gid = gid || null;
   const g = groupOf(e);

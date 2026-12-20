@@ -176,7 +176,8 @@ async function listSafetyCopies() {
       const p = JSON.parse(text);
       if (!p || p.app !== 'jabbity' || !Array.isArray(p.entries)) return;
       if (latest && out.some(c => c.at === p.exportedAt)) return;
-      out.push({ id, label, at: p.exportedAt || null, entries: p.entries.length });
+      out.push({ id, label, at: p.exportedAt || null, entries: p.entries.length,
+        reminders: Array.isArray(p.groups) ? backupReminderStats(p.groups).total : 0 });
     } catch (err) { /* unreadable copy */ }
   };
   if (opfsOk) {
@@ -254,7 +255,7 @@ function runAutoBackup() {
   if (!autoAllowed()) return;
   // Retain the copy that can still recover an accidentally cleared log.
   if (!state.entries.length && !state.events.length && !state.occurrences.length
-      && !state.groups.some(g => g.schedule)) return;
+      && !state.groups.some(g => g.schedule || g.followUps?.length)) return;
   if (autoWriting) { autoPending = true; return autoWriting; }
   autoWriting = writeAutoBackup().catch(() => {
     autoError = 'Automatic backup failed. Back up to a file in Settings.';
@@ -394,7 +395,8 @@ async function renderAutoList() {
     when.textContent = c.label + (c.at ? ' · ' + fmtTime(c.at) : '');
     const n = document.createElement('span');
     n.className = 'copy-count';
-    n.textContent = c.entries + (c.entries === 1 ? ' marker' : ' markers');
+    n.textContent = c.entries + (c.entries === 1 ? ' marker' : ' markers')
+      + (c.reminders ? ' · ' + c.reminders + (c.reminders === 1 ? ' reminder' : ' reminders') : '');
     const restore = document.createElement('button');
     restore.type = 'button'; restore.className = 'btn small'; restore.textContent = 'Restore…';
     restore.addEventListener('click', async () => {
@@ -505,7 +507,7 @@ function backupFilename() {
 
 // A backup never carries the device passcode, file permissions or local counters.
 // Existing backups can still be imported. The same exclusions apply to them.
-const localSettings = ['lock', 'lockAttempts', 'privacyScreen', 'autoBackupOn', 'lastBackupAt', 'changesSince', 'storageMb', 'setPage'];
+const localSettings = ['lock', 'lockAttempts', 'autoBackupOn', 'lastBackupAt', 'changesSince', 'storageMb', 'setPage'];
 
 function portableSettings(settings) {
   const out = { ...settings };
@@ -566,6 +568,65 @@ async function importBackup(file) {
   catch (err) { toast('Could not read that backup file'); }
 }
 
+function backupCount(n, name) {
+  return n + ' ' + name + (n === 1 ? '' : 's');
+}
+
+function backupReminderStats(groups) {
+  let total = 0, changes = 0;
+  const count = sc => {
+    if (!sc) return;
+    total++;
+    changes += sc.changes?.length || 0;
+  };
+  for (const group of groups) {
+    count(group.schedule);
+    for (const item of group.followUps || []) count(item.schedule);
+  }
+  return { total, changes };
+}
+
+// A group's main schedule can be replaced. A follow-up can move to another
+// group. Match edits by schedule identity, then by original instant, keeping
+// local decisions on collisions. Missing sid denotes a legacy schedule.
+function mergeBackupReminders(groups, incoming) {
+  const byGroup = new Map(groups.map(g => [g.gid, g]));
+  const byId = new Map();
+  for (const g of groups) {
+    g.followUps ||= [];
+    for (const item of g.followUps) byId.set(item.rid, item);
+  }
+  function mergeTimes(local, imported) {
+    if (!imported) return local;
+    if (!local) return imported;
+    if ((local.sid ?? null) !== (imported.sid ?? null)) return local;
+    local.changes ||= [];
+    const have = new Set(local.changes.map(c => Date.parse(c.at)));
+    for (const change of imported.changes || []) {
+      const at = Date.parse(change.at);
+      if (have.has(at)) continue;
+      if (local.changes.length >= Jab.limits.MAX_OCCURRENCES) throw new Error('Reminder history full');
+      local.changes.push(change);
+      have.add(at);
+    }
+    return local;
+  }
+  for (const source of incoming) {
+    const target = byGroup.get(source.gid);
+    target.schedule = mergeTimes(target.schedule, source.schedule);
+    for (const item of source.followUps || []) {
+      const existing = byId.get(item.rid);
+      if (existing) {
+        mergeTimes(existing.schedule, item.schedule);
+        continue;
+      }
+      if (target.followUps.length >= Jab.limits.MAX_FOLLOW_UPS) throw new Error('Too many reminders');
+      target.followUps.push(item);
+      byId.set(item.rid, item);
+    }
+  }
+}
+
 // Build a candidate separate from the live log. A merge either brings every
 // new record over or fails before touching the log. An existing id always wins.
 function mergedStore(incoming) {
@@ -578,9 +639,12 @@ function mergedStore(incoming) {
       if (next[field].length >= max) throw new Error('Too many ' + field);
       const name = freeNameIn(next[field], id, x.name);
       if (name !== x.name) renamed++;
-      next[field].push({ ...x, name });
+      // Add all reminders in one pass, even for new groups, so a follow-up
+      // already attached elsewhere in the local log can never be duplicated.
+      next[field].push(field === 'groups' ? { ...x, name, schedule: null, followUps: [] } : { ...x, name });
     }
   }
+  mergeBackupReminders(next.groups, incoming.groups);
   const byMarker = new Map(next.entries.map(m => [m.id, m]));
   const pins = new Set(next.entries.filter(m => !m.archived && m.pin != null).map(m => JSON.stringify([m.gid, m.pin])));
   const groups = new Map(next.groups.map(g => [g.gid, g]));
@@ -611,7 +675,7 @@ function mergedStore(incoming) {
     counts.set(v.gid, n);
   }
   const ids = new Set(next.occurrences.map(o => o.oid));
-  const slot = o => JSON.stringify([o.gid, o.at]);
+  const slot = o => JSON.stringify([o.gid, o.sid ?? null, Date.parse(o.at)]);
   const handled = new Set(next.occurrences.map(slot));
   for (const o of incoming.occurrences) {
     if (ids.has(o.oid) || handled.has(slot(o))) continue;
@@ -648,14 +712,19 @@ async function importPayloadText(text) {
     const ids = new Set(all.map(x => x[key]));
     return items.filter(x => !ids.has(x[key])).length;
   };
+  const priorReminders = backupReminderStats(current.groups);
+  const inFile = backupReminderStats(incoming.groups);
   const choice = await confirmBox(
     'Backup from ' + (Number.isFinite(Date.parse(payload.exportedAt)) ? fmtFull(payload.exportedAt) : 'an unknown time') +
-    '.\n' + incoming.entries.length + ' markers, ' + incoming.events.length + ' records, ' + incoming.groups.length + ' groups.\n\n' +
-    'Merge adds ' + countNew(state.entries, incoming.entries, 'id') + ' markers and ' +
-      countNew(state.events, incoming.events, 'eid') + ' records. Existing items stay as they are.\n\n' +
-    'Replace overwrites your log and display settings. ' + countNew(incoming.entries, state.entries, 'id') +
-    ' current markers and ' + countNew(incoming.events, state.events, 'eid') + ' records would be removed. ' +
-    'The device lock and automatic backup preferences stay here.',
+    '\n' + [backupCount(incoming.groups.length, 'group'), backupCount(incoming.entries.length, 'marker'),
+      backupCount(incoming.events.length, 'record'), backupCount(inFile.total, 'reminder')].join(' · ') +
+    '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
+      backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
+      ' and any missing reminders or time changes. Conflicts keep your local version.\n\n' +
+    'Replace overwrites the log, reminders and display settings, removing ' +
+      backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ' and ' +
+      backupCount(countNew(incoming.events, state.events, 'eid'), 'record') +
+      '. The lock and automatic backup settings stay on this device.',
     'Replace', 'Merge');
   if (!choice) return;
   if (current !== state || snapNow() !== before || !storeCurrent()) {
@@ -701,11 +770,18 @@ async function importPayloadText(text) {
   applyTheme(); applyAnimSpeed(); applyUiScale(); applyReadingComfort(); applyHandMode();
   applyView(); renderAll();
   if (!$('filter-panel').hidden) renderFilterGroups();
-  const summary = (replace ? 'Restored ' : 'Added ') +
-    (next.entries.length - (replace ? 0 : current.entries.length)) + ' markers and ' +
-    (next.events.length - (replace ? 0 : current.events.length)) + ' records' +
+  const result = backupReminderStats(next.groups);
+  const reminders = result.total - (replace ? 0 : priorReminders.total);
+  const changes = result.changes - (replace ? 0 : priorReminders.changes);
+  const counts = [
+    backupCount(next.entries.length - (replace ? 0 : current.entries.length), 'marker'),
+    backupCount(next.events.length - (replace ? 0 : current.events.length), 'record')
+  ];
+  if (reminders) counts.push(backupCount(reminders, 'reminder'));
+  if (changes) counts.push(backupCount(changes, 'reminder change'));
+  const summary = (replace ? 'Restored ' : 'Added ') + counts.join(', ') +
     (renamed ? '. Renamed ' + renamed + ' to avoid duplicates' : '') +
-    (stray ? '. ' + stray + ' markers have no group' : '');
+    (stray ? '. ' + backupCount(stray, 'marker') + ' without a group' : '');
   if (replace || snapNow() !== before) toastU(summary);
   else toast('Already had every item in that backup.');
 }

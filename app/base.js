@@ -17,7 +17,7 @@
    happened to be written is not an argument about where it belongs. */
 'use strict';
 
-const APP_VER = '2.198.0';
+const APP_VER = '2.199.0';
 
 const ERROR_BANNER = true;
 

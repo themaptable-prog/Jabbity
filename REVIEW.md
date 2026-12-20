@@ -1,12 +1,39 @@
 # Jabbity reliability review
 
-**20 December 2026 · Version 2.198.0**
+**20 December 2026 · Version 2.199.0**
 
-The starting point was [the public GitHub revision de93044](https://github.com/themaptable-prog/Jabbity/commit/de930440dcedab09f21f982256588d22482eaa94). Its 20,003-line HTML file identified itself as 2.197.0 and matched the saved Jabbity HTML byte for byte. The review followed the data from taps and edits through storage, undo, backup, reporting, display rules, time calculations and the phone notification queue. The original body map, four group types, views and personalisation remain.
+This update starts from [8b5c0a6](https://github.com/themaptable-prog/Jabbity/commit/8b5c0a6fd530840e0050df4e410c951a20785b1d), the uploaded 2.198.0 preview. Its [GitHub run](https://github.com/themaptable-prog/Jabbity/actions/runs/50568029300) passed verification. The two mobile jobs had conditions that allowed manual runs only.
 
-**Recommendation.** Test the preview with sample data, then use your own signed Android release for ongoing logging. Use the signed iPhone build for background notifications. The web edition remains useful for immediate access and file-based transfer. Keep an independent reminder until your own phones pass the [delivery and recovery tests](SETUP.md#check-real-notifications-on-each-phone).
+## Changes in this update
 
-## Findings and changes
+| Area | Earlier behaviour | Change |
+| --- | --- | --- |
+| Reminder ownership | A single group schedule could not represent an independent follow-up to a particular record. | Attach one-off or repeating reminders to a group, marker or record. Use the bell in History and marker details to navigate both ways. |
+| One time or all times | Adjusting a group rhythm was too broad for one exception. | Keep each original time as its identity. Moving or snoozing it changes only its delivery time. Each item can be answered separately even when two times coincide. |
+| Completion | Logging, manual acknowledgement and skipping needed distinct outcomes. | Main schedules can follow logs. Independent reminders use their own manual answers. History shows done and ignored times, with reopening where applicable. |
+| Destructive edits | The consequences for linked records and future times were unclear. | Show the scope and impact of timing changes. Ask twice for reminder deletion. Keep the log on series removal. Recheck the source before applying confirmed edits. |
+| Recovery | New reminders and answers could otherwise be lost during restore, merge or undo. | Validate the added fields, keep compatibility with existing schema 12 logs and include the new data in backups, native recovery and undo. Failed reminder saves roll back. |
+| Phone alerts | Editing one time or muting a group could leave an outdated queue. | Use the same schedule engine for the list, map, calendar export and private native alerts. Refresh after saves, returns to the app and clock boundaries. Tapping an alert respects the passcode. |
+| Phone layout | Small checkboxes, inconsistent controls and tightly packed navigation made states difficult to read. | Use On and Off buttons with explicit disabled and mixed styles, five main destinations, a slightly larger standard touch layout and accessible controls at higher scale. Remove the app-switch cover while preserving startup passcodes. |
+| Builds | Both mobile jobs skipped on a normal push. | Pushes to main build the Android preview and iPhone Simulator app after verification. Pull requests run verification only. Signed Android releases remain manual. |
+
+## Verification for 2.199.0
+
+- All twelve automated suites cover new and existing flows. Chromium and WebKit exercised reminder creation, single edits, both cancellation points, history, pausing, queue changes through simulated native bridges, offline startup, and touch and keyboard controls.
+- The scheduling suites include 70 instance checks and 36 engine cases, including calendar changes, overlapping times and handled slots. Storage tests cover legacy records, restore, merge conflicts, undo, invalid input and limits.
+- The Android and iOS projects were generated with build number 2. The workflow passed local validation. The supplied Android preview uses the same preview identity as the previous APK.
+- The earlier Android test alert was confirmed by the user. The updated build still needs a physical phone check. This workspace did not run Xcode or Apple signing, publish the source, or run the new GitHub jobs. See the [phone test checklist](SETUP.md#check-real-notifications-on-each-phone).
+
+## Limits and upgrade notes
+
+- Device notifications cover the next **60 distinct times across all groups**. Reopen the app before the end of that window and after changing time zones. A schedule with 60 hourly times covers far less time than one with 60 daily times. The browser offers in-app reminders and static calendar exports.
+- Each group supports up to 500 independent reminders. Each schedule can store up to 10,000 individual time changes. The log also has a shared limit of 10,000 group occurrence answers. Storage can fill earlier. The map summarises recent misses. The Due list lets you page back through unresolved times.
+- Make a file backup before upgrading. Older versions do not understand independent reminders or per-time changes. Keep the earlier backup if you might need to go back. Use the same device and app installation when updating. A browser and an APK do not share a log.
+- The passcode guards the interface. Files and backups can contain sensitive data. Keep a separate private copy. There is no automatic cross-device sync.
+
+## Earlier review for 2.198.0
+
+The original review began at [de93044](https://github.com/themaptable-prog/Jabbity/commit/de930440dcedab09f21f982256588d22482eaa94). The findings below describe the baseline improvements retained in this build.
 
 | Area | What could go wrong | Change in this version |
 | --- | --- | --- |
@@ -25,26 +52,3 @@ The starting point was [the public GitHub revision de93044](https://github.com/t
 | Feedback | An earlier swipe could dismiss the next toast. Keyboard focus could remain behind a confirmation. | Track the pointer, cancel stale timers, keep focus within confirmations and return it on close. |
 | Reports | Several CSV share sheets could open at once. Spreadsheet programs can interpret certain text as formulas. | Share multiple files in one operation where supported, handle cancellation and preserve literal spreadsheet text. PNG and HTML reports use the native share sheet too. |
 | Maintenance | The single HTML file hid dependencies and made independent work difficult. A camera observer could start before its state existed. | Extracted the original 57 scripts, added two app scripts, moved platform code into a separate bridge and deferred camera observation until boot. Added a repeatable web cache, native generation, CI and regression tests. |
-
-## What passed
-
-- A clean installation of the locked dependencies, a reproducible web cache and both native project generators.
-- Seven automated suites. Chromium and WebKit both opened the modular and bundled apps. Both reloaded offline with the server disconnected and retained a sample event. The browser checks also covered calendar export in Chromium, reports and swipe replacement.
-- Thirty-six scheduling engine checks plus editor, live clock, pause and reload interactions. Coverage includes Sydney daylight saving, leap years, month ends, overlapping intervals and end conditions.
-- Migration from the original revision using synthetic series, tally, circuit and countdown data, followed by undo, original JSON restore and reload. An additional Chromium stress check retained 8,000 events after reload and undo.
-- All 22 shipped style previews, independent edits and duplication, cap behaviour, small screens, keyboard and touch, portrait and landscape layouts, and interface scaling through 150%.
-- The installed Android and iOS Capacitor JavaScript bridges with simulated operating-system responses. Checks include denial, permission retry, blocked Android channels, exact and inexact scheduling, duplicates, queue failure, paused schedules, test alerts, unlock routing, recovery, file sharing and erase.
-- Android debug and unsigned release compilation. The delivered preview passed signature and alignment checks and its bundled web files matched the tested build. The release helper signed a separate test build with a disposable key. The GitHub Actions file passed actionlint.
-
-## What remains unverified
-
-No physical Android or iPhone was connected. The operating system, vendor battery policy, clock and notification settings determine whether an alert is actually heard on time. The iOS project was generated, but Xcode compilation, Apple signing, TestFlight and physical installation were unavailable here. No workflow was run on GitHub. Android lint reported warnings in the generated project, including launcher and splash resources. Physical appearance and app switching still need checking on the target phones.
-
-## Limits worth knowing
-
-- Phone alerts cover the next **60 distinct future times**, shared across groups. The Reminders page shows the next time and, for a full queue, when to reopen. The queue refills when Jabbity opens or runs. Very frequent schedules need frequent reopening. Missed times while the phone was off do not guarantee a new system alert.
-- Fixed schedules have due, grace and missed periods. Rolling schedules are recalculated from the most recent action. Pausing preserves the original fixed end or count. The oldest build used elapsed days, so previously created schedules keep that behaviour automatically.
-- A group supports 10,000 events. The log supports 10,000 handled occurrences, 60 groups and 500 sites per circuit. The missed list displays up to 50 items and scans up to 5,000 prior slots per rhythm. Storage can fill before these limits.
-- The primary log remains under `jabbity.v1` in localStorage for compatibility. A budget setting cannot increase the platform quota. The stale-tab check reduces accidental overwrites but does not provide transactional multi-writer sync. Use one editing tab. Local recovery can lag the last save if the operating system stops a write. A manual export remains essential.
-- The passcode covers the interface. It does not encrypt files or the log. Exports and local copies can contain sensitive data. Preserve private backups, use a device lock, and keep unrelated web apps off the same hosting origin if that origin holds sensitive records. The app has no cloud sync or remote notification service. Operating-system backups and user-selected share destinations are separate.
-- For larger long-term logs, the next storage improvement would be a transactional native database with a verified migration and browser fallback. That change should be tested against real export sizes and supported phone models before retiring the existing format.
