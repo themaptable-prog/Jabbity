@@ -1,0 +1,11 @@
+{
+  "appId": "com.themaptable.jabbity",
+  "appName": "Jabbity",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "ios": { "contentInset": "never" },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_reminder", "iconColor": "#466ee3" }
+  }
+}

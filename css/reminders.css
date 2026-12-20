@@ -1,0 +1,17 @@
+#reminders { display:grid; gap:16px; line-height:1.45; max-width:50rem; min-width:0; }
+#reminders[hidden], #reminders [hidden], #device-recovered[hidden] { display:none !important; }
+.alert-status,.alert-group { background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); padding:15px; min-width:0; }
+.alert-status { border-inline-start:4px solid var(--accent); }
+#reminders h3, #reminders strong { font-size:1rem; margin:0; line-height:1.35; overflow-wrap:anywhere; }
+#reminders p { margin:6px 0 0; font-size:.91rem; overflow-wrap:anywhere; }
+#reminders p:empty, #device-copy:empty,#offline-status:empty {display:none}
+.alert-heading,.alert-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.alert-heading { justify-content:space-between; }
+.alert-actions { margin-top:12px; }
+#reminders .btn {min-height:44px; white-space:normal; max-width:100%; overflow-wrap:anywhere;}
+#reminders label {min-height:44px; margin:0 8px 0 0; }
+.alert-list {display:grid; gap:10px; min-width:0;}
+.alert-group .alert-now,.alert-error,#device-copy.device-copy-error {color:var(--danger); font-weight:600;}
+.alert-result {font-weight:600;}
+#device-recovered {white-space:normal; z-index:10;}
+html[data-platform] .overlay {padding-top:max(12px,var(--safe-area-inset-top,env(safe-area-inset-top,0px)));padding-bottom:max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));}

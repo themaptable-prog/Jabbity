@@ -1,0 +1,1297 @@
+/* ============ CLASSES THIS SHEET DELIBERATELY DOES NOT STYLE ============
+   Read this before deciding a class is unused. Twenty-one class names are put on elements by the
+   app and have no rule here, on purpose: they are HANDLES, not styling. Deleting the class from
+   the element - the direction a sweep of this file naturally suggests - breaks the thing that
+   reaches through it, and the golden set goes silent rather than red, because a querySelector
+   that finds nothing returns null and the row it feeds reads as "cannot check this".
+
+   The sweep that ate five selectors in v2.152.0 is the reason this paragraph is at the top of the
+   file rather than filed somewhere a sweeper would not be standing.
+
+   REACHED BY THE CHECK SUITE, which drives these controls the way a user would:
+     the group card    cir-loop  cir-loop-count  grp-ordering  grp-suppress  grp-startup
+                       grp-visible  grp-style-pick  grp-style-link
+     its schedule      sch-every  sch-unit  sch-anchor  sch-allowance
+                       sch-ends  sch-ends-on  sch-ends-after  sch-extend  sch-newgroup
+     the ladder        lad-more
+     the placement pop now
+
+   REACHED BY THE APP ITSELF:
+     cycle-up  cycle-down - the turn editor restores focus to the arrow that was pressed after a
+     reorder, by building the selector from the class name (app/styles.js, `'.' + focusCls`).
+
+   Everything else the app applies has a rule here, and a class with neither a rule nor a reader
+   is dead and should go: five such tokens were deleted from the group card in this pass. */
+
+/* ============ Theme tokens ============ */
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 12px;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5f7; --bg2: #ffffff; --fg: #1b1e24; --muted: #69707d;
+  --line: #d9dce3; --accent: #466ee3; --accent-fg: #ffffff;
+  --figure-fill: #e7eaf1; --figure-stroke: #3c4250;
+  --danger: #d92d20; --danger-fg: #ffffff;
+  --warn: #d9822b;
+  --shadow: 0 8px 30px rgba(20, 24, 40, .18);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161b; --bg2: #1d2026; --fg: #e8eaf0; --muted: #9aa1ae;
+  --line: #30343d; --accent: #6d8dff; --accent-fg: #0d1020;
+  --figure-fill: #232733; --figure-stroke: #aab3c5;
+  --danger: #f97066; --danger-fg: #2a0705;
+  --warn: #f0a83a;
+  --shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+html[data-theme="bubblegum"] {
+  color-scheme: light;
+  --bg: #ffe3f0; --bg2: #fff7fb; --fg: #59203f; --muted: #9e4f76;
+  --line: #f6b8d4; --accent: #cc3f7b; --accent-fg: #ffffff;
+  --figure-fill: #ffd1e6; --figure-stroke: #d4407f;
+  --danger: #d34247; --danger-fg: #ffffff;
+  --warn: #e08a2e;
+  --shadow: 0 8px 30px rgba(212, 64, 127, .25);
+}
+html[data-theme="terminal"] {
+  color-scheme: dark;
+  --font: "Cascadia Mono", "Consolas", "Menlo", monospace;
+  --bg: #0a0f0a; --bg2: #101810; --fg: #33ff66; --muted: #1f9944;
+  --line: #1d4029; --accent: #33ff66; --accent-fg: #04240e;
+  --figure-fill: #0f1f14; --figure-stroke: #33ff66;
+  --danger: #ff5555; --danger-fg: #240404;
+  --warn: #ffcc33;
+  --shadow: 0 0 24px rgba(51, 255, 102, .25);
+}
+html[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #06283d; --bg2: #0b3954; --fg: #dff6ff; --muted: #8fb8cc;
+  --line: #14506e; --accent: #40c4dd; --accent-fg: #05303f;
+  --figure-fill: #0e4360; --figure-stroke: #9be3f5;
+  --danger: #ff7b6b; --danger-fg: #33100a;
+  --warn: #ffb454;
+  --shadow: 0 8px 30px rgba(0, 20, 40, .55);
+}
+
+/* ============ Base ============ */
+* { box-sizing: border-box; }
+/* the attribute must always win: any class here that sets `display` would otherwise
+   out-rank the browser's own [hidden] rule and leave a "hidden" element on screen */
+[hidden] { display: none !important; }
+/* PHASE 2 OF THE SHELL REBUILD (plan: .dev/rebuild-plan.md). The comment that stood here
+   forbade a fixed height on body because the body was the scroller and sticky needed room to
+   travel. That premise is retired for DOCUMENT pages: the window never scrolls now - `main` is
+   the scroller - so the body takes a ceiling and overflow becomes impossible rather than
+   corrected. The body page keeps its old floor until Phase 3 rebuilds the canvas. */
+html { margin: 0; height: 100%; }
+body { margin: 0; }
+button, .ladder li, .option-card, .face-btn, .check-field { touch-action: manipulation; }
+body {
+  font-family: var(--font);
+  background: var(--bg); color: var(--fg);
+  -webkit-text-size-adjust: 100%;
+  /* THE CEILING, universal. Measured the hard way: the frame's deleted height calc turned out
+     to feed the CONTENT-SIZE pass even though flex overrode it in layout - without it the
+     SVG's intrinsic ratio inflated the unbounded chain again (frame 873 in an 812 viewport,
+     page overflow 204). A definite body height resolves flex TOP-DOWN, so the SVG divides
+     space instead of demanding it, at every width. Document pages scroll inside main. */
+  display: flex; flex-direction: column;
+  height: var(--dvh, 100dvh); min-height: 0; overflow: hidden;
+}
+/* THE RECIPROCAL VIEWPORT UNITS (D9, measured in the shell prototype). The interface scale is
+   the zoom on these classes and NOWHERE in JS. zoom makes the subtree's coordinate space
+   BIGGER than the visual viewport, and dvh/vw resolve in REAL units even inside it - so every
+   viewport-sized length in the zoomed subtree reads these, which carry the reciprocal. The
+   prototype measured the failure both ways: 100dvh alone overflowed 406px at 150%, and a
+   plain 82dvh drawer put its handle at -88px. */
+body { --dvh: 100dvh; --dvw: 100vw; }
+/* THE BOTTOM-STRIP CONSTANTS (Phase 3+4). One authoritative home; JS never writes any of them.
+   --handle-h is the collapsed drawer's on-screen strip: handle 50 + the wrap's top padding 8,
+   measured in f84b419 - NOT the handle's own height, which under-reports by the padding.
+   --replay-bar-h is honest BY CONSTRUCTION: the bar is a two-deck grid with a fixed height, so
+   content cannot change it (D1a; the old bar wrapped 133->170px and had to be re-measured on
+   every write). --handbar-h is the one-handed bar's strip, which two different rules used to
+   approximate as 70px and 54px at once. */
+:root { --handle-h: 58px; --replay-bar-h: 92px; --handbar-h: 54px;
+  /* the schedule strip's band. DECLARED, never measured - the law forbids JS writing a length
+     that CSS reads, and this is how every other piece of furniture states its height. */
+  --sched-h: 34px; }
+/* THE LIFT COMPOSITION (D2, measured green in the prototype). Body classes set the two
+   ingredients; every bottom layer sums the ones that apply to it. The cascade is the
+   coordinator - no ordering hazard, no republish, no stale value possible. */
+body { --replay-lift: 0px; --hand-lift: 0px; }
+body.replay-on { --replay-lift: var(--replay-bar-h); }
+body.one-handed { --hand-lift: var(--handbar-h); }
+/* the z ladder, restated in one place: stage-local overlay 4 < footbar 5 = banner 5, then the
+   fixed set: header 20 < ladder 30 < replay bar 31 < group sheet 32 < menu 40 < modal 50 <
+   record popup over the modal 55 < toast/hand-bar 60 < confirm 70 < fail-banner 100 <
+   error-dot 120 < privacy 190 < lock 200 */
+body.scale-125 { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: calc(100vw / 1.25); }
+body.scale-150 { zoom: 1.5; --dvh: calc(100dvh / 1.5); --dvw: calc(100vw / 1.5); }
+/* the one scroller: main, on document pages. Sticky toolbars inside it pin at top 0 with no
+   measured header offset - which is what let --hdr-h die. */
+body:not(.on-body) main { flex: 1; min-height: 0; overflow-y: auto; }
+button { font: inherit; color: inherit; }
+
+.app-header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 10px calc(16px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) 10px calc(16px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  padding-top: calc(10px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  background: var(--bg2); border-bottom: 1px solid var(--line);
+  /* the header is persistent now - it no longer yields to a downward scroll, so the transform
+     transition that drove that is gone with it (it also sat outside the animation registry,
+     which is the other reason it could not stay) */
+  position: sticky; top: 0; z-index: 20;
+  /* its own layer, so a form control in the page can never paint through it */
+  isolation: isolate;
+}
+/* the switch for it: off means the header scrolls away with the page like any other block */
+.app-title { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.app-logo { width: 24px; height: 24px; }
+
+/* BUG-30: everything else on the page wraps, shrinks or scrolls as the interface scale grows
+   - these two did neither, so at 125 or 150 percent on a phone the Settings tab and the widest
+   segmented toggles ran off the right edge. Interface scale is an accessibility setting: the
+   user who needs 150 percent is exactly the one who cannot reach a control that has left the
+   screen. */
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tab {
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+}
+.tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+
+main {
+  flex: 1; width: 100%;
+  padding: 14px calc(14px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) calc(14px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(14px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+}
+/* Hu: the body view left a gap at the top and bottom where it should meet the header and the
+   ladder. It is the only view that wants the whole box, so it takes the padding back. */
+/* the body view fills the box between the header and the collapsed ladder. Doing it by FLEX
+   rather than by dvh arithmetic: body is already a flex column of min-height 100dvh with main
+   at flex:1, so the only thing to reserve is the ladder's visible handle. The previous
+   calc(100dvh - ...) disagreed with the real box by 120px, because dvh and the element's own
+   height are not the same number once the header wraps. */
+/* Hu: the body view meets the header at the top and the collapsed ladder at the bottom. Done by
+   FLEX, not by dvh arithmetic - body is already a flex column of min-height 100dvh with main at
+   flex:1, so the only thing to reserve is the ladder's visible handle. The old
+   calc(100dvh - ...) disagreed with the real box by 157px.
+
+   min-height: 0 IS LOAD-BEARING ON EVERY LINK. A flex child's default min-height:auto refuses to
+   shrink below its content, and the stage is an SVG with an intrinsic aspect: without these it
+   grew to 4771px tall and pushed the ladder thousands of pixels down the page. */
+/* the body page is exactly one screen: nothing here may overflow, so nothing here may scroll */
+/* the canvas page: main is a bare conduit - no padding to inflate, nothing measured. The
+   collapsed ladder floats OVER the stage now (--drawer-peek is dead); the map keeps its own
+   bottom clear via the camera frame, not via flow space. */
+body.on-body main { padding: 0; display: flex; min-height: 0; overflow: hidden; }
+body.on-body #view-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+body.on-body .stage-wrap { flex: 1; min-height: 0; }
+body.on-body #stage { flex: 1; min-height: 0; height: auto; }
+/* the reading views are capped at a page width; text inside them runs the full section
+   (Hu, 2026-08-09: no sentence breaks early while there is space to its right) */
+main > .view { max-width: 952px; margin: 0 auto; }
+#view-body { max-width: none; }
+.view[hidden] { display: none; }
+
+.panel-title { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+.empty-note { color: var(--muted); font-size: 14px; }
+/* a chart that could not draw everything says what it left out, in the same voice as an empty one */
+.chart-note { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+/* and a figure that could not carry every marker the sheet lists says so, in the same voice */
+.fig-note { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.muted { color: var(--muted); }
+
+/* ============ Buttons ============ */
+.btn {
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+  border-radius: 9px; padding: 8px 14px; cursor: pointer;
+}
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-fg); }
+
+/* ============ Body view ============ */
+/* FEAT-08: one column at every width - the ladder is a drawer, never a side panel */
+
+/* BUG-81: position:relative is load-bearing. #size-toggle is position:absolute, and with no
+   positioned ancestor it resolved against the INITIAL containing block - the viewport box at the
+   document origin - so right:8px bottom:8px put it under .ladder-wrap, which is position:fixed at
+   the bottom on z-index 30 against the toggle's 5. index.html says "bottom-right of the body
+   page, so the ladder covers it when expanded"; covered ALWAYS was the defect. An absolutely
+   positioned child of a flex container is out of flow and is not a flex item, so the column is
+   unaffected. */
+.stage-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+
+/* Hu: the top bars sit OVER the map and are transparent, so the figure carries on under the
+   controls instead of stopping at a line. The container takes no pointer events, so a drag
+   through the gaps between controls still reaches the body; each control takes its own back. */
+.stage-overlay {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 4;
+  display: flex; flex-direction: column; gap: 6px;
+  /* 6px of headroom: the active group's ring is a 4px box-shadow OUTSIDE the chip, and flush
+     against the header its top edge rendered underneath it (Hu, v2.117.1) */
+  padding: 6px 4px 0; pointer-events: none; background: transparent;
+}
+.stage-overlay > *, .stage-footbar { pointer-events: none; }
+.stage-overlay button, .stage-overlay select, .stage-overlay input, .stage-overlay label,
+.stage-overlay .seg, .stage-overlay .gb-row,
+.stage-footbar button, .stage-footbar .seg { pointer-events: auto; }
+
+/* Hu: LEFT is the group, RIGHT is the zoom. One row with a cluster at each end; each cluster
+   wraps within itself, so a narrow screen grows the row downwards instead of piling the
+   clusters on top of one another - which is what one shared wrapping row did. */
+.overlay-row {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 8px; width: 100%;
+}
+.ov-left, .ov-right { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ov-left { flex: 1 1 auto; justify-content: flex-start; }
+.ov-right { flex: 0 1 auto; justify-content: flex-end; }
+
+/* Hu: Front/Back and Resize live at the bottom, just above the collapsed ladder, and go away
+   once the ladder is dragged out over them. */
+.stage-footbar {
+  position: absolute; left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px)); right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px)); z-index: 5;
+  /* the canvas runs to the viewport bottom now, so the footbar clears whatever floats there by
+     the same two lift ingredients every bottom layer sums - plus the handle's strip, which is
+     what keeps it above the collapsed ladder */
+  bottom: calc(var(--replay-lift) + var(--hand-lift) + var(--handle-h, 58px));
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 0 8px; background: transparent;
+}
+/* the toggle is centred in the row; the resize button leaves the flow so centring cannot be
+   pulled off-centre by its width */
+.stage-footbar #size-toggle { position: absolute; right: 8px; bottom: 0; }
+/* .sides-info was deleted here (D5): never populated by app.js and styled onto this exact
+   anchor, so the two could only collide */
+/* Hu: bottom-left, opposite the resize button, and only while the ladder is shut */
+.stage-footbar .refocus-marker {
+  position: absolute; left: 8px; bottom: 0;
+  padding: 6px 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+  font-family: var(--font); font-size: 13px; line-height: 1.2; white-space: nowrap;
+  cursor: pointer; box-shadow: var(--shadow); pointer-events: auto;
+}
+/* THREE BANDS UP THE BOTTOM OF THE PAGE, none overlapping: the run bar on the very bottom, the
+   collapsed ladder's handle riding on it, the footbar above that. Every band composes the same
+   lift ingredients in its own bottom, so they can never disagree about a height the way the
+   measured --replay-h let them - two rules once approximated one bar differently at once. */
+/* Hu: the footbar is LAYERED UNDER the ladder rather than removed - it stays where it is, the
+   ladder covers it at z-index 30 against its 5, and it becomes reachable again the moment the
+   ladder is collapsed. Hiding it made the page reflow every time the drawer moved. */
+body.drawer-open .stage-footbar { pointer-events: none; }
+/* the map fills the wrap; the overlay floats on it rather than pushing it down */
+
+/* flex:1 on both sides keeps the Front/Back toggle centred whatever the sides contain */
+/* .stage-bar and .bar-right matched no element (verified in the Phase 3 inventory) and were
+   deleted with the wrappers; .bar-left survives as the overlay's undo cluster */
+.bar-left { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 4px; justify-content: flex-start; }
+.zoom-controls { display: inline-flex; align-items: center; gap: 4px; }
+.tvp-row { display: flex; gap: 6px; justify-content: flex-end; padding: 6px 4px 2px; }
+/* Hu's ladder: GROUP | MARKER | DATE | TIME | AMOUNT. Amount sits at the far right on Hu's
+   instruction - the value at the end of the line, rather than wedged between the marker and when
+   it happened. Every row carries the same five columns, which is what makes expanding and
+   collapsing read as one list rather than two. */
+.lad-row {
+  /* Hu: spread a bit more, not the whole way - content-sized columns with ONE flexible spacer at
+     the right, so date and time stay near the marker instead of being flung to the far edge where
+     you cannot tell which row they belong to. */
+  display: grid;
+  /* FRACTIONS, not auto. Every row is its own grid container, so `auto` sizes each row to its
+     OWN content and no two rows share a column edge - the header sat at 24/88/158 while the body
+     sat at 24/106/196. Fractions are container-relative, and every row is the same width, so the
+     columns line up by construction. The trailing 1.6fr is the spacer that keeps the five content
+     columns in the left three-quarters rather than flinging date and time to the far edge. */
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) 1.6fr;
+  gap: 10px; align-items: center;
+  padding: 6px 10px; border-bottom: 1px solid var(--line);
+}
+.lad-head { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.lad-sort { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.lad-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+/* the tree: a group heads its run, a marker indents under it, an event indents again */
+.lad-group { font-weight: 600; background: var(--bg2); cursor: pointer; }
+.lad-marker { cursor: pointer; }
+.lad-marker .lad-cell:nth-child(2) { padding-left: 10px; }
+.lad-event .lad-cell:nth-child(3) { padding-left: 20px; }
+.lad-blank { color: transparent; }
+.lad-offmap { opacity: .55; }
+/* no twisty buttons, per Hu - the caret in the group and marker cells is the affordance, and the
+   whole row is the target */
+/* the rep toggle: which record a rolled-up row displays. Dimmed, it still works - it just has
+   nothing on screen to change until some row is a rollup (Hu: dim rather than lock or hide). */
+.lad-rep {
+  background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted);
+  font-size: 10px; padding: 1px 4px; cursor: pointer; margin-right: 2px;
+}
+.lad-rep.dim { opacity: .45; }
+.lad-axis { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px 0 0; }
+.lad-shortcuts { display: flex; gap: 6px; padding: 4px 0 6px; flex-wrap: wrap; }
+
+/* REF-33: the always-on click intent. Quiet, but never hidden - it is the one line that tells
+   the user what their tap will do, so it holds its space even while it is short. */
+/* Hu: it was hard to read as it passed over the figure. A filled pill that fits its own text -
+   the row centres it, and the pill takes only the width the words need. */
+.click-intent { width: 100%; margin: 0; min-height: 1.3em; text-align: center; }
+.click-intent > span {
+  display: inline-block; max-width: 100%;
+  padding: 4px 12px; border-radius: 999px;
+  background: var(--bg2); border: 1px solid var(--line); box-shadow: var(--shadow);
+  font-size: 13px; line-height: 1.3; color: var(--fg);
+}
+/* FEAT-37: the named views, under the zoom read-out at the right-hand end of the bar */
+.zoom-views { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; justify-content: flex-end; }
+.zoom-views .ctl-label { margin: 0; }
+#zoom-view { max-width: 9em; }
+#btn-undo, #btn-redo { font-size: 16px; line-height: 1; padding: 4px 9px; }
+/* the toggle must never be squeezed — a shrunken "Back" reading as "B" was the symptom */
+.side-toggle { flex: 0 0 auto; }
+.seg button { white-space: nowrap; }
+@media (max-width: 430px) {
+  .zoom-level { display: none; }          /* the Fit button already signals a changed view */
+  #btn-undo, #btn-redo { padding: 4px 7px; }
+  .zoom-controls { gap: 2px; }
+}
+.zoom-level { font-size: 12px; color: var(--muted); min-width: 3.4em; text-align: center; font-variant-numeric: tabular-nums; }
+
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--bg2); max-width: 100%; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 8px 22px; cursor: pointer; }
+.seg button.active { background: var(--accent); color: var(--accent-fg); }
+/* AFTER the base rule, not in the 430px block above, and that is the whole point. A media query
+   adds no specificity: `.seg button` there and `.seg button` here both score (0,1,1), so the
+   later one wins at EVERY width and the narrowing never happened. Its three siblings above are
+   fine - each of those selectors has its base rule earlier in the file, or sets a property the
+   base rule does not. The Front/Back toggle is the only in-flow child of .stage-footbar and is
+   centred there, so the 12px it was meant to shed is exactly what pushed it into #refocus-marker
+   and #size-toggle on a 375px phone. */
+@media (max-width: 430px) { .seg button { padding: 8px 16px; } }
+
+/* .stage-frame dissolved into .stage-wrap in Phase 3: one stage container owns the canvas and
+   anchors every layer - overlay, footbar, move-banner, the svg. Its position:relative moved to
+   the wrap, which already had it (BUG-81). */
+#stage {
+  /* FEAT-23: the render area is the full available box. fitStage() in app.js fits the
+     camera window to this element's real shape, so there is never a letterbox strip —
+     the whole area renders, pans and zooms */
+  /* 100%, NOT the custom property. #stage is an SVG, and an SVG asked for a height in a var it
+     cannot resolve to a definite length falls back to its INTRINSIC size from the viewBox - which
+     measured 16081px in a 720px viewport, growing the page until the whole body page scrolled and
+     the overlay and the footbar could never be on screen at once. The definite height belongs to
+     the div that can hold one; the SVG fills it. */
+  width: 100%; height: 100%;
+  /* on the body view the frame is a flex child and owns the height; the stage just fills it */
+  background: transparent; border: 0;
+  /* none, not manipulation: the stage owns pinch and drag so the PAGE never zooms (FEAT-09) */
+  touch-action: none;
+  overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+/* on a phone the figure runs to the page edges rather than sitting inside the page padding */
+/* the <=760px negative-margin hack died with main's canvas padding: it existed to cancel a
+   padding the canvas page no longer has, and with padding 0 it pushed the whole stage 14px
+   past both viewport edges (measured after the Phase 3 unwrap). */
+#stage.moving { cursor: move; }
+.person-path { fill: var(--figure-fill); stroke: var(--figure-stroke); stroke-width: 2.5; stroke-linejoin: round; }
+.side-label { fill: var(--muted); font-size: 13px; font-family: var(--font); letter-spacing: .35em; font-weight: 600; }
+
+.move-banner {
+  /* it shares this corner with the schedule strip, so it steps down by that strip's DECLARED
+     band when the strip is showing - the lift is a cascade ingredient, never a measurement */
+  position: absolute; top: calc(10px + var(--sched-lift, 0px)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; z-index: 5;
+  background: var(--accent); color: var(--accent-fg);
+  padding: 7px 12px; border-radius: 999px; font-size: 13px;
+  max-width: calc(100% - 16px); box-shadow: var(--shadow);
+}
+.move-banner[hidden] { display: none; }
+.move-banner .btn { background: var(--bg2); color: var(--fg); border-color: transparent; }
+
+/* Markers (SVG) */
+.marker { cursor: pointer; }
+.marker .hit { fill: transparent; }
+.marker .disc { fill: var(--accent); stroke: var(--bg2); stroke-width: 1.4; }
+.marker .glyph { fill: var(--accent-fg); font-family: var(--font); font-weight: 700; text-anchor: middle; pointer-events: none; }
+.marker .emoji-face { text-anchor: middle; pointer-events: none; }
+.marker .ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.marker .ring.pop { animation: ringpop .6s ease-out; }
+@keyframes ringpop { 0% { stroke-width: 8; opacity: .4; } 100% { stroke-width: 2; opacity: 1; } }
+.marker.flash .disc, .marker.flash .emoji-face { animation: flashpulse .9s ease-in-out 2; }
+/* THE TWO MARKER ANIMATIONS, and what tells them apart.
+
+   #109 FIRST, because both of the ones that stood here inherited it: `transform-origin: center` on
+   an SVG child resolves against the SVG VIEWPORT unless transform-box says otherwise - so every
+   pulse scaled about the middle of the whole map rather than about the marker, and a marker near
+   the edge swung across the body instead of growing in place. transform-box: fill-box is what makes
+   `center` mean the element's own centre. Every marker animation carries it now.
+
+   A MARKER APPEARING bursts: it comes from nothing, overshoots, and settles. An EVENT FIRING is an
+   arrow driven down into a marker that is already there. Same family, different sentence - one says
+   "this is new", the other says "something happened here". A newly placed marker triggers both, and
+   that is deliberate: it IS both. */
+@keyframes createburst {
+  0%   { transform: scale(.2);  opacity: 0; }
+  45%  { transform: scale(1.7); opacity: 1; }
+  70%  { transform: scale(.92); opacity: 1; }
+  100% { transform: scale(1);   opacity: 1; }
+}
+.marker.bursting .disc, .marker.bursting .emoji-face {
+  animation: createburst .55s cubic-bezier(.2, .9, .25, 1) 1;
+  transform-box: fill-box; transform-origin: center;
+}
+
+/* the arrow is a real element, drawn into the marker group and removed when it finishes - a mark
+   that comes IN from above cannot be a transform on the disc, because the disc is already there */
+@keyframes arrowin {
+  0%   { transform: translateY(-26px); opacity: 0; }
+  35%  { opacity: 1; }
+  75%  { transform: translateY(0);     opacity: 1; }
+  100% { transform: translateY(0);     opacity: 0; }
+}
+.marker .fire-arrow {
+  fill: var(--accent); stroke: var(--bg2); stroke-width: 1;
+  pointer-events: none;
+  animation: arrowin .6s ease-in 1;
+  transform-box: fill-box; transform-origin: center;
+}
+
+/* the placement flash predates both and is left alone - it is a different signal, on a different
+   surface, and nothing asked for it to change */
+.marker.flash .disc, .marker.flash .emoji-face { transform-box: fill-box; transform-origin: center; }
+
+.lad-face { margin-right: 6px; vertical-align: middle; }
+/* the marker's records, at the end of its edit page */
+.ev-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: calc(var(--dvh, 100dvh) * .32); overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--radius); }
+.ev-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center;
+  padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ev-row:last-child { border-bottom: 0; }
+.ev-when { background: none; border: 0; color: var(--accent); font: inherit; padding: 0;
+  cursor: pointer; text-align: left; text-decoration: underline; }
+.ev-amount { color: var(--muted); font-size: 13px; }
+.ev-drop { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+.ev-none { padding: 8px; color: var(--muted); font-size: 13px; }
+/* a ladder date or time opens the record's quick popup, so it has to look like it will */
+/* History's checkbox rides in front of the cells, so the row grid gains a column for it */
+.lad-row:has(> .lad-pick) { grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) 1.6fr; }
+.lad-pick { margin: 0; }
+.lad-cell.lad-when { cursor: pointer; text-decoration: underline; text-decoration-style: dotted;
+  text-underline-offset: 3px; }
+/* Hu, 16: an orphan is a record that needs resolving - attach it to a marker, or delete it. It sits
+   at the top of the ladder outside the sort and has to read as unfinished business rather than as
+   another marker, so it carries a warning edge rather than a colour anyone could mistake for a group. */
+/* O2: a headers-off row owns its group and wears its colour - 3px of edge, nothing louder */
+.lad-row.lad-owng { border-left: 3px solid var(--gcol, transparent); }
+.lad-row.lad-orphan { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+/* A STRAY: a marker whose GROUP is gone, where an orphan is a record whose MARKER is gone.
+   Two halves of the same idea, so they wear the same warning edge - and the stray carries its
+   two ways out on the row itself. */
+.lad-row.lad-stray { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.lad-row.lad-stray .lad-why { color: var(--warn); font-size: 11.5px; flex: 0 0 auto; }
+.lad-row.lad-stray .lad-attach, .lad-row.lad-stray .lad-erase { flex: 0 0 auto; }
+@keyframes flashpulse { 50% { opacity: .15; } }
+/* FEAT-22: distinct from the rung-1 ring — dashed and drawn wider, so the two read apart
+   even when the same marker is both */
+.marker .due-ring {
+  fill: none; stroke: var(--accent); stroke-width: 2.2;
+  stroke-dasharray: 6 3; opacity: .95;
+  animation: duepulse 1.6s ease-in-out infinite;
+}
+@keyframes duepulse { 50% { opacity: .35; } }
+.marker .active-ring {
+  fill: none; stroke: var(--fg); stroke-width: 1.6;
+  stroke-dasharray: 3 2.5; opacity: .85;
+}
+/* THE ARRIVAL. The dashed ring says which marker is active; this says it just became active, so a
+   tap is acknowledged rather than silently recorded. It draws itself IN - down from a wider,
+   heavier, transparent ring onto the rest state the rule above owns - which reads as the ring
+   landing on the marker rather than as the marker flashing.
+   The circle is centred on 0,0 inside its own marker group, so a scale() is about its own middle
+   without needing a transform-origin. Nothing here is a length CSS lays anything else out with. */
+@keyframes activeland {
+  0%   { transform: scale(1.6); opacity: 0; stroke-width: 3.2; }
+  55%  { opacity: .85; }
+  100% { transform: scale(1); opacity: .85; stroke-width: 1.6; }
+}
+.marker .active-ring.landed { animation: activeland .45s ease-out; }
+.marker-text {
+  fill: var(--fg); text-anchor: middle; pointer-events: none;
+  font-family: var(--font); paint-order: stroke; stroke: var(--bg2); stroke-width: 2.4; stroke-linejoin: round;
+}
+
+/* Ladder */
+.ladder-count, .drawer-count { font-size: 12px; color: var(--muted); }
+/* `.drawer-handle { display: none }` stood here, from before the ladder was a drawer. The
+   handle's real rule is further down and is unconditional, same selector, same specificity, so
+   this one has never applied. Removed rather than repaired: there is no width or state at which
+   the handle should be hidden. */
+.pin {
+  border: 1px solid transparent; background: transparent; cursor: pointer;
+  font-size: 13px; line-height: 1; padding: 3px 5px; border-radius: 7px;
+  filter: grayscale(1); opacity: .5; touch-action: manipulation;
+}
+.pin.on { filter: none; opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* no max-height here: the drawer's own `.ladder { flex: 1; max-height: none }` further down has
+   the same specificity and comes later, so the 60vh cap never applied. The drawer sizes it. */
+.ladder { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+
+/* FEAT-08: the ladder is a bottom drawer that drags up over the map, at every width */
+.ladder-wrap {
+  /* v2.93.0's stylesheet sweep dropped `.ladder-wrap { background; border }` as a duplicate and
+     kept THIS rule, which sets position, height and transform and never re-declared the paint -
+     so the drawer went transparent and the map read straight through it. The paint belongs to the
+     rule that survives, not to a second one that can be swept again. */
+  background: var(--bg2); border: 1px solid var(--line);
+  position: fixed; left: 0; right: 0; z-index: 30;
+  /* the drawer sits on the same lift composition as every bottom layer: closing a replay or
+     leaving one-handed mode reseats it by class flip alone. The bottom move is NOT transitioned
+     - a bar appearing should snap, not slide (relayCollapsedDrawer's lesson, kept in CSS). */
+  bottom: calc(var(--replay-lift) + var(--hand-lift));
+  height: calc(var(--dvh, 100dvh) * .82); padding: 0 14px calc(14px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 0; box-shadow: var(--shadow);
+  transform: translateY(calc(100% - var(--handle-h, 58px)));
+  transition: transform .22s ease, bottom 0s;
+  display: flex; flex-direction: column;
+}
+body.drawer-open .ladder-wrap { transform: translateY(0); }
+.drawer-handle {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px;
+  padding: 8px 0 10px; cursor: grab; touch-action: none; position: relative;
+}
+.grabber {
+  grid-column: 1 / -1; justify-self: center;
+  width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 6px;
+}
+.drawer-title { font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+.drawer-count { justify-self: end; }
+/* Hu: the pin sets the height the drawer OPENS to, so it says nothing while the drawer is shut */
+body:not(.drawer-open) #drawer-pin { display: none; }
+.ladder-wrap.dragging { transition: none; }
+/* D6 restored: focusMarker still toggled .peeking, but the keyframes were dropped in a
+   stylesheet sweep between v2.96 and v2.104 and the find-affordance died silently */
+@keyframes ladderpeek {
+  0%   { opacity: 1; }
+  14%  { opacity: .08; }
+  68%  { opacity: .08; }
+  100% { opacity: 1; }
+}
+.ladder-wrap.peeking { animation: ladderpeek .9s ease-in-out 1; }
+.ladder-head { display: none; }
+.ladder { flex: 1; max-height: none; }
+#ladder-empty { padding-bottom: 12px; }
+/* toasts are swipeable, so they must own their horizontal gestures */
+#toast { touch-action: pan-y; user-select: none; }
+
+/* PASS H: the group picker */
+.chooser-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; max-height: calc(var(--dvh, 100dvh) * .5); overflow-y: auto; }
+.chooser-list .btn { text-align: left; }
+
+/* E4: the tally block sits above the series ladder, its events listed under their marker */
+
+/* Mini marker faces (HTML, used in ladder/history/settings) */
+.mini-marker {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-fg);
+  font-size: 12px; font-weight: 700; flex: none;
+}
+.mini-marker.emoji { background: transparent; font-size: 18px; }
+/* A PREVIEW MARKER AND THE TEXT IT WOULD WEAR. A column, so a caption above and a date below
+   sit where they sit on the body map rather than in a flat row beside the face. */
+.mini-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.mini-anno { font-size: 9px; line-height: 1.15; color: var(--muted); white-space: nowrap; }
+
+/* ============ Reports view (R2) ============ */
+.report-toolbar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius);
+  /* sticky against main's scrollport, the History toolbar's pattern - no measured offset */
+  position: sticky; top: 0; z-index: 10; margin-bottom: 12px;
+}
+.rep-scope { color: var(--muted); font-size: 13px; }
+.rep-card {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 14px;
+}
+.rep-h { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rep-unit-h { margin: 10px 0 2px; font-size: 13px; color: var(--fg); }
+.rep-figures { display: flex; gap: 14px; flex-wrap: wrap; }
+.rep-figures figure { margin: 0; text-align: center; }
+.rep-figures svg { max-width: 200px; height: auto; }
+.rep-figures figcaption { color: var(--muted); font-size: 12px; }
+.rep-export-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+
+/* ============ History view ============ */
+.history-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius);
+  /* sticky against main's scrollport, which starts under the header - the old hardcoded
+     guess and its phones-only static fallback both existed to approximate a header this no
+     longer needs to know about */
+  position: sticky; top: 0; z-index: 10; margin-bottom: 12px;
+}
+.sel-controls, .bulk-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sel-count { color: var(--muted); font-size: 13px; margin-left: 4px; }
+
+.history-list { display: flex; flex-direction: column; gap: 6px; }
+.archived-header { margin-top: 14px; }
+
+/* ============ Settings ============ */
+.option-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.option-card {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); background: var(--bg2); border-radius: 10px;
+  padding: 10px 14px; cursor: pointer;
+}
+.option-card.active { border-color: var(--accent); outline: 2px solid var(--accent); }
+/* .mini-marker.swatch stood here, a four-hue gradient for a class nothing has ever put on an
+   element. It was the second of the two styles.css copies of the default marker colour that the
+   colour-spelling row deliberately does not hold; that row's note now names the theme-color meta
+   alone, because this is the only other one and it is gone. */
+.option-card.danger-card { color: var(--danger); border-color: var(--danger); }
+.about-text { line-height: 1.5; font-size: 14px; max-width: 92ch; }
+.about-text code { font-size: 13px; }
+/* Hu, after seeing full width on a desktop: help lives in the (i) popovers now, and the little
+   inline text that remains - warnings, status, form instructions - reads at a sane measure.
+   92ch is the middle position he approved, not the old 62. */
+.hint { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 0 0 8px; max-width: 92ch; }
+
+.style-options {
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin-top: 10px; background: var(--bg2);
+}
+.style-options[hidden] { display: none; }
+.style-options .field { margin-bottom: 8px; }
+
+/* number control: slider + box + triangles (FEAT-10) */
+.num-ctl { display: flex; align-items: center; gap: 10px; max-width: 420px; }
+/* dimmed, never inert: touching the control is how a marker claims its own size */
+.num-ctl.dimmed { opacity: .5; }
+.num-ctl input[type="range"] { flex: 1; accent-color: var(--accent); padding: 0; }
+.num-ctl .num-box { width: 5.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.spin { display: flex; flex-direction: column; gap: 2px; }
+.tri {
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+  border-radius: 5px; line-height: 1; padding: 2px 6px; font-size: 10px; cursor: pointer;
+}
+.tri:disabled { opacity: .35; cursor: default; }
+
+.colour-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 6px; }
+.colour-field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+input[type="color"] {
+  flex: 0 0 auto;                       /* never let a flex row squeeze it to a line */
+  width: 44px; height: 30px; min-width: 44px; padding: 2px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg2); cursor: pointer;
+  vertical-align: middle;
+}
+/* the swatch itself, so the colour fills the control instead of leaving a hairline */
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+input[type="color"]::-moz-color-swatch { border: 0; border-radius: 6px; }
+.colour-field[hidden] { display: none; }
+.rule-row {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 12px; cursor: pointer; transition: transform .12s ease;
+  /* FEAT-13, your amendment: a long press anywhere on the row starts the drag. The row does
+     NOT claim the vertical gesture up front - with the rule cap at 30 the list can fill a
+     phone screen, and taking touch-action away statically left nothing to scroll the settings
+     page by. The row claims it only once the press has actually become a drag (app.js sets
+     touchAction then and clears it on release), so a swipe still scrolls and a hold still
+     drags. */
+  -webkit-user-select: none; user-select: none;
+}
+.rule-row.dragging { opacity: .9; box-shadow: var(--shadow); transition: none; z-index: 2; position: relative; }
+/* .grip stood here and nothing wore it. The drag handle it was written for is .cycle-grip, which
+   is declared with the rest of the turn editor further down and carries the same three
+   declarations; this one had been left behind by the rename. */
+
+/* ============ (i) ============
+   Hu, 2026-08-09: "There's a lot in this app that I don't understand what its purpose and
+   use is." The icon sits next to the thing it explains and opens a popover on a plain tap,
+   because this app is used on a phone and a title= tooltip shows nothing there. */
+.info-i {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; margin-left: 6px; vertical-align: middle;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--bg2); color: var(--muted); cursor: pointer;
+  font-family: var(--font); font-size: 11px; font-style: italic; font-weight: 700; line-height: 1;
+}
+.info-i:hover, .info-i:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; }
+.info-i[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* a label is a tap target for its control, so an (i) inside one must not toggle it */
+label .info-i { cursor: help; }
+.menu.info-pop {
+  min-width: 220px; max-width: min(420px, calc(100vw - 16px));
+  padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--fg);
+}
+.menu.info-pop p { margin: 0 0 8px; }
+.menu.info-pop p:last-child { margin: 0; }
+.menu.info-pop strong { color: var(--fg); }
+/* the panel headings carry an (i) too, so the row has to stay a row */
+.panel-title { display: flex; align-items: center; }
+.field > span, .field-label { display: flex; align-items: center; }
+.field-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+/* the name for a control that lives in a compact toolbar row, where a block label
+   would break the row - it still reads as a label and still tapping-targets it */
+.ctl-label { font-size: 12px; color: var(--muted); align-self: center; white-space: nowrap; cursor: pointer; }
+
+/* ============ Popover menu ============ */
+.menu {
+  position: fixed; z-index: 40; min-width: 190px;
+  /* never wider or taller than the screen — the phone case that pushed the edit-time
+     panel's right side out of view */
+  max-width: calc(var(--dvw, 100vw) - 16px); max-height: calc(var(--dvh, 100dvh) - 16px); overflow-y: auto;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column;
+}
+.menu .inline-edit input[type="datetime-local"] { max-width: 100%; min-width: 0; }
+.menu[hidden] { display: none; }
+.menu button.item {
+  text-align: left; border: 0; background: transparent; padding: 9px 12px;
+  border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.menu button.item:hover, .menu button.item:focus-visible { background: var(--bg); }
+/* a .btn inside the menu also carries .item, whose transparent background would otherwise
+   win on specificity and leave a primary/danger label sitting on the menu's own colour */
+.menu button.item.btn { background: var(--bg2); color: var(--fg); border: 1px solid var(--line); }
+.menu button.item.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.menu button.item.btn.danger { background: var(--danger); color: var(--danger-fg); border-color: var(--danger); }
+.menu button.item.danger { color: var(--danger); }
+.menu .menu-head { font-size: 12px; color: var(--muted); padding: 4px 12px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu .inline-edit { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.menu .inline-edit input { width: 100%; }
+.menu .inline-row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.menu .stepper { display: flex; gap: 6px; align-items: center; justify-content: center; }
+.menu .stepper input { width: 64px; text-align: center; }
+
+/* ============ Modal ============ */
+.overlay {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.overlay[hidden] { display: none; }
+/* a confirm is always raised BY something already open, so it must sit above every other
+   overlay - sharing z-index 50 let the "+ group" popup bury its own Delete confirmation */
+#confirm-overlay { z-index: 70; }
+.card {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow); width: min(430px, 100%);
+  max-height: min(calc(var(--dvh, 100dvh) * .88), 720px); overflow-y: auto; padding: 18px;
+}
+/* THE MOVE STRIP on the marker page. touch-action: none so a drag on it is a drag and not the
+   page scrolling underneath; the grabber is the only part that takes the gesture, so the two
+   buttons beside it stay pressable. */
+#marker-card { transition: transform .12s ease-out; }
+#marker-card.dragging { transition: none; }
+.card-strip {
+  display: flex; align-items: center; gap: 8px; margin: -6px 0 8px;
+  touch-action: none; cursor: grab;
+}
+.card-strip:active { cursor: grabbing; }
+.card-grab {
+  flex: 1; height: 5px; border-radius: 3px; background: var(--line);
+}
+.strip-btn {
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 2px 10px; font-size: 11.5px; cursor: pointer;
+}
+.strip-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.card h2 { margin: 0 0 12px; font-size: 17px; }
+#confirm-text { white-space: pre-line; line-height: 1.5; margin: 0 0 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; flex: 1; }
+.field > span { font-size: 12px; color: var(--muted); }
+.field-row { display: flex; gap: 10px; }
+.ro-id { font-size: 12px; color: var(--muted); word-break: break-all; padding: 4px 0; }
+input, select, textarea {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%;
+}
+textarea { resize: vertical; }
+.check-field { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; font-size: 14px; cursor: pointer; }
+.check-field input { width: 18px; height: 18px; accent-color: var(--accent); }
+.card-actions { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.spacer { flex: 1; }
+.face-btn {
+  position: relative; /* anchors the cycle-position badge */
+  width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--line);
+  background: var(--bg); cursor: pointer; font-size: 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.face-btn.active { border-color: var(--accent); outline: 2px solid var(--accent); }
+.face-btn.emoji { font-size: 20px; }
+
+/* ============ Toast ============ */
+.toast {
+  position: fixed; left: 50%;
+  bottom: calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  /* BUG-25: the swipe offset is its own property, so moving the toast can never cost it the
+     -50% that centres it - setting transform outright used to jump it half its own width
+     sideways the moment a finger passed the drag threshold */
+  --sw: 0px;
+  transform: translateX(calc(-50% + var(--sw))); z-index: 60;
+  /* A8: it was --fg on --bg, which in the dark themes is a white slab - far too stark. A
+     raised surface with a border reads clearly in every theme without shouting. */
+  background: var(--bg2); color: var(--fg); border: 1px solid var(--line);
+  padding: 9px 16px; border-radius: 999px;
+  max-width: calc(100vw - 32px); text-align: center;
+  /* it has to be touchable to be swipeable: pointer-events:none made every toast without an
+     Undo button impossible to swipe at all */
+  font-size: 14px; box-shadow: var(--shadow); pointer-events: auto;
+  animation: toastin .2s ease-out;
+  transition: transform .16s ease, opacity .16s ease;
+}
+/* while a finger is on it, it tracks - a transition here would lag behind the drag */
+/* A8/D7: on the canvas page a toast sits ABOVE the ladder handle so a message never covers it,
+   riding the same lift composition as the handle itself. Document pages have no handle, so
+   they keep the plain safe-area lift - the old always-58px fallback floated toasts over
+   nothing there. */
+body.on-body .toast {
+  bottom: calc(var(--handle-h, 58px) + 16px + var(--replay-lift) + var(--hand-lift) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.toast.swiping { transition: none; }
+.toast[hidden] { display: none; }
+.toast.has-action { pointer-events: auto; display: inline-flex; align-items: center; gap: 12px; }
+.toast-btn {
+  border: 0; border-radius: 999px; padding: 4px 12px; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: 13px;
+}
+
+/* dated safety copies (IDEA-44) */
+.copy-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; max-width: 480px; }
+.copy-row {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
+}
+.copy-when { font-size: 13px; }
+.copy-count { flex: 1; font-size: 12px; color: var(--muted); }
+
+/* storage failing (IDEA-46) — loud on purpose: silent data loss is the worst outcome */
+.fail-banner {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 100;
+  background: var(--danger); color: var(--danger-fg);
+  text-align: center; font-size: 14px; padding: 10px 16px;
+}
+.fail-banner[hidden] { display: none; }
+/* Hu: an indicator icon, floating, rather than a banner. Small enough to ignore, present enough
+   to notice - and it stays out of the way of the page it is reporting on. */
+.error-dot {
+  position: fixed; right: 10px; bottom: 10px; z-index: 120;
+  width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid var(--danger); background: var(--danger); color: var(--danger-fg);
+  font: 700 16px/1 var(--font); cursor: help; box-shadow: var(--shadow);
+}
+.error-dot[hidden] { display: none; }
+.danger-text { color: var(--danger) !important; }
+
+/* placement popup (IDEA-07) */
+.place-pop { min-width: 210px; max-width: min(320px, calc(100vw - 16px)); overflow-y: auto; }
+/* A RECORD'S DATE POPUP, OPENED FROM THE MARKER PAGE. A .menu is 40 and the page is a .overlay
+   at 50, so the popup painted under the page AND under its backdrop: the date button worked, had
+   always worked, and looked completely dead. It is raised only when it was opened OVER the page -
+   on the body map 40 is right, because there it only has to clear the stage.
+   55 is not a free choice. The toast carries the Undo for the delete on the row beside this one
+   and sits at 60, and the confirm that delete now raises is at 70; a popup above either would
+   bury the very thing it is standing next to. That is the fault three rules below this one
+   already records being fixed once, for the "+ group" popup and its own Delete confirmation. */
+.place-pop.over-modal { z-index: 55; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); padding: 2px 6px 6px; }
+.pp-x { border: 0; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0 4px; }
+.pp-when { display: flex; gap: 6px; padding: 0 6px 6px; }
+.pp-chip {
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer;
+}
+.pp-chip.quick { color: var(--accent); border-color: var(--accent); }
+.pp-chip.more { color: var(--muted); }
+/* the applied quick option wears the mark - solid, so Now reads as one choice among the times */
+.pp-chip.picked { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.pp-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 6px; }
+
+/* keyboard (IDEA-54) */
+/* the map cap's disclosure - small and quiet, but present: a map showing 200 of 300 markers
+   must say so, for the same reason the ladder's "show more" names its number */
+.map-cap-note { margin: 2px 0 0; font-size: 12px; color: var(--muted); pointer-events: none; }
+
+/* the style editor's fits row: four small checkboxes and their two captions on one wrapping line */
+.sty-fits-row { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+/* and the list's type filter, a wrapping chip row above it */
+.sty-filter { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+/* the rule editor's face shelf */
+.face-row { flex-wrap: wrap; gap: 6px; }
+/* the .cheat-* rules stood here and went with the keyboard system (2.189.0): this is a phone
+   app, by ruling, and the key guide they dressed no longer exists. */
+kbd { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+
+/* walkthrough (IDEA-60) */
+.wt-card { width: min(600px, 100%); }
+.wt-body { line-height: 1.55; font-size: 15px; min-height: 6em; }
+.wt-dots { display: flex; gap: 6px; justify-content: center; margin: 6px 0 10px; }
+.wt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.wt-dot.on { background: var(--accent); }
+
+/* settings navigation (FEAT-28: sub-pages, and nothing hides on scroll) */
+.set-nav {
+  /* main is the scroller and the header sits OUTSIDE it (D3 = A), so the top of the scrollport
+     IS the line under the header - no measured offset, immune to the header wrapping */
+  position: sticky; top: 0; z-index: 9;
+  /* opaque, or the page scrolls through it */
+  background: var(--bg);
+  display: flex; flex-direction: column-reverse; gap: 6px;
+  padding: 8px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.set-search-wrap { padding: 0 0 2px; }
+.set-page[hidden] { display: none; }
+/* vt-search's flex-basis is for a horizontal toolbar; in this column it would set HEIGHT */
+.set-nav input[type="search"] { flex: 0 0 auto; max-width: 220px; padding: 4px 10px; font-size: 14px; }
+/* two layers, never a scroll strip */
+.set-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.set-chip {
+  flex: 0 0 auto; border: 1px solid var(--line); background: var(--bg2); color: var(--muted);
+  border-radius: 999px; padding: 5px 12px; cursor: pointer; white-space: nowrap; font-size: 13px;
+}
+.set-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+#view-settings .panel-title:first-child { margin-top: 6px; }
+
+/* IDEA-20: the site used last, alongside the next-site ring */
+.last-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 2 3; opacity: .9; }
+/* IDEA-34: replay's own group picker */
+.replay-gpop {
+  /* the bar is pinned to the viewport bottom, so the popup's only on-screen direction is UP -
+     top:100% anchored it below the viewport edge */
+  position: absolute; z-index: 40; bottom: calc(100% + 4px); right: 0; margin-top: 4px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 8px 10px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 4px; max-height: calc(var(--dvh, 100dvh) * .5); overflow-y: auto;
+}
+
+/* body reference points (FEAT-25) */
+.ref-points { pointer-events: none; }
+.ref-points circle { fill: var(--figure-stroke); opacity: .8; }
+
+.new-group-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.new-group-row .field { flex: 1 1 16em; min-width: 0; }
+.new-group-row select { max-width: 100%; }
+
+/* FEAT-26: the groups bar, under the side toggle and undo row */
+.group-bar {
+  /* it is the LEFT cluster now, so it takes the room it needs and wraps onto further rows as
+     groups are added, without pushing the zoom cluster off the right */
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap;
+  padding: 0;
+}
+/* A44: .group-bar.bare, .gb-active, .gb-select, .gb-shown and .gb-chip stood here, left behind
+   when FEAT-26 replaced the group dropdown with the button row. Nothing has carried any of those
+   classes since. The row's own .gb-row and .gb-btn are live and stay. */
+
+/* FEAT-21: bare drawer space is a collapse target, so a tap there reads as one */
+body.drawer-open .ladder-wrap { cursor: default; }
+
+/* IDEA-57: reading comfort - the spacing accommodations, no bundled font needed */
+body.reading-comfort { letter-spacing: .035em; word-spacing: .14em; line-height: 1.75; }
+body.reading-comfort .ladder li { padding-top: 9px; padding-bottom: 9px; }
+
+/* lock + privacy (IDEA-62/63) */
+.lock-screen {
+  position: fixed; inset: 0; z-index: 200;
+  background: var(--bg); display: flex; align-items: center; justify-content: center;
+}
+.lock-card { display: flex; flex-direction: column; gap: 10px; width: min(280px, 80vw); }
+.lock-card h1 { text-align: center; margin: 0; }
+.lock-card input { text-align: center; font-size: 22px; letter-spacing: .3em; }
+body.app-locked main, body.app-locked .app-header { filter: blur(14px); pointer-events: none; user-select: none; }
+.privacy-cover {
+  position: fixed; inset: 0; z-index: 190;
+  background: var(--bg); display: flex; align-items: center; justify-content: center;
+}
+
+/* one-handed bar (IDEA-58) */
+.hand-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  display: flex; gap: 6px; padding: 8px calc(10px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) calc(8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  background: var(--bg2); border-top: 1px solid var(--line);
+  overflow-x: auto;
+  height: calc(var(--handbar-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+body.hand-left .hand-bar { justify-content: flex-start; }
+body.hand-right .hand-bar { justify-content: flex-end; }
+/* document pages keep their content clear of the floating hand-bar; the canvas page needs no
+   flow space - its layers already compose the lift */
+body.one-handed:not(.on-body) main { padding-bottom: calc(var(--handbar-h) + 16px); }
+
+
+/* focus visibility (IDEA-57) */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* animation speed (IDEA-59): one attribute governs every animation in the registry */
+body[data-anim="slow"] .marker .ring.pop { animation-duration: 1.8s; }
+body[data-anim="slow"] .marker.flash .disc, body[data-anim="slow"] .marker.flash .emoji-face { animation-duration: 2.7s; }
+body[data-anim="slow"] .marker.bursting .disc, body[data-anim="slow"] .marker.bursting .emoji-face { animation-duration: 1.65s; }
+body[data-anim="slow"] .marker .fire-arrow { animation-duration: 1.8s; }
+body[data-anim="slow"] .ladder-wrap.peeking { animation-duration: 2.7s; }
+body[data-anim="slow"] .marker .due-ring { animation-duration: 4.8s; }
+body[data-anim="slow"] .marker .active-ring.landed { animation-duration: 1.35s; }
+body[data-anim="slow"] .ladder-wrap { transition-duration: .66s; }
+body[data-anim="slow"] .rule-row { transition-duration: .36s; }
+body[data-anim="slow"] .toast { animation-duration: .6s; transition-duration: .48s; }
+body[data-anim="off"] .marker .ring.pop,
+body[data-anim="off"] .marker.flash .disc,
+body[data-anim="off"] .marker.flash .emoji-face,
+body[data-anim="off"] .marker.bursting .disc,
+body[data-anim="off"] .marker.bursting .emoji-face,
+body[data-anim="off"] .marker .fire-arrow,
+body[data-anim="off"] .ladder-wrap.peeking,
+body[data-anim="off"] .marker .due-ring,
+body[data-anim="off"] .marker .active-ring.landed,
+body[data-anim="off"] .toast { animation: none !important; }
+body[data-anim="off"] .ladder-wrap, body[data-anim="off"] .rule-row,
+body[data-anim="off"] .toast { transition: none !important; }
+
+
+
+/* FEAT-26: the row of group buttons under the Front/Back toggle.
+   Three states, and they must be told apart at a glance on a phone:
+     shown            - filled in the group's own colour
+     shown and ACTIVE - filled, with a ring around it; this is where new markers go
+     hidden           - OUTLINE only, hollow centre, name at full strength. Never greyed out,
+                        because it is still pressable - Hu's words. */
+.gb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.gb-btn {
+  border: 2px solid var(--line); background: var(--bg2); color: var(--fg);
+  border-radius: 999px; padding: 6px 13px; font-size: 13px; cursor: pointer;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+  max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gb-btn.shown { background: var(--gcol, var(--accent)); border-color: var(--gcol, var(--accent)); color: var(--accent-fg); }
+.gb-btn.hidden-g { background: transparent; border-color: var(--gcol, var(--line)); color: var(--fg); }
+.gb-btn.active-g { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--gcol, var(--accent)); }
+.gb-btn.util { background: var(--bg2); border-color: var(--line); color: var(--muted); }
+.gb-btn.add { font-weight: 600; }
+.fp-groups .gb-btn { font-size: 12px; padding: 4px 10px; }   /* the same row, at a relative size */
+/* Hu: the ladder's group wears the group bar's own styling, smaller. Same class and same --gcol,
+   so a colour set once on the group is the colour in both places and cannot drift. */
+.lad-gchip { font-size: 11px; padding: 2px 8px; border-width: 1px; max-width: 100%; }
+
+/* B1: the value stepper at the top of a tally marker's menu, and the grouping controls on a
+   tally row in the ladder */
+.menu-step { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.menu-step-val { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* A11: the active marker's proximity ring - the distance a second marker needs */
+.prox-ring { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; }
+
+/* FEAT-30: resizing the figure */
+.size-handle { fill: var(--accent); stroke: var(--bg); stroke-width: 2; cursor: grab; }
+.size-guide { stroke: var(--accent); stroke-width: 1.5; opacity: .5; }
+.height-label { fill: var(--muted); font-size: 11px; }
+/* a labelled pill, not a round arrow badge: the circle with a joined up/down arrow in it read
+   as something to drag rather than something to press. */
+.size-toggle {
+  /* it sits in .stage-footbar now, which is what clears the collapsed ladder - so this is an
+     ordinary flex item and no longer positions itself. */
+  padding: 6px 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+  font-family: var(--font); font-size: 13px; line-height: 1.2; white-space: nowrap;
+  cursor: pointer; box-shadow: var(--shadow);
+}
+.size-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+
+/* reports (IDEA-28/33) */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stat { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-l { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.chart-host { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; }
+.report-chart { width: 100%; height: auto; max-height: 220px; }
+.chart-bar { fill: var(--accent); }
+.chart-label { fill: var(--muted); font-size: 9px; font-family: var(--font); }
+.chart-value { fill: var(--fg); font-size: 9px; font-family: var(--font); font-weight: 600; }
+
+/* view tools + filter chips (Set 4) */
+.view-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 6px; }
+.vt-search { flex: 1 1 8em; min-width: 7em; padding: 6px 10px; border-radius: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips:not(:empty) { padding: 4px 0 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--accent); color: var(--accent);
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; background: transparent;
+}
+.chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 0; }
+.chip.view { border-color: var(--line); color: var(--fg); cursor: pointer; }
+.chip.view.on { border-color: var(--accent); color: var(--accent); }
+.chip.view .star { border: 0; background: transparent; font: inherit; padding: 0; cursor: pointer; opacity: .6; }
+.chip.view .star.on { opacity: 1; }
+.hist-filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.filter-panel { max-width: min(360px, calc(100vw - 16px)); }
+.fp-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; flex-wrap: wrap; }
+.fp-row .field { margin-bottom: 0; }
+.fp-groups { display: flex; flex-direction: column; gap: 2px; padding: 0 6px; max-height: calc(var(--dvh, 100dvh) * .3); overflow-y: auto; }
+.fp-groups label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+
+/* replay bar (IDEA-34) */
+/* Hu: floating, along the bottom of the page - it used to sit in the flow above the map and
+   push it down. THIS is the rule that applies: an earlier copy of it lost on source order, which
+   is why the first attempt changed nothing at all. */
+.replay-bar {
+  position: fixed; left: 0; right: 0; z-index: 31;
+  bottom: var(--hand-lift);
+  /* D1a: two decks, a FIXED height - content cannot change it, so the constant the other
+     layers lift by is honest by construction. The old single wrapping row measured 133px
+     growing to 170 mid-replay and had to republish --replay-h on every text write. */
+  height: calc(var(--replay-bar-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  display: grid; grid-template-rows: 1fr 1fr; align-items: center; row-gap: 2px;
+  background: var(--bg2); border-top: 1px solid var(--line); box-shadow: var(--shadow);
+  padding: 6px calc(10px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) calc(6px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) calc(10px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+}
+.rb-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Hu: "replay shouldn't appear where the ladder was, it should appear where the ladder is when
+   the ladder is collapsed." The bar takes the bottom strip and the collapsed ladder rides ON it
+   by the lift composition - so the handle is still pressable while a replay runs, which it has
+   to be, because opening the ladder is what pauses one. (A literal duplicate `bottom: 0` rule
+   stood here and once won on source order - consolidated into the one rule above.) */
+/* Hu (v2.117.1): the bar STAYS while the ladder is open - the open drawer rests on the lift,
+   so the bar keeps its own strip below it, both visible. The clock still pauses on open: the
+   MAP is what a replay draws on, and the ladder covers that. (Under the old shell the open
+   drawer took the whole bottom and hiding the bar was the only honest state.) */
+.replay-bar input[type="range"] { flex: 1 1 10em; accent-color: var(--accent); }
+.replay-when { font-size: 12px; color: var(--muted); }
+.replay-arch { margin: 0; font-size: 12px; }
+/* Hu: "make it a colour difference and a little bigger". Closing was the same grey button as the
+   four controls beside it and read as one of them; it now carries the accent and sits at the far
+   end of its line, away from anything you press while watching. */
+.replay-bar #replay-close {
+  margin-left: auto; padding: 6px 13px;
+  font-size: 17px; line-height: 1;
+  background: var(--accent); border-color: var(--accent); color: var(--accent-fg);
+}
+
+/* measuring tools (IDEA-21) */
+.measure-line { stroke: var(--fg); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .85; }
+.measure-circle { fill: none; stroke: var(--fg); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .85; }
+.measure-handle { fill: var(--accent); stroke: var(--bg2); stroke-width: 1.5; cursor: grab; }
+.measure-handle.rotate, .measure-handle.resize { fill: var(--bg2); stroke: var(--accent); stroke-width: 2; }
+.measure-pill rect { fill: var(--fg); opacity: .85; }
+.measure-pill text { fill: var(--bg); font-family: var(--font); font-weight: 700; }
+
+/* groups editor (IDEA-20) */
+.grp-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.grp-card {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.grp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grp-row input[type="text"] { width: 11em; }
+/* without this each select takes a full line and the style row becomes four rows */
+.grp-row select { width: auto; min-width: 7.5em; max-width: 100%; }
+.grp-row input[type="number"] { width: 5em; }
+.grp-kind {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted);
+}
+.grp-status { font-size: 12px; color: var(--muted); }
+/* a name above every control in the look row - it used to be four bare inputs in a line,
+   two of them dropdowns with nothing to tell them apart */
+.grp-field { display: flex; flex-direction: column; gap: 3px; }
+.grp-field > span { font-size: 11px; color: var(--muted); }
+.look-preview {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg);
+}
+.look-preview-note { font-size: 11.5px; color: var(--muted); }
+.grp-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 11px; cursor: pointer; font-family: var(--font); color: var(--fg);
+}
+.grp-item:hover, .grp-item:focus-visible { border-color: var(--accent); }
+.grp-item-mid { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.grp-item-name { font-size: 14px; font-weight: 600; }
+.grp-item-sub { font-size: 11.5px; color: var(--muted); }
+.grp-item-badge {
+  font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-fg); white-space: nowrap; flex: 0 0 auto;
+}
+.grp-item-chev { color: var(--muted); font-size: 16px; flex: 0 0 auto; }
+.grp-detail { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.grp-detail[hidden] { display: none; }
+.grp-detail-head { display: flex; align-items: center; gap: 10px; }
+.grp-detail-name { font-size: 15px; font-weight: 600; }
+.grp-subhead { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+/* the .grp-face-input rules stood here and their last wearer - the keyboard bindings editor's
+   one-character inputs - went with the keyboard system (2.189.0). The unworn-class row caught
+   the orphan the removal made, which is that row doing its job. */
+/* A STYLE'S SAMPLE AS A LIST ROW'S LEADING CHIP. .look-preview is a dashed, padded panel -
+   correct inside a card, wrong as the first child of a .grp-item, where it must hold its width
+   like the single .mini-marker the groups list puts there. */
+.look-chip { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.look-chip .mini-marker { width: 16px; height: 16px; font-size: 9px; }
+
+/* A DEAD RULE ROW IS DIMMED, and this is the rule that does it. It was written because the row
+   already carried .is-inert while the only .is-inert rule in the sheet demanded .grp-look-row
+   as well - so nothing dulled, and only the replacement text told a dead row apart. Its own
+   opening delimiter was then eaten by the v2.152.0 dead-rule sweep, which left the rest of this
+   comment standing at the top level of the stylesheet: an invalid prelude that took the rule
+   below it with it through error recovery. Dead twice, for two different reasons. */
+.rule-row.is-inert { opacity: .5; }
+.rule-row.is-inert .btn { text-decoration: line-through; }
+
+/* THE SCHEDULE STRIP. Above the group row, over the map rather than pushing it down, and gone
+   entirely when there is nothing to say - [hidden] removes it as a flex item and takes its gap
+   with it, which :empty could not do inside a gapped column. */
+/* NO pointer-events on the band. It is full width across the top of the map, so taking taps for
+   the whole strip swallowed every tap and every pan that started in the gaps between chips - the
+   exact failure the overlay's own comment says the design prevents. The chips are buttons, and
+   .stage-overlay button already takes its own back, which is how the group row beneath has
+   always worked. */
+.sched-banner {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  min-height: var(--sched-h);
+  padding: 0 8px;
+  font-size: 12px; color: var(--fg);
+}
+.sched-banner .sched-say { color: var(--muted); }
+.sched-chip {
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 2px 9px; background: var(--bg2); color: var(--fg);
+  font-size: 11.5px; cursor: pointer;
+}
+.sched-chip.is-late { border-color: var(--warn); color: var(--warn); }
+
+/* the move banner shares this corner, so it steps down by the strip's DECLARED band when the
+   strip is showing - a class publishes the state, exactly as replay-on and drawer-open do */
+body { --sched-lift: 0px; }
+body.sched-on { --sched-lift: var(--sched-h); }
+
+
+/* Q7: the sequence editors - ordered rows, dragged or arrowed into the order the map plays.
+   The hosts still carry face-picker (a wrapping row grid); cycle-list overrides it to a
+   column so the rows stack. */
+.cycle-list { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.cycle-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; width: 100%; }
+.cycle-row .face-btn { cursor: default; }
+.cycle-row.dragging { opacity: .55; }
+.cycle-ord { min-width: 1.6em; text-align: right; font-size: 12px; color: var(--muted); }
+.cycle-grip { cursor: grab; color: var(--muted); user-select: none; touch-action: none; padding: 0 4px; }
+.cycle-add { flex-wrap: wrap; border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 7px; }
+
+/* quick-times editor rows */
+.qt-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.qt-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px;
+}
+.qt-row > * { min-width: 0; max-width: 100%; }   /* never push the page wider than the screen */
+.qt-row input[type="text"] { width: 11em; }
+.qt-row input[type="number"] { width: 4.6em; }
+.qt-row input[type="time"] { width: 7em; }
+.qt-row select { width: auto; }
+.qt-row .spacer { flex: 1; }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 8px); } }

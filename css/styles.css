@@ -1,0 +1,100 @@
+/* Marker style and rule editors. Use wrapping controls, including on a zoomed phone. */
+#ph-styles.editing-style + .hint { display: none; }
+:is(#sty-detail, #rl-detail) :is(.grp-row, .grp-field, .grp-detail-head),
+:is(#sty-list, #sty-detail, #rl-detail, #grp-list) :is(.grp-item-mid, .grp-detail-name) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+:is(#sty-detail, #rl-detail) .grp-field { flex: 1 1 8.5em; }
+:is(#sty-detail, #rl-detail) .grp-field :is(select, input[type="text"], input[type="number"]) {
+  width: 100%;
+  min-width: 0;
+  font-size: max(16px, 1em);
+  text-overflow: ellipsis;
+  min-height: 44px;
+}
+:is(#sty-new-row, #sty-filter, #sty-detail, #rl-detail) :is(.btn, .face-btn, input[type="color"]) {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(#sty-detail, #rl-detail) .grp-detail-head .btn { flex: 0 0 auto; }
+:is(#sty-detail, #rl-detail) .grp-field > span { font-size: 12px; }
+#sty-detail .check-field { margin: 0; min-height: 40px; }
+#sty-detail .check-field input { flex: none; }
+#sty-detail-body { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
+#sty-detail-body .rule-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, 44px);
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  cursor: default;
+}
+#sty-detail-body .rule-row .spacer { display: none; }
+#sty-detail-body .rule-row .grp-status { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+#sty-detail-body .rule-row .cycle-ord { min-width: 1em; text-align: center; }
+#sty-detail-body .rule-row .btn:first-of-type {
+  min-width: 0;
+  text-align: left;
+  border-color: transparent;
+  font-weight: 650;
+  padding-inline: 5px;
+  color: var(--fg);
+}
+#sty-detail-body .rule-row .btn:first-of-type:hover { border-color: var(--accent); }
+#sty-detail-body .rule-row .btn:not(:first-of-type), .cycle-row .btn { font-size: 18px; padding-inline: 4px; }
+#sty-detail-body .rule-row.is-inert { opacity: 1; border-style: dashed; }
+#sty-detail-body .rule-row.is-inert .btn { text-decoration: none; }
+#sty-detail-body .rule-row.is-inert .btn:first-of-type { color: var(--muted); text-decoration: line-through; }
+#rl-annotations { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#rl-sharing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg2);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+#rl-sharing > span { flex: 1 1 13em; }
+#rl-turn .cycle-row { gap: 4px; flex-wrap: wrap; }
+#rl-turn .cycle-grip { display: inline-grid; place-items: center; min-height: 44px; width: 26px; }
+#rl-turn .cycle-add .btn { font-size: 14px; padding-inline: 12px; }
+#rl-faces .face-btn, #rl-turn .cycle-add .face-btn { padding: 0; color: var(--fg); }
+#rl-faces .face-btn.active { outline-offset: 1px; }
+#rl-paint-row .grp-field { flex-basis: 5em; }
+#rl-colour { width: 100%; }
+.look-preview { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+.look-preview .mini-cell { max-width: 100%; }
+.look-preview .mini-anno {
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.mini-marker.mini-hidden { border: 1px dashed var(--muted); background: transparent; color: var(--muted); }
+#rl-preview > .look-preview { padding: 2px; border: 0; background: transparent; gap: 10px; }
+#rl-preview .rule-match { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 5px; }
+#rl-preview .look-preview-note { flex-basis: 100%; text-align: center; overflow-wrap: anywhere; }
+#sty-list .look-chip { min-width: 0; max-width: 36%; flex-wrap: wrap; justify-content: center; }
+#sty-list .grp-item { gap: 8px; }
+
+/* At 150% scale the available width can be as little as 180 CSS pixels. */
+@container (max-width: 308px) {
+  #sty-detail-body .rule-row { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); }
+  #sty-detail-body .rule-row .cycle-ord { grid-column: 1; grid-row: 3; }
+  #sty-detail-body .rule-row .btn:first-of-type { grid-column: 1 / -1; grid-row: 1; }
+}
+@supports not (container-type: inline-size) {
+  #sty-detail-body .rule-row { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); }
+  #sty-detail-body .rule-row .cycle-ord { grid-column: 1; grid-row: 3; }
+  #sty-detail-body .rule-row .btn:first-of-type { grid-column: 1 / -1; grid-row: 1; }
+}
