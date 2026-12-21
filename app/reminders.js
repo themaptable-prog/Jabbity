@@ -6,28 +6,37 @@
   const android = device?.platform === 'android';
   const key = 'jabbity.alerts.v1';
   const replyKey = key+'.replies';
-  const actionTypeId = 'jabbity.reply.v1';
+  const actionTypeId = 'jabbity.reply.v1'; // retain actions for older delivered alerts
+  const actionTypes = {
+    series:['Complete','Snooze','Skip'], circuit:['Complete site','Snooze','Skip site'],
+    countdown:['Complete step','Snooze','Skip'], tally:['Log amount','Snooze','Skip'],
+    review:['Mark reviewed','Snooze','Skip'], amount:['Enter amount','Snooze','Skip'],
+    open:['Open reminder']
+  };
+  const typeId=kind=>'jabbity.reply.v2.'+kind;
   const replies = new Map([['complete','actioned'],['snooze','snoozed'],['skip','ignored']]);
   const routes = [];
   const testId = 2147483646;
   const size = 60;
   const panel = $('alert-mount');
-  let enabled = false, muted = new Set(), permission = '', exact = false;
-  let pending = [], error = '', working = false, again = false, force = false, testAt = 0;
-  let registration, prevList = '', lastSignature = '', timer;
+  let enabled = false, detailed = true, muted = new Set(), permission = '', exact = false;
+  let pending = [], error = '', working = false, again = false, force = false, testAt = 0, boundaryShared=false;
+  let registration, prevList = '', lastSignature = '', timer, resending=false, refreshAfterResend=false;
   try {
     const prefs = JSON.parse(localStorage.getItem(key) || '{}');
     enabled = prefs.enabled === true;
+    detailed = prefs.details !== false;
     muted = new Set(Array.isArray(prefs.muted) ? prefs.muted : []);
   } catch (_) { /* The store itself reports storage failures. Never opt in on error. */ }
 
   function registerReplies() {
-    // Older plugins can still deliver plain, private alerts.
-    registration ||= Promise.resolve().then(()=>api.registerActionTypes({types:[{
-      id:actionTypeId, actions:[...replies.keys()].map(id=>({
-        id, title:id[0].toUpperCase()+id.slice(1), foreground:true, requiresAuthentication:true
-      }))
-    }]})).then(()=>true,()=>false);
+    const make=(id,labels,keys=['complete','snooze','skip'])=>({id,actions:labels.map((title,i)=>({
+      id:keys[i],title,foreground:true,requiresAuthentication:true
+    }))});
+    registration ||= Promise.resolve().then(()=>api.registerActionTypes({types:[
+      make(actionTypeId,actionTypes.series),
+      ...Object.entries(actionTypes).map(([kind,labels])=>make(typeId(kind),labels,kind==='open'?['open']:undefined))
+    ]})).then(()=>true,()=>false);
     return registration;
   }
   function replyTarget(g,row) {
@@ -40,78 +49,113 @@
     if (activity && owner.type==='circuit' && (!marker || nextInSet(owner)?.id!==t.mid ||
         t.lap!==(owner.loopsDone || 0)+1 || t.pos!==owner.rotation.order.indexOf(t.mid)+1)) return null;
     if (activity && owner.type==='countdown' && t.step!==courseProgress(owner)+1) return null;
-    if (activity && owner.type==='tally' && (!marker || sc.amountMode==='ask' ||
+    if (activity && owner.type==='tally' && (!marker ||
         t.mid!==sc.targetMid || t.unit!==tallyUnit(owner) ||
-        !Number.isInteger(t.amount) || t.amount<1 || t.amount>TALLY_MAX)) return null;
+        (sc.amountMode!=='ask' && (!Number.isInteger(t.amount) || t.amount<1 || t.amount>TALLY_MAX)))) return null;
     const quantityRule=activity && reminderQuantityRule(owner,marker);
     const identity=JSON.stringify([g.gid,owner.type,owner.created,g.rid,g.mid,g.eid,sc.sid,activity,
       row.at,row.when,latestReminderResponse(g,row.at)?.id,t.mid,t.eid,t.step,t.lap,t.pos,t.amount,t.unit,
       marker?.side,marker?.x,marker?.y,quantityRule]);
-    return {identity,ask:activity && needsQuantityPrompt(owner,marker),
+    return {identity,ask:activity && (needsQuantityPrompt(owner,marker) || (owner.type==='tally' && sc.amountMode==='ask')),
       options:{when:row.when,mid:t.mid,step:t.step,amount:t.amount,quantityRule}};
   }
   function savedReplies() {
     try {
       const rows=JSON.parse(localStorage.getItem(replyKey));
-      if (Array.isArray(rows)) return rows.filter(r=>r && /^[0-9a-f]{32}$/.test(r.token) && Number.isFinite(r.when));
+      if (Array.isArray(rows)) return rows.filter(r=>r && /^[0-9a-f]{32}$/.test(r.token) && Number.isSafeInteger(r.when));
     } catch (_) { /* Without a verified link, open the agenda. */ }
     return [];
   }
-  function attachReplies(items) {
-    // The OS gets a random token only. Keep at most one queue of recently
-    // delivered alerts too, so a cold start can safely resolve their replies.
-    const old=savedReplies(), now=Date.now();
-    const next=old.filter(r=>r.when<=now).sort((a,b)=>b.when-a.when).slice(0,size);
+  function savedKey(r) {
+    if (typeof r.key==='string') return r.key;
+    // The previous version's private reply records contain the original
+    // identifiers in the identity tuple. Continue accepting a safe old reply.
     try {
-      for (const {alert,candidate} of items) {
-        const target=candidate && replyTarget(candidate.g,candidate.row);
-        if (!target) continue;
-        const {identity}=target, when=alert.extra.when;
-        const token=old.find(r=>r.identity===identity && r.when===when)?.token ||
-          Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
-        next.push({identity,when,token});
-        alert.actionTypeId=actionTypeId;
-        alert.extra.token=token;
-      }
-      localStorage.setItem(replyKey,JSON.stringify(next));
-    } catch (_) {
-      for (const {alert} of items) { delete alert.actionTypeId;delete alert.extra.token; }
-    }
+      const [gid,,,rid,,,sid,,at]=JSON.parse(r.identity);
+      return JSON.stringify([gid,rid||null,sid||null,at]);
+    } catch (_) {return null;}
+  }
+  function occurrenceRoute(g,row) {
+    return {gid:g.gid,sourceId:g.rid||'primary',when:Date.parse(row.when),
+      mode:Date.parse(row.when)<=Date.now()?'due':'upcoming',manageAt:row.at};
+  }
+  function localSignature(g,row,target,description) {
+    return JSON.stringify([target?.identity||null,description.title,description.body]);
+  }
+  function usedIds(old) {
+    const used=new Map();
+    for (const r of old) if (Number.isInteger(r.id) && r.id>0 && savedKey(r)) used.set(r.id,savedKey(r));
+    return used;
+  }
+  function makeOccurrenceAlert(g,row,old,used,canReply,immediate=false) {
+    const key=phoneOccurrenceKey(g,row), when=Date.parse(row.when);
+    const target=replyTarget(g,row), description=phoneAlertDescription(g,row);
+    const signature=localSignature(g,row,target,description);
+    const id=old.find(r=>savedKey(r)===key && Number.isInteger(r.id) && r.id>0 && r.id%32===0 && used.get(r.id)===key)?.id || phoneNotificationId(key,used);
+    used.set(id,key);
+    const kept=old.find(r=>savedKey(r)===key && r.when===when && r.signature===signature);
+    const token=kept?.token || Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    const kind=!target?'open':!detailed?'series':target.ask?'amount':description.kind;
+    const body=detailed ? description.body : 'A scheduled reminder is due. Open Jabbity to review it.';
+    const alert=notification(id,row.when,body);
+    if (immediate) delete alert.schedule; // a redelivery is not a new scheduled occurrence
+    if (detailed) alert.title=description.title;
+    if (android) {
+      alert.largeBody=body;
+      alert.group='jabbity.occurrence.'+id;
+    } else alert.threadIdentifier='jabbity.occurrence.'+id;
+    // The payload exposes no internal group/record IDs. A random local token
+    // identifies the exact occurrence, including same-time and open-only alerts.
+    alert.extra.token=token;
+    alert.extra.detail=detailed;
+    if (canReply) alert.actionTypeId=typeId(kind);
+    return {alert,entry:{key,id,when,token,identity:target?.identity||null,signature,canReply:!!target && canReply,issuedAt:immediate?Date.now():kept?.issuedAt}};
+  }
+  function writeReplies(rows) {
+    // Future requests (at most 60) plus a generous set of recent due
+    // notifications. Older unresolved times can create a new token on resend.
+    const now=Date.now();
+    const future=rows.filter(r=>r.when>now);
+    const past=rows.filter(r=>r.when<=now).sort((a,b)=>(b.issuedAt??b.when)-(a.issuedAt??a.when)).slice(0,size*4);
+    localStorage.setItem(replyKey,JSON.stringify([...future,...past]));
+  }
+  function withNewReplies(old,items,keepFuture=false) {
+    const entries=items.map(item=>item.entry);
+    const keys=new Set(entries.map(r=>JSON.stringify([savedKey(r),r.when])));
+    return [...old.filter(r=>(keepFuture||r.when<=Date.now())&&!keys.has(JSON.stringify([savedKey(r),r.when]))),...entries];
   }
   function replyRoute({kind,token,when,id}) {
-    if (!enabled || id===testId || !token || !Number.isSafeInteger(when) || when>Date.now() ||
+    if (!enabled || id===testId || !token || !Number.isSafeInteger(when) ||
         storeRefused() || storageWarned) return;
-    const saved=savedReplies().find(r=>r.when===when && r.token===token);
+    const saved=savedReplies().find(r=>r.when===when && r.token===token && (r.id==null || r.id===id));
     if (!saved) return;
-    const atTime=new Date(when).toISOString();
-    const candidate=alertTimes(new Date(when-1).toISOString(),1).get(atTime);
-    if (!candidate) return;
-    const {g,row}=candidate;
+    const address=phoneOccurrenceSource(savedKey(saved));
+    if (!address || muted.has(address.g.gid)) return;
+    const {g,at}=address;
+    const row=phoneOccurrenceRow(g,at,new Date(when).toISOString());
+    if (!row) return;
+    const route=occurrenceRoute(g,row);
+    // Plain taps, open-only notifications, future times and changed targets
+    // always navigate to this exact occurrence and never silently log activity.
+    if (!kind || when>Date.now() || saved.canReply===false) return route;
     const target=replyTarget(g,row);
-    if (!target || saved.identity!==target.identity) return;
-    const now=new Date().toISOString();
-    // A later rolling turn, an intervening map tap or another response can
-    // retire this occurrence while the delivered notification is still visible.
-    const {due,upcoming}=collectReminderTimes(g,now,1,size);
-    if (!due.some(r=>!r.blocked && r.at===row.at && r.when===row.when)) return;
-    if (target.ask && (!kind || kind==='actioned')) {
-      // Keep this time open until an amount or an explicit omission is confirmed.
-      return {gid:g.gid,sourceId:g.rid||'primary',when,mode:'due',manageAt:row.at};
-    }
-    if (!kind) return;
+    if (!target || saved.identity!==target.identity ||
+        (saved.signature && saved.signature!==localSignature(g,row,target,phoneAlertDescription(g,row)))) return route;
+    if (target.ask && kind==='actioned') return route;
     let to=null;
     if (kind==='snoozed') {
       const delay=nextSnooze(g,row.at);
-      if (!delay) return;
+      if (!delay) return route;
       to=new Date(Date.now()+delay*60000).toISOString();
+      const {upcoming}=collectReminderTimes(g,new Date().toISOString(),1,0);
       if (upcoming.length && Date.parse(upcoming[0].when)<=Date.parse(to)) {
         toast('Another reminder comes first. Review the delay in Jabbity.');
-        return;
+        return route;
       }
     }
-    if (!answerReminder(g,row.at,kind,to,target.options)) return;
-    // Undo can reopen the same due time. An already consumed button must
-    // never answer it again, even if the restored target is identical.
+    if (!answerReminder(g,row.at,kind,to,target.options)) return route;
+    // Undo can reopen a due time. A consumed notification must never answer
+    // it again; a deliberate resend creates a fresh token.
     try { localStorage.setItem(replyKey,JSON.stringify(savedReplies().filter(r=>r.token!==token))); }
     catch (_) { /* The saved response still guards the occurrence. */ }
     const response=latestReminderResponse(g,row.at);
@@ -126,7 +170,7 @@
       // Do not replace an override being typed with a second phone action.
       // Recheck the queued reply against the live record once editing ends.
       if (!views.reminders.hidden && $('agenda').querySelector(
-          ':is(.agenda-controls,.agenda-correct[open]) .reply-quantity[data-editing]')) return;
+          ':is(.agenda-controls,.agenda-correct[open]) :is(.reply-quantity,.reply-amount)[data-editing]')) return;
       const route=routes.shift(), {when}=route;
       window.openReminders(replyRoute(route) || {when, mode:when && when<=Date.now()?'due':'upcoming'});
     }
@@ -170,15 +214,18 @@
   });
   const retry = button('Check again',()=>request(true));
   const prompt = button('Request permission',()=>toggleAlerts(true));
+  const detailToggle=statusButton('Show group, label and amount in phone alerts',detailed,{id:'alert-details',className:'alert-detail-toggle'});
+  detailToggle.addEventListener('change',()=>remember(enabled,muted,detailToggle.checked));
+  const detailNote=elem('p','Detailed alerts may be visible on your lock screen. Hide details for private reminders. Notes are never included.','hint');
   const result = elem('p',null,'alert-result');
   result.setAttribute('role','status');
   const warning = elem('p',null,'alert-error');
   warning.setAttribute('role','alert');
   actions.append(toggle,prompt,test,timing,retry);
-  top.append(title,info,actions,result,warning);
+  top.append(title,info,actions,detailToggle,detailNote,result,warning);
   const list = elem('div',null,'alert-list');
   const note = elem('p',api
-    ? 'Alerts hide group names and notes. Complete, Snooze and Skip open Jabbity. Shared times or changed details need review first. Reopen Jabbity to refresh the next 60 alert times, especially after changing time zones. Phone settings can delay or silence an alert.'
+    ? 'Each occurrence has its own notification and reply. Expand it for actions. Changed targets or amounts needing entry open the exact reminder in Jabbity. In Due, open a time and choose Resend notification if you dismissed it. Reopen Jabbity to refresh up to 60 upcoming notifications. Phone settings can delay or silence delivery.'
     : 'For alerts with the app closed, use the Android or iPhone app. Calendar exports are static copies of up to 30 upcoming times. Replacing or pausing a schedule here will not update your calendar. Remove old copies before importing again.','hint');
   panel.append(top,list,note);
   // Offer the relevant next step without asking the OS for permission just
@@ -224,17 +271,17 @@
     if (!api) {
       title.textContent='In-app reminders';
       info.textContent='Use Schedules to save upcoming times to your calendar. This browser cannot schedule background alerts.';
-      actions.hidden=true;
+      actions.hidden=detailToggle.hidden=detailNote.hidden=true;
     } else {
       title.textContent=error ? 'Check your reminders' : !enabled ? 'Phone alerts are off'
         : working ? 'Checking alerts…' : permission !== 'granted' ? 'Notifications blocked' : 'Phone alerts are on';
-      info.textContent=!enabled ? 'Enable private phone alerts for reminders.'+
+      info.textContent=!enabled ? 'Enable phone alerts for reminders.'+
           (android && !exact ? ' Then allow precise alarms for more reliable timing.' : '')+
           ' You can mute individual groups below.'
         : permission !== 'granted' ? permission.startsWith('prompt') ?
           'Request permission and allow notifications for Jabbity.' :
           'Allow notifications for Jabbity in phone settings, then choose Check again.'
-        : (pending.length ? pending.length+' alert times queued. Next at '+dateLabel(pending[0])+'. '+(pending.length===size?'Reopen before '+dateLabel(pending[pending.length-1])+'. ':'') : 'No future alerts confirmed. ')
+        : (pending.length ? pending.length+' notifications queued. Next at '+dateLabel(pending[0])+'. '+(pending.length===size?'Reopen before '+dateLabel(pending[pending.length-1])+'. ':'') : 'No future alerts confirmed. ')
           + (android ? (exact ? 'Precise alarms allowed.' : 'Android may delay these alerts. Allow precise alarms to improve timing.') : '');
       toggle.textContent=enabled?'Turn off alerts':'Enable phone alerts';
       test.hidden=!enabled || permission!=='granted';
@@ -247,7 +294,8 @@
         b.classList.toggle('primary',b===primary);
         b.disabled=working;
       }
-      warning.textContent=error;
+      detailToggle.checked=detailed; detailToggle.disabled=working||resending;
+      warning.textContent=error || (enabled && permission==='granted' && boundaryShared ? 'More reminders share the final queued time than the phone queue can hold. Check Due at that time.' : '');
       result.textContent=testAt>Date.now()?'Test requested for '+fmtClock(testAt)+'. Lock the phone now to check delivery.':'';
       drawHint();
     }
@@ -292,15 +340,15 @@
     draw();
     if (views.reminders.hidden || !$('alert-options').open) toast('Check your phone alerts',{label:'Review',fn:()=>window.openReminders({alerts:true})});
   }
-  function remember(on,set) {
-    try { localStorage.setItem(key,JSON.stringify({enabled:on,muted:[...set]})); }
+  function remember(on,set,details=detailed) {
+    try { localStorage.setItem(key,JSON.stringify({enabled:on,muted:[...set],...(details?{}:{details:false})})); }
     catch (_) {
-      prevList='';
+      prevList='';detailToggle.checked=detailed;
       fail('Could not save this change. Check available storage. To silence all alerts, disable notifications in phone settings.');
       return;
     }
     enabled=on;
-    muted=set;
+    muted=set; detailed=details;
     window.refreshReminders?.(true);
     request(true);
   }
@@ -332,48 +380,27 @@
     } catch (_) { fail('The test could not be scheduled. Check notification permission.'); }
     finally { test.disabled=working; }
   }
-  function alertTimes(now,count) {
-    const times=new Map(), silent=new Set();
+  function alertOccurrences(now,count) {
+    const items=[];
     for (const g of reminderSources()) {
-      if (muted.has(g.gid)) {
-        for (const when of upcomingSlots(g,now,count)) silent.add(when);
-        continue;
-      }
-      const rows=collectReminderTimes(g,now,count,0,undefined,true).upcoming;
-      const shifted=new Set(g.schedule.changes.map(c=>scheduleISO(c.to)));
-      for (const row of rows) {
-        const when=row.when;
-        // A moved or snoozed occurrence can coincide with another in the
-        // same schedule. Keep one alarm but require selection in the agenda.
-        const shared=times.has(when) || shifted.has(when) &&
-          collectReminderTimes(g,new Date(Date.parse(when)-1).toISOString(),2,0).upcoming[1]?.when===when;
-        times.set(when,shared ? null : {g,row});
-      }
+      if (muted.has(g.gid)) continue;
+      const rows=collectReminderTimes(g,now,count+1,0).upcoming;
+      for (const row of rows) items.push({g,row,key:phoneOccurrenceKey(g,row)});
     }
-    for (const when of silent) if (times.has(when)) times.set(when,null);
-    return times;
+    items.sort((a,b)=>Date.parse(a.row.when)-Date.parse(b.row.when) ||
+      (a.key<b.key?-1:a.key>b.key?1:0));
+    boundaryShared=items.length>count && items[count-1].row.when===items[count].row.when;
+    return items.slice(0,count);
   }
   async function plan() {
-    const canReply=await registerReplies();
-    const times=alertTimes(new Date().toISOString(),size);
-    const used = new Set();
-    const items=[...times.keys()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(0,size).map(at=>{
-      // One private notification per instant even when several groups are due together.
-      let id=1+Math.floor(Date.parse(at)/1000)%2100000000;
-      while (used.has(id)) id++;
-      used.add(id);
-      const alert=notification(id,at,'A scheduled reminder is due. Open Jabbity to review it.');
-      return {alert,candidate:times.get(at)};
-    });
-    if (canReply) attachReplies(items);
+    const canReply=await registerReplies(), old=savedReplies(), used=usedIds(old);
+    const items=alertOccurrences(new Date().toISOString(),size).map(({g,row})=>makeOccurrenceAlert(g,row,old,used,canReply));
+    // If the token map cannot be saved, don't queue unactionable or misleading
+    // notifications. The existing alarms are kept until the next successful check.
+    writeReplies(withNewReplies(old,items));
     return items.map(item=>item.alert);
   }
-  async function scheduled() {
-    const rows=(await api.getAll({state:'SCHEDULED'})).notifications;
-    return rows.map(n=>({...n,id:Number(n.id)}));
-  }
-  async function reconcile(refresh) {
-    if (enabled && (storeRefused() || storageWarned)) throw Error('Save blocked');
+  async function phonePermission() {
     permission=(await api.checkPermissions()).display;
     if (android && permission==='granted' && !(await api.areEnabled()).value) permission='denied';
     if (android && permission==='granted' && api.listChannels) {
@@ -382,9 +409,48 @@
         if (channels.some(c=>c.id==='default' && c.importance===0)) permission='denied';
       } catch (_) { /* Android 7 has no notification channels. */ }
     }
+    return permission;
+  }
+  window.resendReminder=api ? async (source,slot)=>{
+    if (resending) {toast('Already resending a notification.');return false;}
+    if (!enabled || muted.has(source.gid)) {toast('Enable phone alerts for this group before resending.');return false;}
+    if (storeRefused() || storageWarned) {toast('Saving is paused. Check your data before resending.');return false;}
+    resending=true;
+    try {
+      // Serialize with queue reconciliation so neither operation can overwrite
+      // the other's token map. Re-read the live occurrence after the await.
+      while (working) await new Promise(resolve=>setTimeout(resolve,30));
+      if (await phonePermission()!=='granted') {toast('Notifications blocked. Check phone alerts.');return false;}
+      const canReply=await registerReplies();
+      const live=phoneOccurrenceSource(phoneOccurrenceKey(source,slot));
+      const row=live && phoneOccurrenceRow(live.g,live.at,slot.when);
+      if (!enabled || muted.has(source.gid) || !row || Date.parse(row.when)>Date.now() ||
+          storeRefused() || storageWarned || appLocked) {
+        toast('This reminder is no longer available for resending.');return false;
+      }
+      const old=savedReplies(), item=makeOccurrenceAlert(live.g,row,old,usedIds(old),canReply,true);
+      writeReplies(withNewReplies(old,[item],true));
+      await api.schedule({notifications:[item.alert]});
+      toast('Notification resent · Original due time unchanged');
+      return true;
+    } catch (_) {toast('Could not resend. Check phone alerts and try again.');return false;}
+    finally {
+      resending=false;
+      if (refreshAfterResend) {refreshAfterResend=false;request(true);}
+      else draw();
+    }
+  }:null;
+  async function scheduled() {
+    const rows=(await api.getAll({state:'SCHEDULED'})).notifications;
+    return rows.map(n=>({...n,id:Number(n.id)}));
+  }
+  async function reconcile(refresh) {
+    if (enabled && (storeRefused() || storageWarned)) throw Error('Save blocked');
+    await phonePermission();
     exact=android && (await api.checkExactNotificationSetting()).exact_alarm==='granted';
     const active=enabled && permission==='granted';
     const wanted=active ? await plan() : [];
+    if (!active) boundaryShared=false;
     if (again) return;
     const previous=await scheduled();
     const old=new Map(previous.map(n=>[n.id,n]));
@@ -396,11 +462,30 @@
       await api.removeAllDeliveredNotifications();
       pending=[]; error=''; return;
     }
+    // Remove delivered notifications that have been answered, moved, muted
+    // or invalidated. Do not recreate dismissed notifications automatically.
+    // A legacy generic alert has no token to validate and is left alone.
+    if (api.removeDeliveredNotificationsById) {
+      const delivered=(await api.getAll({state:'TRIGGERED'})).notifications;
+      const saved=savedReplies(), remove=[];
+      for (const n of delivered) {
+        if (Number(n.id)===testId || !n.extra?.token) continue;
+        const entry=saved.find(r=>r.token===n.extra.token && r.when===Number(n.extra.when));
+        const address=entry && phoneOccurrenceSource(savedKey(entry));
+        const row=address && phoneOccurrenceRow(address.g,address.at,new Date(entry.when).toISOString());
+        if (!active || !row || muted.has(address.g.gid) ||
+            (n.extra.detail===true && !detailed) ||
+            (entry.signature && entry.signature!==localSignature(address.g,row,replyTarget(address.g,row),phoneAlertDescription(address.g,row))))
+          remove.push(Number(n.id));
+      }
+      if (remove.length) await api.removeDeliveredNotificationsById({ids:remove});
+    }
     const add=wanted.filter(n=>{
       const before=old.get(n.id);
       // Android can discard the OS alarm while leaving the plugin record behind.
       return !before || (refresh && android) || Number(before.extra?.when)!==n.extra.when ||
-        before.extra?.exact!==n.extra.exact || before.extra?.token!==n.extra.token;
+        before.extra?.exact!==n.extra.exact || before.extra?.token!==n.extra.token ||
+        before.extra?.detail!==n.extra.detail || before.actionTypeId!==n.actionTypeId;
     });
     if (again) return;
     if (add.length) await api.schedule({notifications:add});
@@ -419,6 +504,7 @@
   }
   async function request(refresh=false) {
     if (!api) { draw();return; }
+    if (resending) {refreshAfterResend=true;return;}
     force ||= refresh;
     if (working) { again=true;return; }
     working=true;
@@ -437,10 +523,11 @@
     // Avoid a bridge round trip on map pans, styling edits and ordinary tab switches.
     const rows=reminderSources();
     const signature=JSON.stringify([rows.map(g=>{
-      const owner=reminderOwner(g), target=activityTarget(g), mid=target.mid || g.mid, marker=mid && byId(mid);
-      return [g.gid,g.rid,g.mid,g.eid,g.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null,
+      const owner=reminderOwner(g), target=activityTarget(g), record=g.eid && state.events.find(e=>e.eid===g.eid),
+        mid=target.mid || g.mid || record?.mid, marker=mid && byId(mid);
+      return [g.gid,g.rid,g.mid,g.eid,g.name,owner?.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null,
         target,owner?.start,owner?.snooze,owner?.reviewSkips,owner?.quantity,marker?.quantity,marker?.side,marker?.x,marker?.y,
-        marker?.gid,marker?.archived,reminderProblems(g),g.eid && state.events.find(e=>e.eid===g.eid)?.mid];
+        marker?.gid,marker?.archived,marker && markerName(marker),reminderProblems(g),record?.mid,record?.quantity,record?.amount,record?.unit];
     }),state.occurrences,state.responses,state.settings.snooze,state.settings.reviewSkips,
       state.events.filter(e=>e.pendingLocation).map(e=>e.eid)]);
     if (signature!==lastSignature) {
@@ -452,7 +539,7 @@
   }
   window.addEventListener('jabbity:saved',saved);
   window.addEventListener('jabbity:cleared',()=>{
-    enabled=false; muted.clear();testAt=0;lastSignature='';prevList='';routes.length=0;
+    enabled=false; detailed=true; muted.clear();testAt=0;lastSignature='';prevList='';routes.length=0;
     try { localStorage.removeItem(key);localStorage.removeItem(replyKey); } catch (_) { /* erase still cancels queued alerts */ }
     request(true);
   });

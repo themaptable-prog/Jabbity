@@ -1,10 +1,10 @@
-# Jabbity v2026.12.21.2
+# Jabbity v2026.12.21.3
 
-**Android Preview 4 · local build 6.** If you installed the supplied v2026.12.20.2 or v2026.12.21.1 APK, this preview supports an [in-place update](#install-the-supplied-android-preview). For the signed app, see [Update on Android](#update-on-android). For iPhone, see [Use Jabbity on iPhone](#use-jabbity-on-iphone).
-
-This maintenance release corrects the narrow reminder editor overflow that failed the WebKit validation in GitHub run 5. Push the complete source archive in a new commit. The two mobile build jobs in run 5 succeeded, but that run failed its checks.
+**Notification release · schema 15.** This archive supplies the entire repository for GitHub Actions to build. No privately signed APK is included. Back up your installed app first, then [put the source into GitHub](#put-the-source-into-github), test the previews and [publish a signed Android update](#publish-an-android-update). If you are moving from Preview 4 to the signed app, use the JSON backup transfer described below.
 
 ## Install the supplied Android preview
+
+The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.21.3 build from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
 
 **Back up in the installed app before opening the new APK.** Choose **Settings → Data → Back up to a file**, save the JSON privately outside Jabbity and confirm you can find it. Note your marker and record counts, pending locations and next reminder. Keep that file until you have checked the updated log.
 
@@ -106,11 +106,15 @@ If an active reminder needs phone alerts, the native app can show **Phone alerts
 
 ### What happens on the lock screen
 
-Alerts hide group names and notes. A plain tap opens Jabbity. Dismissing an alert leaves the reminder unanswered. On eligible alerts, expand the notification to see the reply buttons. They open Jabbity and wait for unlock. The app checks the original reminder and current target before saving the reply. Shared times, changed targets, an amount that needs entry or a snooze that needs a decision can take you to the agenda. Check History before repeating an action.
+Each occurrence has its own notification, including two reminders due at the same instant. The group is the title. The expanded body shows the action, label or target, amount/dose (or whether it needs entry), due time and original time if changed. Notes are never included. If you prefer private lock-screen alerts, turn off **Show group, label and amount in phone alerts** under **Phone alerts**. Phone settings control whether text is visible while locked and whether alerts are visually grouped.
+
+Expand one notification for its own actions. Series: Complete, Snooze, Skip. Circuit: Complete site, Snooze, Skip site. Countdown: Complete step, Snooze, Skip. Tally: Log amount, Snooze, Skip. Review reminders: Mark reviewed, Snooze, Skip. When an amount must be entered, Enter amount opens the exact occurrence and waits for entry. Unresolved earlier turns or unavailable targets open for review. Replies open Jabbity and wait for unlock. The app verifies the original occurrence and current target before recording. Duplicate or stale replies cannot silently add records.
+
+A swipe only dismisses the phone alert. To send it again, open **Reminders → Agenda → Due**, tap the unanswered time, then **Resend notification**. It sends that notification immediately with its existing due time and replies. It creates no new reminder, snooze or response. Enable phone alerts and unmute the group first. Resending may use refreshed details if the group or target has changed. If an item has already been answered or removed, it cannot be resent.
 
 ### How far ahead alerts are queued
 
-The phone holds up to **60 distinct future alert times** across enabled groups. Several reminders at one instant share one alert. Open Jabbity before the last queued time to refill the list. One hourly schedule can use the entire window in roughly 60 hours. Check the queue again after travelling or changing the clock. Phone settings can delay or silence alerts. Keep an independent reminder for anything time-critical.
+The phone holds up to **60 individual future notifications** across enabled groups. Multiple reminders at one instant use separate queue positions. A warning appears if the final queued time has more simultaneous occurrences than can fit. Other unanswered items remain in Due. Open Jabbity before the last queued time to refill the list. One hourly schedule can use the entire window in roughly 60 hours. Check the queue again after travelling or changing the clock. Phone settings can delay or silence alerts. Keep an independent reminder for anything time-critical.
 
 ## Set up a schedule and use reminders
 
@@ -172,12 +176,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-The Android APK is ready to test independently. To enable the new builds in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this maintenance release was v2026.12.21.1.
+To build Android and iPhone in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this notification release was v2026.12.21.2.
 
 1. In GitHub Desktop, select the repository and fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
-2. Create a branch such as `reminder-layout-2026-12-21-2` and open it in Explorer or Finder. Extract the source archive elsewhere.
+2. Create a branch such as `reminder-notifications-2026-12-21-3` and open it in Explorer or Finder. Extract the source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Keep the clone’s own `.git` folder. Confirm that `.github/workflows/mobile.yml`, `tools/check-mobile.sh`, `tools/mobile.mjs`, `mobile/updater/`, `package.json`, `app/`, `lib/` and `index.html` are in the expected places. Include the updated `sw.js`. Keep APKs, backups and signing material outside the repository.
-4. Review the changed files, especially any edits made since v2026.12.21.1. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
+4. Review the changed files, especially any edits made since v2026.12.21.2. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
 
 ### Find Android and iPhone builds
 
@@ -219,14 +223,14 @@ Review workflow and signing changes before running **Android release** on `main`
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open [Jabbity mobile](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). Choose **Run workflow**, select the default branch (`main`) and **Android release**. Enable **Publish a public update** only when ready to distribute the APK publicly. Start the run.
-3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.2`, `Jabbity-Release-v2026.12.21.2.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
+3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.3`, `Jabbity-Release-v2026.12.21.3.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.21.2** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 21 December 2026 becomes **v2026.12.21.3**. The first release on 22 December becomes **v2026.12.22.1**.
+Keep **v2026.12.21.3** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 21 December 2026 becomes **v2026.12.21.4**. The first release on 22 December becomes **v2026.12.22.1**.
 
-Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.2`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
+Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.3`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
 
 ## Use Jabbity on iPhone
 
@@ -236,7 +240,7 @@ Open the HTTPS site in Safari and choose **Share → Add to Home Screen**. Open 
 
 ### iPhone Simulator on a Mac
 
-GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.2.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
+GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.3.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
 
 ### Native alerts on a physical iPhone
 
@@ -262,6 +266,7 @@ Use sample data for these checks. Keep the previous backup until the new log and
 - With a test schedule active, check the phone alert setup prompt and any Android precise alarm prompt. Grant permission, run the 15-second delivery test and check that the notice clears. Avoid switching off live reminders you depend on.
 - Set up a repeating schedule, change two non-consecutive dates and leave a third unchanged. Confirm all three in **Future exceptions**, restore one and check **History**. Verify the changed alert on the lock screen.
 
+- Set two test reminders from different groups to exactly the same time. Expand both notifications, check group, action, label, amount and time. Reply to one and confirm the other is still due. Swipe the other away, resend through Due and check that its original time and history are unchanged. Test an amount requiring entry and a review-only notification.
 - Complete a Series reminder with the screen locked. Unlock, reopen the app and place the pending marker. Verify one record at the completion time.
 - Snooze a reminder twice. Check the delays and the next independent time. Move one occurrence, cancel the second delete prompt and verify that it remains. Test deleting just one time and then the series.
 - Skip the final Circuit site and inspect its history. Correct the skip and check that the live turn stays in place. Complete the last Countdown step and place its marker after the schedule stops.

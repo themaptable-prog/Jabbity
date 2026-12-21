@@ -117,6 +117,14 @@
     if (g.mid || g.eid) box.append(sourceButton(g));
     if (row.at!==row.when) box.append(note((kindName[row.kind] || 'Changed')+' · Originally '+reminderDate(row.at)));
     if (window.reminderMuted?.(g.gid)) box.append(note('Phone alerts muted for this group.'));
+    if (window.resendReminder && Date.parse(row.when)<=Date.now()) {
+      const resend=button('Resend notification',async()=>{
+        resend.disabled=true;
+        try {await window.resendReminder(g,row);}
+        finally {resend.disabled=false;}
+      },'resend-notification');
+      box.append(resend,note('Send this due notification again without changing its time.'));
+    }
     if (!row.blocked && activity) {
       const detail=responseDetail({...target,gid:g.gid});
       if (detail) box.append(note(detail));
@@ -180,7 +188,7 @@
         if (options) respond('actioned',options);
       },'primary mark-done');
       done.disabled=!!problem;
-      if (amount) amount.oninput=()=>{done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
+      if (amount) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
       const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
       skip.disabled=!!problem && owner.type==='circuit';
       direct.append(done,skip);
@@ -393,10 +401,13 @@
         if (!exact || Date.parse(r.when)===filter.when) upcoming.push({...r,g});
       }
       for (const r of times.due) if (!r.blocked || filter.when) due.push({...r,g});
-      if (mode==='due' && filter.when && filter.when<=Date.parse(now) && !times.due.some(r=>Date.parse(r.when)===filter.when)) {
+      if (mode==='due' && filter.when && filter.when<=Date.parse(now) && !times.due.some(r=>Date.parse(r.when)===filter.when && (!filter.manageAt || r.at===filter.manageAt))) {
         // A delivered alert can be older than the first page of a busy
         // fixed schedule. Locate its still-open slot by the alert time.
-        if (g.schedule.anchor==='grid') {
+        if (filter.manageAt) {
+          const r=phoneOccurrenceRow(g,filter.manageAt,new Date(filter.when).toISOString());
+          if (r) due.push({...r,g});
+        } else if (g.schedule.anchor==='grid') {
           for (const r of collectReminderTimes(g,new Date(filter.when).toISOString(),0,Jab.limits.MAX_MISSED_SHOWN).due)
             if (Date.parse(r.when)===filter.when) due.push({...r,g});
         }

@@ -136,3 +136,6 @@ html[data-platform] .overlay {padding-top:max(12px,var(--safe-area-inset-top,env
   .agenda-controls { grid-column:1/-1; }
   .agenda-item > .agenda-actions > .btn { flex:none; }
 }
+
+#reminders .alert-detail-toggle { width:100%; margin-top:12px; min-height:44px; }
+#reminders .resend-notification { justify-self:start; }

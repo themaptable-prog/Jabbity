@@ -1,18 +1,17 @@
-# Jabbity v2026.12.21.2
+# Jabbity v2026.12.21.3
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
-**Maintenance release.** Fixed the WebKit reminder editor overflow at 150% interface scale. The data schema and reminder scheduling are unchanged.
+**Notification release.** Phone notifications now identify the exact reminder, including when several are due at the same time. Each shows its group, action, label, amount or dose where applicable, and scheduled time. Unanswered due notifications can be sent again without moving the reminder.
 
-## Test the Preview 4 upgrade
+## Install this update
 
-**First, open Settings → Data → Back up to a file in the old app.** Keep the JSON private and confirm you can find it outside Jabbity.
+This ZIP contains the full GitHub source. Build Android and iPhone using the mobile workflow. No privately signed APK is included.
 
-1. If you installed the supplied **Jabbity Preview 4 v2026.12.20.2 or v2026.12.21.1** APK, open **Jabbity-Preview-v2026.12.21.2.apk** on the same Android phone. The supplied APK keeps the Preview 4 package and signing certificate and uses Android version code 6. Choose **Update** when Android offers it.
-2. Reopen Jabbity. Check the version in **Settings → About** and the data check in **Settings → Data**. Compare records, map positions, quantities, pending locations and the next reminder against your original log. A successful in-place update keeps your data without a manual restore.
-3. Check **Reminders → Phone alerts** and test an alert with the phone locked.
-
-If Android refuses the update or offers a separate installation unexpectedly, keep the original app and its data. A different preview, including one from a GitHub Actions run, can have another signing key. See [installation and recovery](SETUP.md) before switching installations. The in-app GitHub checker looks for public signed releases only.
+1. Back up the existing app through **Settings → Data → Back up to a file**.
+2. Copy the complete source into the GitHub repository and wait for the mobile checks. The workflow is at https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml.
+3. For ongoing Android updates, publish a signed release using the same permanent key each time. The first migration from Preview 4 to the signed app uses the private JSON backup. Later compatible signed releases install in place.
+4. Reopen Jabbity, check the version and data validation result, and verify the log and notification permissions. See the setup guide for detailed steps.
 
 - [Installation, migration, signing and phone tests](SETUP.md)
 - [Review, changes, test scope and limitations](REVIEW.md)
@@ -73,7 +72,7 @@ A rolling activity schedule offers only its next known time. Circuit and Countdo
 
 When a reminder is due or upcoming and alerts need attention, tap the notice at the top of the native app. Choose **Enable phone alerts** and allow notifications. On Android, follow **Allow precise alarms** if offered, return and check the queue. For a blocked permission, check the phone's settings and choose **Check again** in Jabbity.
 
-Enable and test **Reminders → Phone alerts** on one installation. The native apps queue the next 60 distinct alert times across groups. Reopen Jabbity to refill the queue. The web app offers in-app reminders and calendar export. See the [setup guide](SETUP.md) for backups, physical-device checks and troubleshooting.
+Enable and test **Reminders → Phone alerts** on one installation. The native apps queue up to 60 individual upcoming notifications across groups, including separate notifications for simultaneous occurrences. Expand each for its own reply. **Reminders → Agenda → Due** lets you tap an unanswered time and choose **Resend notification**, even if you swiped the alert away. Resending does not snooze, change the time or create a record. **Phone alerts** includes a switch to hide group, label and amount details on the lock screen. Reopen Jabbity to refill the queue. The web app offers in-app reminders and calendar export. See the [setup guide](SETUP.md) for backups, physical-device checks and troubleshooting.
 
 ## Check GitHub for signed Android releases
 
@@ -117,7 +116,8 @@ Always run `npm run build` after editing front-end files and commit the updated 
 | `app/reminder-editor.js`, `app/agenda.js`, `app/record-reminders.js` | Shared editor, scoped edits, source links and group transfers. |
 | `app/reminder-preferences.js`, `app/review-list.js` | Snooze sequences, inherited defaults, skipped turns and decisions. |
 | `toggles.js`, `css/toggles.css` | On, Off, mixed and disabled buttons with keyboard and touch handling. |
-| `reminders.js` | Device permission, notification queue, test alerts, tap routing and web calendar export. |
+| `notification-model.js` | Exact occurrence identity, notification description and stable IDs. |
+| `reminders.js` | Device permission, notification queue, guarded replies, redelivery, test alerts, tap routing and web calendar export. |
 | `look.js`, `styles.js`, `preview.js`, `mapdraw.js` | Style rules, previews and map visibility. |
 | `camera.js`, `gestures.js`, `ladder.js`, `navigation.js`, `setnav.js` | Map gestures, responsive navigation, drawer and settings search. |
 | `app.js`, `app.css`, `css/` | Application boot, shared render functions, theme and responsive styling. |

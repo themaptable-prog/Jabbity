@@ -1,12 +1,20 @@
-# Jabbity v2026.12.21.2 review
+# Jabbity v2026.12.21.3 review
 
-**Android Preview 4 · local build 6 · schema 15.** See [README.md](README.md) for controls and [SETUP.md](SETUP.md) for installation, recovery and release signing.
+**Notification release · schema 15 unchanged.** This source archive is ready for GitHub Actions. See [README.md](README.md) and [SETUP.md](SETUP.md) for building, signing and testing. There is no new locally signed preview APK in this delivery.
 
-## Before updating Preview 4
+## Notification reliability
 
-The supplied APK uses the same package (`com.themaptable.jabbity.preview4`) and signing certificate as the previously supplied v2026.12.20.2 and v2026.12.21.1 APKs. Its Android version code is 6. For this preview test, save a private JSON backup, open the supplied APK directly and check that Android offers **Update**. Keep the original installation if Android reports a signing conflict or a newer installed build. GitHub Actions preview keys may differ.
+- The former queue keyed requests by effective instant, so overlapping reminders could share a generic notification. The new key identifies group, source, schedule and original occurrence. A move or snooze retains its identity. Different occurrences use different notification IDs, opaque reply tokens, Android groups and iPhone thread identifiers. The operating system may still visually group notifications.
+- Descriptions are generated from the live target. They include group, action, label, amount or dose, due time and original time when different. Record reviews read recorded amounts rather than current defaults. Zero stays zero. An amount not configured or needing input is explicitly described. No note text is included. A device-only privacy switch hides these details.
+- Reply categories reflect group type and review purpose. Required amount entry and uncertain targets open the exact reminder instead of committing an assumed value. Snooze and skip act on the separate occurrence. A stale token or changed target cannot record an obsolete action.
+- **Resend notification** sends a still-due occurrence immediately with the same ID and time. It changes no portable data. Resending and queue refresh are serialized, recent reply tokens remain available, and old unanswered items can be resent. Answering or moving an occurrence removes its obsolete delivered alert. Swiping away an alert does not answer it.
+- Up to 60 upcoming individual occurrences are queued. Reopen the app before the last queued time. Large simultaneous batches can fill the queue; the app warns about a tie at the boundary. Phone permission, sound and delivery remain controlled by the operating system.
+- The automated native bridge tests cover coincident groups, coincident original slots within one schedule, exact navigation, dismiss/resend with unchanged backup data, independent replies, duplicate suppression, quantity actions and privacy. Physical Android and iPhone delivery, signed installation and a live update still require device tests.
+- Local validation: all 30 automated suites passed. The extended native tests, including measured record reviews and old-format reply acceptance, passed separately in Chromium and WebKit. Both Capacitor platform preparations succeeded. The mobile APK and iPhone binary were not compiled, signed or published here.
 
-**Settings → About → Check for updates** still checks only the latest public signed GitHub release. Preview 4 and the signed app have distinct package IDs. The first switch to the signed app requires a file transfer. Future signed updates require the same release certificate, a newer dated version and a higher Android build number. There is no automatic publication, background update check or silent installation.
+## Previous releases
+
+The previous Preview 4 local APKs (v2026.12.20.2, v2026.12.21.1 and v2026.12.21.2) used a shared package and certificate. For an ongoing signed installation, use your permanent release key, keep a private JSON backup, and follow the first-time migration steps in SETUP.md.
 
 ## Maintenance fix for GitHub run 5
 
@@ -95,7 +103,7 @@ Local runs passed 24 automated suites and 27 Java update policy checks. Chromium
 
 A separate migration test generated a sample log in the original v2026.12.20.1 app. Chromium and WebKit each reopened the log in this version and separately restored the JSON into an empty installation. Both paths preserved all four group types, six markers, five records, one pending location, seven responses, four schedules and the original Tally measurement. The Android and iPhone build inputs contain the same 18 web files. A local workflow check covered 15 trigger and publication choices.
 
-A live transfer to a published signed release, an in-place Android upgrade, lock-screen delivery and iPhone device behaviour still need physical-device checks. The iPhone workflow produces an unsigned Simulator app for a Mac. Keep alerts enabled on only one installation and reopen it to refill the queue of 60 upcoming alert times.
+A live transfer to a published signed release, an in-place Android upgrade, lock-screen delivery and iPhone device behaviour still need physical-device checks. The iPhone workflow produces an unsigned Simulator app for a Mac. Keep alerts enabled on only one installation and reopen it to refill the queue of 60 upcoming occurrences (formerly distinct alert times).
 
 ### v2026.12.20.1
 
