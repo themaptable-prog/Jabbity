@@ -167,6 +167,7 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO build
+          test -d "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app/PlugIns/JabbityWidgets.appex"
           ditto -c -k --keepParent "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app" "Jabbity-Simulator-${RELEASE}.zip"
       - id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

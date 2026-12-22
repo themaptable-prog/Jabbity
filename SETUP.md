@@ -1,10 +1,10 @@
-# Jabbity v2026.12.21.3
+# Jabbity v2026.12.23.1
 
-**Notification release · schema 15.** This archive supplies the entire repository for GitHub Actions to build. No privately signed APK is included. Back up your installed app first, then [put the source into GitHub](#put-the-source-into-github), test the previews and [publish a signed Android update](#publish-an-android-update). If you are moving from Preview 4 to the signed app, use the JSON backup transfer described below.
+**Marker timing and widgets · schema 15.** This archive supplies the entire repository for GitHub Actions to build. No privately signed APK is included. Back up your installed app first, then [put the source into GitHub](#put-the-source-into-github), test the previews and [publish a signed Android update](#publish-an-android-update). If you are moving from Preview 4 to the signed app, use the JSON backup transfer described below.
 
 ## Install the supplied Android preview
 
-The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.21.3 build from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
+The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.23.1 build from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
 
 **Back up in the installed app before opening the new APK.** Choose **Settings → Data → Back up to a file**, save the JSON privately outside Jabbity and confirm you can find it. Note your marker and record counts, pending locations and next reminder. Keep that file until you have checked the updated log.
 
@@ -176,12 +176,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-To build Android and iPhone in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this notification release was v2026.12.21.2.
+To build Android and iPhone in [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity), publish the updated source including the hidden `.github` folder. The starting point for this release was v2026.12.21.3.
 
 1. In GitHub Desktop, select the repository and fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
-2. Create a branch such as `reminder-notifications-2026-12-21-3` and open it in Explorer or Finder. Extract the source archive elsewhere.
+2. Create a branch such as `marker-widgets-2026-12-23-1` and open it in Explorer or Finder. Extract the source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Keep the clone’s own `.git` folder. Confirm that `.github/workflows/mobile.yml`, `tools/check-mobile.sh`, `tools/mobile.mjs`, `mobile/updater/`, `package.json`, `app/`, `lib/` and `index.html` are in the expected places. Include the updated `sw.js`. Keep APKs, backups and signing material outside the repository.
-4. Review the changed files, especially any edits made since v2026.12.21.2. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
+4. Review the changed files, especially any edits made since v2026.12.21.3. Commit and publish the branch. Open a pull request, check the results and merge into `main`. For GitHub Pages, keep serving the complete repository root and open the original web address to retain browser storage.
 
 ### Find Android and iPhone builds
 
@@ -223,14 +223,27 @@ Review workflow and signing changes before running **Android release** on `main`
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open [Jabbity mobile](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). Choose **Run workflow**, select the default branch (`main`) and **Android release**. Enable **Publish a public update** only when ready to distribute the APK publicly. Start the run.
-3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.21.3`, `Jabbity-Release-v2026.12.21.3.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
+3. Wait for checks, signing and publication to succeed. The publication job verifies the artifact checksum and uses the workflow token to create a new latest GitHub release. For this version, confirm [Releases](https://github.com/themaptable-prog/Jabbity/releases) shows tag `v2026.12.23.1`, `Jabbity-Release-v2026.12.23.1.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. Drafts, prereleases and preview artifacts stay outside this channel.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.21.3** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 21 December 2026 becomes **v2026.12.21.4**. The first release on 22 December becomes **v2026.12.22.1**.
+Keep **v2026.12.23.1** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 23 December 2026 becomes **v2026.12.23.2**. The first release on 24 December becomes **v2026.12.24.1**.
 
-Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1221.3`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
+Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1223.1`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
+
+## Home-screen widgets
+
+1. Install this native release and open it. Go to **Settings → Privacy → Home screen widgets** and enable sharing. Confirm that you accept the display of reminder names, times and markers outside the app.
+2. On Android, hold an empty area of the home screen, choose Widgets, find Jabbity and add Reminders or Body. Resize the widgets to display more rows or a larger map.
+3. On iOS 17 or later, add Jabbity reminders or Jabbity body in the system widget gallery. Medium and large body styles have side, zoom, pan and reset controls. Tapping the image opens Body.
+4. Compare the widget with Jabbity after an edit, notification reply and snooze. Tap two distinct reminder rows. No action should record a new activity. Verify that disabling sharing removes names and images.
+
+The mobile builds generate both Android providers and a WidgetKit extension in the iOS project. They use local snapshots, not cloud synchronisation. They are not background scheduling engines. Widgets display a timestamp, may be delayed by OS refresh limits and expose only the next few actionable rows. Open Jabbity for the full live agenda. Drag and pinch are not supported by the home-screen widget controls.
+
+### iPhone signing for widgets
+
+The widget extension builds with deployment target iOS 17. The app remains compatible with iOS 15 and later. The simulator workflow checks that `JabbityWidgets.appex` is embedded. On a Mac, for a signed device build select your development team in the App and JabbityWidgets targets. Register the App Group `group.com.themaptable.jabbity` in the Apple Developer account, enable the App Groups capability for both bundle IDs (`com.themaptable.jabbity` and `com.themaptable.jabbity.widgets`), and select the same group on both. Provision both targets with your team's signing profiles. The shared container is required for snapshots; an unsigned simulator build may not provide it. Android uses your existing signing key and requires no new signing secrets.
 
 ## Use Jabbity on iPhone
 
@@ -240,7 +253,7 @@ Open the HTTPS site in Safari and choose **Share → Add to Home Screen**. Open 
 
 ### iPhone Simulator on a Mac
 
-GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.21.3.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
+GitHub produces an unsigned simulator app. Extract the artifact and its inner `Jabbity-Simulator-v2026.12.23.1.zip`. With an iPhone simulator running, open Terminal in the folder containing `App.app` and run `xcrun simctl install booted App.app`. A physical iPhone requires a separate signed device build.
 
 ### Native alerts on a physical iPhone
 
@@ -266,6 +279,7 @@ Use sample data for these checks. Keep the previous backup until the new log and
 - With a test schedule active, check the phone alert setup prompt and any Android precise alarm prompt. Grant permission, run the 15-second delivery test and check that the notice clears. Avoid switching off live reminders you depend on.
 - Set up a repeating schedule, change two non-consecutive dates and leave a third unchanged. Confirm all three in **Future exceptions**, restore one and check **History**. Verify the changed alert on the lock screen.
 
+- Enable both home-screen widgets; compare front and back markers, zoom and pan, tap the body and two reminder rows, disable sharing and verify that the snapshot clears. Set rule Next reminder to Both, test a snooze, and confirm that marker-specific labels do not predict an unresolved circuit turn.
 - Set two test reminders from different groups to exactly the same time. Expand both notifications, check group, action, label, amount and time. Reply to one and confirm the other is still due. Swipe the other away, resend through Due and check that its original time and history are unchanged. Test an amount requiring entry and a review-only notification.
 - Complete a Series reminder with the screen locked. Unlock, reopen the app and place the pending marker. Verify one record at the completion time.
 - Snooze a reminder twice. Check the delays and the next independent time. Move one occurrence, cancel the second delete prompt and verify that it remains. Test deleting just one time and then the series.

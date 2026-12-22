@@ -43,7 +43,7 @@ async function check(engine) {
     await page.selectOption('.agenda-filters select','');
     assert.equal(await row.count(),3);
     assert.equal(await row.locator('time').count(),3);
-    assert.equal(await page.locator('.agenda-slot .slot-marker').innerText(),'Left arm');
+    assert.equal(await page.locator('.agenda-slot .slot-marker.visit-source').innerText(),'Left arm');
     assert.doesNotMatch(await page.innerText('.agenda-list'),/Open group|Group schedule|Lap|Site 1|Manage|#1/);
     assert.match(await page.innerText('.agenda-list'),/in \d/);
     await screenshot('compact');

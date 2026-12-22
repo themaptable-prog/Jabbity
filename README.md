@@ -1,8 +1,8 @@
-# Jabbity v2026.12.21.3
+# Jabbity v2026.12.23.1
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
-**Notification release.** Phone notifications now identify the exact reminder, including when several are due at the same time. Each shows its group, action, label, amount or dose where applicable, and scheduled time. Unanswered due notifications can be sent again without moving the reminder.
+**Marker timing and home-screen widgets.** Style rules can show the next actionable reminder as a countdown, date/time, or both. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
 
 ## Install this update
 
@@ -15,6 +15,24 @@ This ZIP contains the full GitHub source. Build Android and iPhone using the mob
 
 - [Installation, migration, signing and phone tests](SETUP.md)
 - [Review, changes, test scope and limitations](REVIEW.md)
+
+## Next-reminder labels on the Body map
+
+Open **Settings → Styles**, edit the rule used by the desired markers, and find the annotations section. **Next reminder** is independent of the recorded date and time. Pick time remaining/overdue, scheduled date and time, or both. Select above or below, and choose the scope:
+
+- **This marker only:** linked marker/record reviews, a Tally schedule targeting this marker, and the currently actionable Circuit site. Future unresolved Circuit turns are not predicted.
+- **Next activity for the group:** the group's next actionable activity, including Series and Countdown where a new position will be placed. The label says Group so it cannot be confused with a marker-specific time.
+
+The Body refreshes countdown labels while visible. Due and overdue times remain explicit. A dash means no known next reminder. Historical report/replay maps omit live next-reminder annotations. Existing rules remain unchanged until enabled.
+
+## Home-screen widgets
+
+In a native build open **Settings → Privacy → Home screen widgets** and turn on **Allow widgets to show my reminders and body map**. Confirm the privacy message. Add either widget using the phone's own widget picker.
+
+- **Jabbity reminders:** a compact chronological snapshot of one upcoming/actionable reminder per schedule. Tap a row to open that exact occurrence. The widget shows the next few rows according to its size; open the agenda to see all rows.
+- **Jabbity body:** two read-only images of the live map with the current marker shapes, labels, colours and next/last rings. Switch front/back, zoom in/out, pan with arrows, reset with the home control. Tap the map to open Body on that side. No widget touch records an event or moves a marker.
+
+Widgets are local to this device and opt-in because their content is visible outside the app, including while Jabbity's passcode screen is locked. Disable sharing to clear snapshots. They show their last update time; reopening Jabbity, recording or responding refreshes the snapshot. The operating system controls background presentation. Configured next-time image annotations show the actual scheduled date/time rather than a stale countdown. Other image annotations are snapshot values, not a live timer. Android widget camera settings are per widget; iPhone body widgets share a camera setting. iPhone interactive widgets require iOS 17+ and a signed App Group-enabled app and extension. See SETUP.md.
 
 ## Work with groups
 

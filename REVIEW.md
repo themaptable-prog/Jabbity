@@ -1,6 +1,19 @@
-# Jabbity v2026.12.21.3 review
+# Jabbity v2026.12.23.1 review
 
-**Notification release · schema 15 unchanged.** This source archive is ready for GitHub Actions. See [README.md](README.md) and [SETUP.md](SETUP.md) for building, signing and testing. There is no new locally signed preview APK in this delivery.
+**Next-reminder labels, placement shortcuts and home-screen widgets · schema 15 unchanged.** See README.md and SETUP.md for publishing, enabling widgets, Apple App Group signing and device test steps.
+
+## This release
+
+- The rule annotation uses a separate next-reminder value, scope and position. Relative times are derived from the effective slot (including a move or snooze), and update while the Body is visible. Marker scope takes only an actual linked or currently known target. Group scope is explicitly labelled. Existing recorded stamps and amount annotations remain intact.
+- Agenda rows expose a marker even when it has no custom label. A pending linked record goes directly to placement. For Series and Countdown, Place marker now opens the exact reply form; Complete & place marker saves the occurrence once and enters pending placement. Future completions require confirmation. Cancelled placement leaves the record available for review.
+- Optional local snapshots include the compact reminder list and both body sides, not group/record notes or backups. Widget controls change only the camera. Configured next-time image annotations use absolute local times instead of snapshot countdowns. Exact routes are revalidated inside Jabbity and wait for the app passcode. An expired or removed occurrence opens the agenda instead. Disabled widgets clear the snapshot. The widget shows the last refresh time; it does not calculate future recurring occurrences while the app is closed.
+- Android providers use RemoteViews and separate widget camera preferences. WidgetKit uses an embedded iOS 17+ extension, an App Group, shared camera preferences and AppIntent buttons. iPhone device provisioning needs the App Group entitlement. Widget touch gestures are intentionally replaced with controls because the launcher owns gestures. Rendering, real home-screen refresh and physical installation require device testing.
+
+### Verification
+
+The 32 automated suites were exercised across the full regression run and targeted reruns. The first regression run exposed loss of exact record navigation from a linked Agenda row; the link was repaired and the dedicated record-reminder and widget suites passed after the fix. The new tests cover next-time labels on live markers, stored rules at startup, widget consent and clearing, separate front/back PNG images, exact navigation, early completion confirmation and attaching one marker to an existing completed record. The generated Xcode target, embed phase, resource references and App Group configuration were parsed and verified independently. The generated Android manifest and widget resources parsed successfully. Both Capacitor projects were prepared; physical widgets, Android APK compilation/signing and Xcode compilation remain to be tested by the mobile workflow and on devices.
+
+## Previous notification release (v2026.12.21.3)
 
 ## Notification reliability
 

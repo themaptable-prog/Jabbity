@@ -1,7 +1,7 @@
 node_modules/
 dist/
-android/
-ios/
+/android/
+/ios/
 *.jks
 *.keystore
 *.p12
