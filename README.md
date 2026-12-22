@@ -1,20 +1,38 @@
-# Jabbity v2026.12.21.3
+# Jabbity v2026.12.23.2
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
-**Notification release.** Phone notifications now identify the exact reminder, including when several are due at the same time. Each shows its group, action, label, amount or dose where applicable, and scheduled time. Unanswered due notifications can be sent again without moving the reminder.
+**Marker timing and home-screen widgets.** Style rules can show the next actionable reminder as a countdown, date/time, or both. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
 
 ## Install this update
 
-This ZIP contains the full GitHub source. Build Android and iPhone using the mobile workflow. No privately signed APK is included.
+This ZIP contains the full GitHub source. The GitHub workflow builds and publishes a signed Android release only. iPhone source remains available for a local Xcode build. No privately signed APK is included.
 
 1. Back up the existing app through **Settings → Data → Back up to a file**.
-2. Copy the complete source into the GitHub repository and wait for the mobile checks. The workflow is at https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml.
+2. Copy the complete source into the GitHub repository and push it to main, including the hidden .github folder. Manually run the release workflow at https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml.
 3. For ongoing Android updates, publish a signed release using the same permanent key each time. The first migration from Preview 4 to the signed app uses the private JSON backup. Later compatible signed releases install in place.
 4. Reopen Jabbity, check the version and data validation result, and verify the log and notification permissions. See the setup guide for detailed steps.
 
 - [Installation, migration, signing and phone tests](SETUP.md)
 - [Review, changes, test scope and limitations](REVIEW.md)
+
+## Next-reminder labels on the Body map
+
+Open **Settings → Styles**, edit the rule used by the desired markers, and find the annotations section. **Next reminder** is independent of the recorded date and time. Pick time remaining/overdue, scheduled date and time, or both. Select above or below, and choose the scope:
+
+- **This marker only:** linked marker/record reviews, a Tally schedule targeting this marker, and the currently actionable Circuit site. Future unresolved Circuit turns are not predicted.
+- **Next activity for the group:** the group's next actionable activity, including Series and Countdown where a new position will be placed. The label says Group so it cannot be confused with a marker-specific time.
+
+The Body refreshes countdown labels while visible. Due and overdue times remain explicit. A dash means no known next reminder. Historical report/replay maps omit live next-reminder annotations. Existing rules remain unchanged until enabled.
+
+## Home-screen widgets
+
+In a native build open **Settings → Privacy → Home screen widgets** and turn on **Allow widgets to show my reminders and body map**. Confirm the privacy message. Add either widget using the phone's own widget picker.
+
+- **Jabbity reminders:** a compact chronological snapshot of one upcoming/actionable reminder per schedule. Tap a row to open that exact occurrence. The widget shows the next few rows according to its size; open the agenda to see all rows.
+- **Jabbity body:** two read-only images of the live map with the current marker shapes, labels, colours and next/last rings. Switch front/back, zoom in/out, pan with arrows, reset with the home control. Tap the map to open Body on that side. No widget touch records an event or moves a marker.
+
+Widgets are local to this device and opt-in because their content is visible outside the app, including while Jabbity's passcode screen is locked. Disable sharing to clear snapshots. They show their last update time; reopening Jabbity, recording or responding refreshes the snapshot. The operating system controls background presentation. Configured next-time image annotations show the actual scheduled date/time rather than a stale countdown. Other image annotations are snapshot values, not a live timer. Android widget camera settings are per widget; iPhone body widgets share a camera setting. iPhone interactive widgets require iOS 17+ and a signed App Group-enabled app and extension. See SETUP.md.
 
 ## Work with groups
 
@@ -76,7 +94,7 @@ Enable and test **Reminders → Phone alerts** on one installation. The native a
 
 ## Check GitHub for signed Android releases
 
-Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. Publishing is a separate, manual action. Preview APKs never appear in this checker.
+Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. Publishing follows successful validation, building and signing in the manually started release workflow. Preview APKs never appear in this checker.
 
 Choose **Download and verify APK**, save a file backup and confirm in Android's installer. Preview 4 requires a file backup for the first transfer to the separate signed app. Later signed releases can update that app in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
 
@@ -84,7 +102,7 @@ Choose **Download and verify APK**, save a file backup and confirm in Android's 
 
 The app uses **vYYYY.MM.DD.N** with the Sydney release date. The first release of each day is 1. Use `npm run release:next` once when preparing a new release and commit the changed metadata and `sw.js`. Run `node tools/release.mjs` to check the version. Rebuilding a commit keeps its version.
 
-Every push or pull request runs checks and requests both previews in parallel. The [mobile workflow](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml) also defaults to **Both previews** on manual runs. Wait for all checks before using a preview. The iPhone download runs in Simulator on a Mac. Physical devices need a signed build. To publish an Android update, configure release signing, run **Android release** manually on the default branch and enable **Publish a public update**.
+The [Jabbity Android release workflow](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml) runs manually only. Select **Run workflow → main → Run workflow**. It checks the app, builds and signs the APK, verifies the signed package and publishes the new public GitHub release with a checksum. Keep using the existing permanent signing key. There are no preview or iPhone workflow choices. Do not create the release tag yourself: the workflow creates it after verification. A tag that already exists requires a new version. GitHub Pages deployment may still run separately on a push.
 
 ## Working on the app
 

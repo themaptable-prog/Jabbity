@@ -438,6 +438,9 @@ function renderRuleDetail(r) {
   const positions = [['above', 'Above'], ['below', 'Below']];
   fillSel($('rl-caption-at'), positions, r.anno.captionAt);
   fillSel($('rl-stamp-at'), positions, r.anno.stampAt);
+  fillSel($('rl-next'), [['none','Not shown'],['relative','Time remaining / overdue'],['dateTime','Scheduled date and time'],['both','Both']], r.anno.next || 'none');
+  fillSel($('rl-next-scope'), [['marker','This marker only'],['group','Next activity for the group']], r.anno.nextScope || 'marker');
+  fillSel($('rl-next-at'), positions, r.anno.nextAt || 'below');
   fillSel($('rl-number'), NUM_OPTS, r.anno.number);
   fillSel($('rl-quantity'), NUM_OPTS, r.anno.quantity || 'off');
   syncRuleForm(r);
@@ -654,6 +657,10 @@ function syncRuleForm(r) {
   $('rl-annotations').hidden = hidden;
   $('rl-caption-at').closest('label').hidden = r.anno.caption === 'none';
   $('rl-stamp-at').closest('label').hidden = r.anno.stamp === 'none';
+  const noNext = !r.anno.next || r.anno.next === 'none';
+  for (const id of ['rl-next-scope','rl-next-at']) $(id).closest('label').hidden = noNext;
+  $('rl-next-help').hidden = noNext;
+  $('rl-next-help').textContent='Shows the next actionable reminder, including snoozes. This marker only shows linked reminders and the known next Circuit/Tally site. For Series and Countdown use Next activity for the group. A dash means no known time.';
   const single = stylesUsing(r.rid).some(x => x.type === 'single');
   for (const option of $('rl-selector').options) {
     option.disabled = single && POSITIONAL.includes(option.value);
@@ -971,6 +978,9 @@ for (const [id, apply] of [
   ['rl-stamp', r => { r.anno = Object.assign({}, r.anno, { stamp: $('rl-stamp').value }); }],
   ['rl-caption-at', r => { r.anno.captionAt = $('rl-caption-at').value; }],
   ['rl-stamp-at', r => { r.anno.stampAt = $('rl-stamp-at').value; }],
+  ['rl-next', r => { r.anno.next = $('rl-next').value; }],
+  ['rl-next-scope', r => { r.anno.nextScope = $('rl-next-scope').value; }],
+  ['rl-next-at', r => { r.anno.nextAt = $('rl-next-at').value; }],
   ['rl-number', r => { r.anno = Object.assign({}, r.anno, { number: $('rl-number').value }); }],
   ['rl-quantity', r => { r.anno.quantity = $('rl-quantity').value; }]
 ]) {

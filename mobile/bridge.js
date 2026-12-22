@@ -118,7 +118,7 @@ function updateBars() {
 async function start() {
   if (Capacitor.isNativePlatform()) {
     document.documentElement.dataset.platform=platform;
-    window.JabbityNative={platform,notifications:LocalNotifications,app:App};
+    window.JabbityNative={platform,notifications:LocalNotifications,app:App,widgets:registerPlugin('JabbityWidgets')};
     if (platform==='android') window.JabbityNative.updates=registerPlugin('JabbityUpdate');
     window.jabbityShareFiles=shareFiles;
     window.jabbityShareFile=(blob,name)=>shareFiles([{blob,name}]);

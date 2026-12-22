@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import sharp from 'sharp';
 import {projectRelease} from './release.mjs';
+import {installIOSWidgets} from './ios-widgets.mjs';
 const platform = process.argv[2];
 if (!['android','ios'].includes(platform)) throw Error('Choose android or ios');
 const read = path => readFileSync(path,'utf8');
@@ -21,10 +22,17 @@ if (platform === 'android') {
   mkdirSync(java,{recursive:true});
   for (const name of ['MainActivity','JabbityUpdate','UpdatePolicy'])
     copyFileSync('mobile/updater/'+name+'.java',java+name+'.java');
+  for (const f of readdirSync('mobile/widgets/android').filter(f=>f.endsWith('.java')))
+    copyFileSync('mobile/widgets/android/'+f,java+f);
+  cpSync('mobile/widgets/android/res',res,{recursive:true});
   let xml=read(manifest).replace('android:allowBackup="true"','android:allowBackup="false"');
   for (const permission of ['INTERNET','SCHEDULE_EXACT_ALARM','REQUEST_INSTALL_PACKAGES']) {
     const name='android.permission.'+permission;
     if (!xml.includes('"'+name+'"')) xml=xml.replace('</manifest>','    <uses-permission android:name="'+name+'" />\n</manifest>');
+  }
+  if (!xml.includes('.JabbityAgendaWidget')) {
+    const widget=(name,kind,label)=>'<receiver android:name=".'+name+'" android:exported="false" android:label="'+label+'"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/jabbity_widget_'+kind+'_info" /></receiver>';
+    xml=xml.replace('</application>',widget('JabbityAgendaWidget','agenda','Jabbity reminders')+widget('JabbityBodyWidget','body','Jabbity body')+'</application>');
   }
   if (!xml.includes('<queries>')) xml=xml.replace('</manifest>','    <queries><package android:name="com.themaptable.jabbity" /></queries>\n</manifest>');
   if (!xml.includes('android:usesCleartextTraffic')) xml=xml.replace('<application','<application android:usesCleartextTraffic="false"');
@@ -79,4 +87,5 @@ if (platform === 'android') {
     .replaceAll('Assets.xcassets','PrivacyInfo.xcprivacy').replace('folder.assetcatalog','text.xml'));
   if ((x.match(/484A00000000000000000001/g)||[]).length !== 3 || (x.match(/484A00000000000000000002/g)||[]).length !== 2) throw Error('Check privacy manifest project entries');
   writeFileSync(project,x);
+  installIOSWidgets(packageVersion,code);
 }

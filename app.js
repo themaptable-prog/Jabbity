@@ -925,7 +925,7 @@ function renderStage(reportEvents) {
     } else {
       appendMarkerBody(g, f, r);
     }
-    appendMarkerText(g, f, e, r, markerTextLines(f, e, st, undefined, labelIndex));
+    appendMarkerText(g, f, e, r, markerTextLines(f, e, st, {live:!replay.on && !reportEvents}, labelIndex));
 
     g.appendChild(svgEl('circle', { class: 'hit', cx: 0, cy: 0, r: Math.max(r + 4, 9) }));
     layer.appendChild(g);
@@ -2048,6 +2048,7 @@ function groupsChanged() {
 
 function renderAll() {
   renderGroupBar();
+  window.requestWidgetSnapshot?.();
   /* the strip sits above the group row and answers to the same repaint - it is body-page
      furniture, so it goes where the group bar goes */
   renderSchedBanner();
