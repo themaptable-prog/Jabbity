@@ -533,12 +533,8 @@
           <label class="grp-field"><span>Caption position</span><select id="rl-caption-at"></select></label>
         </div>
         <div class="grp-row">
-          <label class="grp-field"><span>Recorded date and time</span><select id="rl-stamp"></select></label>
-          <label class="grp-field"><span>Recorded time position</span><select id="rl-stamp-at"></select></label>
-          <label class="grp-field"><span>Next reminder</span><select id="rl-next"></select></label>
-          <label class="grp-field"><span>Next reminder scope</span><select id="rl-next-scope"></select></label>
-          <label class="grp-field"><span>Next reminder position</span><select id="rl-next-at"></select></label>
-          <p class="hint" id="rl-next-help"></p>
+          <label class="grp-field"><span>Date and time</span><select id="rl-stamp"></select></label>
+          <label class="grp-field"><span>Date and time position</span><select id="rl-stamp-at"></select></label>
         </div>
         <label class="grp-field"><span>Number</span><select id="rl-number"></select></label>
         <label class="grp-field"><span>Last amount and unit</span><select id="rl-quantity"></select></label>
@@ -650,12 +646,6 @@
     </div>
     <p class="about-text muted">The passcode protects the screen at startup. Your log stays readable in local storage and backups. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same.</p>
 
-    <section id="widgets-setting" hidden>
-      <h2 class="panel-title">Home screen widgets</h2>
-      <button type="button" data-status aria-pressed="false" id="widgets-enable">Allow widgets to show my reminders and body map</button>
-      <p class="hint">Add Jabbity's widgets from your phone home screen. They display a local snapshot; marker recording stays in the app. Details may be visible outside the app, even when a Jabbity passcode is set.</p>
-      <p class="hint" id="widgets-status" role="status"></p>
-    </section>
     <h2 class="panel-title" id="ph-yourdata">Your data</h2>
     <p class="hint" id="device-copy"></p>
     <p class="hint" id="offline-status"></p>
@@ -1097,16 +1087,14 @@
 <script defer src="app/reminder-model.js"></script>
 <script defer src="app/activity.js"></script>
 <script defer src="app/record-reminders.js"></script>
-<script defer src="app/review-list.js"></script>
-<script defer src="app/marker-reminder-labels.js"></script>
 <script defer src="app.js"></script>
 <script defer src="app/navigation.js"></script>
 <script defer src="app/reminder-preferences.js"></script>
+<script defer src="app/review-list.js"></script>
 <script defer src="app/reminder-editor.js"></script>
 <script defer src="app/future.js"></script>
 <script defer src="app/agenda.js"></script>
 <script defer src="app/notification-model.js"></script>
-<script defer src="app/widgets.js"></script>
 <script defer src="app/reminders.js"></script>
 <script defer src="app/updates.js"></script>
 

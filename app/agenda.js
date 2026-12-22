@@ -130,7 +130,7 @@
       if (detail) box.append(note(detail));
       if (owner.quantity) box.append(note(reminderQuantityLabel(owner,target.mid && byId(target.mid))));
     }
-    const one=(kind,to=null,options={},place=false)=>{
+    const one=(kind,to=null,options={})=>{
       if (liveReminder(g)?.schedule!==sc) { toast('This schedule changed. Review it again.');refresh();return false; }
       const ok=answerReminder(g,row.at,kind,to,{when:row.when,...(replacement?{}:{mid:target.mid,step:target.step,lap:target.lap,pos:target.pos}),...options});
       if (ok) {
@@ -139,10 +139,8 @@
           const r=latestReminderResponse(g,row.at);
           const ev=r?.eid && pendingRecord(r.eid);
           if (ev) {
-            if (!place || !placePendingRecord(ev.eid)) {
-              openReminders({gid:g.gid,mode:'review',responseId:r.id});
-              toast('Recorded · Place now or return later');
-            }
+            openReminders({gid:g.gid,mode:'review',responseId:r.id});
+            toast('Recorded · Place now or return later');
           }
         }
       }
@@ -168,13 +166,13 @@
       if (problem) box.append(button(problem,()=>edit(g),'review-problem'));
       const currentName=[responseDetail({...target,gid:g.gid}),target.unit].filter(Boolean).join(' · ');
       if (replacement && !problem) box.append(note('The original target changed. Current target · '+currentName));
-      const respond=async(kind,options={},place=false)=>{
+      const respond=async(kind,options={})=>{
         if (replacement && !problem) {
           const action=kind==='ignored'?'Skip':'Complete';
           if (!await confirmBox(action+' this reminder for '+currentName+' instead of its original target?',action+' for current target')) return;
           Object.assign(options,{retarget:true,mid:target.mid,step:target.step,lap:target.lap,pos:target.pos,unit:target.unit});
         }
-        return one(kind,null,options,place);
+        one(kind,null,options);
       };
       if (logged) {
         amount=el('input','reply-amount');
@@ -184,25 +182,16 @@
         box.append(reminderField('Amount in '+target.unit+' for this time',amount));
       }
       const readQuantity=activity && !logged && reminderQuantityInput(box,owner,target.mid && byId(target.mid));
-      const complete=async(place=false)=>{
+      const done=button(label,()=>{
         if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Enter an amount from 1 to '+amount.max);return;}
         const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
-        if (!options) return;
-        if (place && Date.parse(row.when)>Date.now() &&
-            !await confirmBox('This reminder is scheduled for '+reminderDate(row.when)+'. Record the activity now and place the marker?', 'Record now')) return;
-        return respond('actioned',options,place);
-      };
-      const done=button(label,()=>complete(),'primary mark-done');
+        if (options) respond('actioned',options);
+      },'primary mark-done');
       done.disabled=!!problem;
       if (amount) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
       const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
       skip.disabled=!!problem && owner.type==='circuit';
       direct.append(done,skip);
-      if (activity && ['series','countdown'].includes(owner.type)) {
-        const place=button('Complete & place marker',()=>complete(true),'complete-place');
-        place.disabled=!!problem;
-        direct.append(place);
-      }
       box.append(direct);
       const delay=nextSnooze(g,row.at);
       const base=()=>Math.max(Date.now(),Date.parse(row.when));
@@ -281,10 +270,9 @@
     const g=row.g, owner=groupById(g.gid);
     const card=el('article','agenda-item agenda-slot');
     card.dataset.at=row.at;
-    const linkedRecord=g.eid && recordOf(g);
-    const marker=markerReminderTarget(g,row);
-    const label=marker && markerName(marker);
-    const couldPlace=!row.blocked && !reminderProblems(g) && isActivityReminder(g) && ['series','countdown'].includes(owner.type);
+    const mid=g.mid || g.schedule.targetMid || (!row.blocked && isActivityReminder(g) && owner.type==='circuit' && activityTarget(g,row.at).mid);
+    const marker=mid && byId(mid);
+    const label=marker?.gid===g.gid && marker.label?.trim();
     const head=el('div','slot-head');
     const manage=button('',()=>{
       const active=card.querySelector('.agenda-controls');
@@ -310,16 +298,9 @@
     group.setAttribute('aria-label','Open group · '+owner.name);
     names.append(group);
     if (label) {
-      const markerLink=button(label,()=>visit({gid:g.gid,mid:marker.id,eid:linkedRecord?.mid===marker.id?linkedRecord.eid:null}),'slot-marker visit-source');
-      markerLink.setAttribute('aria-label',(linkedRecord?.mid===marker.id?'Open record · ':'Open marker · ')+label);
+      const markerLink=button(label,()=>visit({gid:g.gid,mid:marker.id,eid:g.eid}),'slot-marker visit-source');
+      markerLink.setAttribute('aria-label',(g.eid?'Open record · ':'Open marker · ')+label);
       names.append(markerLink);
-    } else if (linkedRecord?.pendingLocation) {
-      names.append(button('Place marker',()=>placePendingRecord(linkedRecord.eid),'slot-marker place-pending'));
-    } else if (couldPlace) {
-      names.append(button('Place marker now',()=>{
-        if (manage.getAttribute('aria-expanded')!=='true') manage.click();
-        card.querySelector('.complete-place')?.focus({preventScroll:true});
-      },'slot-marker place-shortcut'));
     }
     head.append(manage,names);card.append(head);
     return card;

@@ -649,12 +649,6 @@ function markerTextLines(f, e, st, opts, ix) {
            : [st.showDate ? fmtDate(isoE) : '', st.showTime ? fmtTime(isoE) : ''].filter(Boolean).join(' ');
   if (dt) below.push(dt);
   const lines = { above: anno.above, below };
-  if (!supS && f.anno?.next && f.anno.next !== 'none' && opts?.live !== false) {
-    const next = markerReminderLines(e,f.anno,ix);
-    const slot=f.anno.nextAt === 'above' ? 'above' : 'below';
-    lines.nextAt=slot; lines.nextStart=lines[slot].length; lines.nextCount=next.length;
-    lines[slot].push(...next);
-  }
   const at = markerAmountAt(f, e);
   if (at !== 'off') {
     const value = markerAmountText(e, ix);

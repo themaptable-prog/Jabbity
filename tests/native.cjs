@@ -11,8 +11,7 @@ const dist = path.resolve(root, 'dist');
 
 const headers = Object.entries({
   Filesystem: 'rmdir readdir writeFile readFile deleteFile',
-  App: 'addListener removeListener minimizeApp getLaunchUrl',
-  JabbityWidgets: 'publish consumeRoute addListener removeListener',
+  App: 'addListener removeListener minimizeApp',
   JabbityUpdate: 'check download install allowInstalls discard',
   SystemBars: 'setStyle',
   Share: 'share',

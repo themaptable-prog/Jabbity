@@ -180,7 +180,7 @@ function appendMarkerText(g, f, e, r, lines) {
   // Keep labels clear of the active, next and last-use rings. With quantities
   // off, preserve the original spacing of existing markers.
   let gap = 0;
-  if (lines.amountAt || lines.nextAt) {
+  if (lines.amountAt) {
     if (g.querySelector('.due-ring,.last-ring')) gap = 11;
     else if (g.querySelector('.active-ring')) gap = 8;
     else if (g.querySelector('.ring')) gap = 4.5;
@@ -191,16 +191,14 @@ function appendMarkerText(g, f, e, r, lines) {
     const below = slot === 'below';
     rows.forEach((text, i) => {
       const amount = lines.amountAt === slot && i === rows.length - 1;
-      const next = lines.nextAt === slot && i >= lines.nextStart && i < lines.nextStart + lines.nextCount;
-      const rich = lines.amountAt || lines.nextAt;
-      const offset = r + gap + i * (rich ? 13 : 7);
-      const size = !rich ? 6 : amount ? 10.5 : 8;
+      const offset = r + gap + i * (lines.amountAt ? 13 : 7);
+      const size = !lines.amountAt ? 6 : amount ? 10.5 : 8;
       const t = svgEl('text', { class: 'marker-text' + (amount ? ' marker-quantity' : ''),
-        x: 0, y: below ? offset + size + 1 : -offset - (rich ? 5 : 3),
+        x: 0, y: below ? offset + size + 1 : -offset - (lines.amountAt ? 5 : 3),
         'font-size': size, 'paint-order': 'stroke' });
       t.textContent = text;
-      if (amount || next) {
-        t.setAttribute('font-weight', amount ? '700' : '600');
+      if (amount) {
+        t.setAttribute('font-weight', '700');
         fitMarkerAmount(t, size);
       }
       g.appendChild(t);

@@ -1,29 +1,66 @@
-name: Jabbity Android release
-run-name: Jabbity · Android release · ${{ github.ref_name }}
+name: Jabbity mobile
+run-name: Jabbity · ${{ github.event_name == 'workflow_dispatch' && inputs.build || 'Both previews' }} · ${{ github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: Which build do you want?
+        required: true
+        default: Both previews
+        type: choice
+        options:
+          - Both previews
+          - Android preview
+          - Android release
+          - iPhone simulator
+      publish_update:
+        description: Publish a public update (Android release on the default branch only)
+        required: false
+        type: boolean
+        default: false
+  push:
+  pull_request:
 
 permissions:
   contents: read
 
-# A release is started deliberately, never automatically on a push or PR.
-concurrency:
-  group: jabbity-android-release
-  cancel-in-progress: false
-
 jobs:
-  android:
-    name: Check and sign Android release APK
+  verify:
+    name: Check data, schedules and layouts
+    # An explicit release runs these same checks in the signing job.
+    if: github.event_name != 'workflow_dispatch' || inputs.build != 'Android release'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: bash tools/check-mobile.sh
+      - name: Warn against using failed previews
+        if: failure()
+        run: |
+          echo "::error::Checks failed. Do not install previews from this run."
+          echo "> [!CAUTION]" >> "$GITHUB_STEP_SUMMARY"
+          echo "> Checks failed. Do not install previews from this run." >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: ${{ github.event_name == 'workflow_dispatch' && inputs.build == 'Android release' && 'Check and sign Android release APK' || 'Build Android preview APK' }}
+    if: github.event_name != 'workflow_dispatch' || inputs.build != 'iPhone simulator'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     env:
       BUILD_NUMBER: ${{ github.run_number }}
-      VARIANT: Release
+      VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.build == 'Android release' && 'Release' || 'Preview' }}
     steps:
       - name: Require the default branch for a release
-        if: github.ref_name != github.event.repository.default_branch || github.ref_type != 'branch'
+        if: env.VARIANT == 'Release' && (github.ref_name != github.event.repository.default_branch || github.ref_type != 'branch')
         run: |
           echo "::error::Choose the default branch when starting an Android release."
           exit 1
@@ -38,11 +75,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
-          cache-dependency-path: |
-            package-lock.json
-            tools/mobile.mjs
-            capacitor.config.json
       - name: Prepare Android SDK
         run: |
           if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
@@ -53,6 +85,7 @@ jobs:
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
       - run: npm ci
       - name: Require passing checks before a release
+        if: env.VARIANT == 'Release'
         run: bash tools/check-mobile.sh
       - name: Verify Android update rules
         run: |
@@ -64,25 +97,18 @@ jobs:
           npm run android
           echo "RELEASE=$(node tools/release.mjs)" >> "$GITHUB_ENV"
           echo "tag=$(node tools/release.mjs)" >> "$GITHUB_OUTPUT"
-      - name: Assemble Android release (retry transient download failures)
+      - name: Assemble
         run: |
-          set -euo pipefail
           cd android
           chmod +x gradlew
-          log="$RUNNER_TEMP/jabbity-gradle.log"
-          for attempt in 1 2 3; do
-            if ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            if (( attempt == 3 )) || ! grep -Eiq 'Received status code (429|502|503|504)|HTTP (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|connect timed out|Temporary failure in name resolution' "$log"; then
-              exit 1
-            fi
-            delay=$((attempt * 45))
-            echo "::warning::Transient dependency-download failure; retrying in ${delay}s."
-            sleep "$delay"
-          done
+          if [[ "$VARIANT" == "Release" ]]; then
+            ./gradlew --no-daemon :app:assembleRelease
+          else
+            ./gradlew --no-daemon :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../Jabbity-Preview.apk
+          fi
       - name: Sign release on the default branch
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        if: github.event_name == 'workflow_dispatch' && env.VARIANT == 'Release' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
         env:
           JABBITY_KEYSTORE_BASE64: ${{ secrets.JABBITY_KEYSTORE_BASE64 }}
           JABBITY_KEYSTORE_PASSWORD: ${{ secrets.JABBITY_KEYSTORE_PASSWORD }}
@@ -109,14 +135,60 @@ jobs:
           {
             echo "### [Download Jabbity Android $VARIANT $RELEASE]($DOWNLOAD)"
             echo "Extract the archive to get the APK and SHA256SUMS.txt."
-            echo "The separate publish job must succeed before in-app updates become available."
+            if [[ "$VARIANT" == "Preview" ]]; then
+              echo "Only install previews after the checks pass."
+              echo "Back up your log before switching installations. Preview signing keys can differ between runs."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  iphone:
+    name: Build iPhone simulator app
+    if: github.event_name != 'workflow_dispatch' || inputs.build == 'Both previews' || inputs.build == 'iPhone simulator'
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Prepare iPhone project
+        run: |
+          npm ci
+          npm run ios
+          echo "RELEASE=$(node tools/release.mjs)" >> "$GITHUB_ENV"
+      - name: Compile with Swift Package Manager
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app" "Jabbity-Simulator-${RELEASE}.zip"
+      - id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Jabbity-iPhone-Simulator-${{ env.RELEASE }}-run-${{ github.run_number }}
+          path: Jabbity-Simulator-${{ env.RELEASE }}.zip
+          if-no-files-found: error
+      - name: Link simulator download
+        env:
+          DOWNLOAD: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          {
+            echo "### [Download Jabbity iPhone Simulator $RELEASE]($DOWNLOAD)"
+            echo "Only use previews after the checks pass."
+            echo "Use this app in the iPhone Simulator on a Mac. Installing on an iPhone requires an Apple-signed device build."
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    name: Publish signed Android update
+    name: Publish signed Android update (manual opt-in)
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+      github.event_name == 'workflow_dispatch' && inputs.build == 'Android release' &&
+      inputs.publish_update && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 10

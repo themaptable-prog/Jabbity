@@ -22,7 +22,7 @@ function setActiveGroup(gid) {
     cancelMove(false);
   }
   save();
-  renderGroupBar(); renderStage(); renderLadder(); renderGroups(); window.requestWidgetSnapshot?.();
+  renderGroupBar(); renderStage(); renderLadder(); renderGroups();
 }
 
 function setActiveSet(gid) {
@@ -192,7 +192,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
     const focused = document.activeElement;
     refresh();
     if (focused?.disabled) done.focus({preventScroll:true});
-    renderGroupBar(); renderStage(); renderLadder(); renderGroups(); window.requestWidgetSnapshot?.();
+    renderGroupBar(); renderStage(); renderLadder(); renderGroups();
   }
   refresh();
   const controls = node('div','bg-controls');
