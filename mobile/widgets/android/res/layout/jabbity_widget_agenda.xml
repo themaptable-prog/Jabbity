@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp" android:background="@drawable/jabbity_widget_background">
+ <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Jabbity · Reminders" android:textColor="#172033" android:textStyle="bold" android:textSize="15sp" android:maxLines="1"/>
+ <LinearLayout android:id="@+id/widget_rows" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+ <TextView android:id="@+id/widget_footer" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Open Jabbity" android:textSize="10sp" android:textColor="#475569" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>
