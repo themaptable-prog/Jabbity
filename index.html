@@ -535,8 +535,12 @@
         <div class="grp-row">
           <label class="grp-field"><span>Recorded date and time</span><select id="rl-stamp"></select></label>
           <label class="grp-field"><span>Recorded time position</span><select id="rl-stamp-at"></select></label>
-          <label class="grp-field"><span>Next reminder</span><select id="rl-next"></select></label>
+          </div>
+        <div class="calculated-fields" aria-label="Calculated reminder fields">
+          <h4>Calculated reminder fields</h4>
+          <label class="grp-field"><span>Display</span><select id="rl-next"></select></label>
           <label class="grp-field"><span>Next reminder scope</span><select id="rl-next-scope"></select></label>
+          <label class="grp-field"><span>Which time</span><select id="rl-next-basis"></select></label>
           <label class="grp-field"><span>Next reminder position</span><select id="rl-next-at"></select></label>
           <p class="hint" id="rl-next-help"></p>
         </div>
@@ -826,6 +830,7 @@
         </section>
         <section class="field-section" aria-labelledby="marker-records">
           <h3 id="marker-records">Records and reminders</h3>
+          <div id="f-marker-timing" hidden></div>
           <div class="field">
             <span id="f-events-head">Records</span>
             <ul id="f-events" class="ev-list"></ul>

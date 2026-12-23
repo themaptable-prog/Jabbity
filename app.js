@@ -790,6 +790,7 @@ function renderStage(reportEvents) {
      invalidation step to forget, because there is nothing that outlives the paint. */
   const ix = eventIndex();
   const labelIndex = markerLabelIndex(ix, reportEvents, replay);
+  const labelNow = new Date().toISOString();
   /* the intent line describes the STATE, so it repaints with the state. It hung off applyView -
      the camera - which a group change never calls, so switching to a tally group left the line
      still promising "a new marker and event". renderStage is what every state change goes
@@ -925,7 +926,7 @@ function renderStage(reportEvents) {
     } else {
       appendMarkerBody(g, f, r);
     }
-    appendMarkerText(g, f, e, r, markerTextLines(f, e, st, {live:!replay.on && !reportEvents}, labelIndex));
+    appendMarkerText(g, f, e, r, markerTextLines(f, e, st, {live:!replay.on && !reportEvents,now:labelNow}, labelIndex));
 
     g.appendChild(svgEl('circle', { class: 'hit', cx: 0, cy: 0, r: Math.max(r + 4, 9) }));
     layer.appendChild(g);

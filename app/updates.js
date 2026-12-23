@@ -25,7 +25,7 @@
     button('install').hidden=!staged;
     button('install').disabled=busy;
     button('install').textContent=phase==='permission'?'Retry installation':phase==='installer'?'Reopen Android installer':
-      candidate?.preview?'Install separate release':'Continue to Android';
+      backupIssue?'Continue without backup':candidate?.preview?'Install separate release':'Continue to Android';
     button('discard').hidden=phase==='idle';
     button('discard').textContent=phase==='installer'?'Close':'Cancel update';
     const copy=window.updateDataStatus?.();

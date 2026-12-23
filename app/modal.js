@@ -122,6 +122,7 @@ function renderModalEvents(id) {
   if (!host) return;
   host.textContent = '';
   const m = byId(id);
+  renderMarkerTiming(id);
   $('record-reminder-actions')?.remove();
   $('marker-quantity')?.remove();
   const member=m && groupOf(m);

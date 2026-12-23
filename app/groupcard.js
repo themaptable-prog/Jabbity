@@ -84,10 +84,9 @@ function groupScheduleStatus(g, nowIso) {
   const issue = reminderProblems(g);
   if (issue) return issue;
   if (scheduleStopped(g)) return 'Group complete';
-  const due = currentDue(g, nowIso);
-  if (due) return 'Due now · ' + fmtShort(due);
-  const next = nextDue(g, nowIso);
-  return next ? 'Next · ' + fmtShort(next) : 'No upcoming times';
+  const now=nowIso||new Date().toISOString();
+  const slot=agendaSummary(g,now);
+  return slot ? reminderRelative(slot.when,now)+' · '+reminderDisplayTime(slot.when,now) : 'No upcoming times';
 }
 
 // Update time-sensitive text only. Never replace the user's active inputs.

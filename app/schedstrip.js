@@ -4,16 +4,51 @@
 
 // Return the actionable turn even if a snooze moved it beyond a projection.
 // A blocked turn is never a promise that a particular marker is next.
-function agendaSummary(source,now=new Date().toISOString(),turn=undefined) {
-  if (scheduleStopped(source)) return null;
+// Shared timing projection. It does not create, answer or modify occurrences.
+// An actionable due time outranks a future one; expired ordinary occurrences
+// only appear when nothing upcoming remains. Ordered turns cannot be forecast
+// past an unresolved turn, even if a later grid time exists.
+function reminderTiming(source,now=new Date().toISOString(),turn=undefined) {
+  const empty={actionable:null, upcoming:null, priority:Infinity};
+  if (scheduleStopped(source)) return empty;
   if (orderedReminder(source)) {
     const active=turn===undefined?activeReminderStep(source,now):turn;
-    if (!active || !sameReminderTurn(source,active.at,active)) return null;
+    if (!active || !sameReminderTurn(source,active.at,active)) return empty;
     const {g,...slot}=active;
-    return slot;
+    const future=Date.parse(slot.when)>Date.parse(now);
+    return {actionable:slot,upcoming:future?slot:null,priority:future?1:0};
   }
-  const times=collectReminderTimes(source,now,1,1);
-  return times.due[0] || times.upcoming[0] || null;
+  const times=mapScheduleTimes(source,now,undefined,true);
+  const upcoming=times.nextInstance;
+  return {actionable:times.dueInstance || upcoming || times.lastDueInstance || null,
+    upcoming,priority:times.dueInstance?0:upcoming?1:times.lastDueInstance?2:Infinity};
+}
+
+function agendaSummary(source,now=new Date().toISOString(),turn=undefined) {
+  return reminderTiming(source,now,turn).actionable;
+}
+
+// Exact elapsed time (not an assumed number of calendar days). Keep the
+// days, hours and minutes rather than rounding multi-day countdowns.
+function reminderElapsedText(ms) {
+  if (ms>0 && ms<60000) return '<1m';
+  const mins=Math.max(0,Math.round(ms/60000));
+  const d=Math.floor(mins/1440),h=Math.floor(mins/60)%24,m=mins%60;
+  return [d&&d+'d',h&&h+'h',m&&m+'m'].filter(Boolean).join(' ') || '0m';
+}
+function reminderRelative(when,now=new Date().toISOString()) {
+  const delta=Date.parse(when)-Date.parse(now);
+  if (!Number.isFinite(delta)) return 'No upcoming time';
+  return delta>0?'Next in '+reminderElapsedText(delta):delta>=-60000?'Due now':'Overdue '+reminderElapsedText(-delta);
+}
+function reminderDisplayDate(when,now=new Date().toISOString()) {
+  const date=new Date(when);
+  if (!Number.isFinite(+date)) return '';
+  return date.getFullYear()===new Date(now).getFullYear()?fmtDate(when):
+    date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+}
+function reminderDisplayTime(when,now=new Date().toISOString()) {
+  return [reminderDisplayDate(when,now),fmtTime(when)].filter(Boolean).join(' ');
 }
 
 function manageAgendaSlot(source,slot) {
@@ -77,9 +112,9 @@ function renderSchedBanner(nowIso) {
   button.type='button';
   button.className='sched-next';
   button.dataset.scheduleKey=JSON.stringify([g.gid,g.rid,g.schedule.sid,slot.at]);
-  const status=selected===current?'Due now':selected===missed?'Overdue':'Next in '+spanText(Date.parse(slot.when)-nowMs);
+  const status=selected===current?'Due now':selected===missed?'Overdue':reminderRelative(slot.when,now);
   const name=groupById(g.gid)?.name || g.name;
-  const time=localDay(new Date(slot.when))===localDay(new Date(now))?fmtTime(slot.when):fmtShort(slot.when);
+  const time=localDay(new Date(slot.when))===localDay(new Date(now))?fmtTime(slot.when):reminderDisplayTime(slot.when,now);
   const part=(cls,text)=>{
     const node=document.createElement('span');
     node.className=cls;node.textContent=text;button.append(node);return node;

@@ -1,12 +1,12 @@
-# Jabbity v2026.12.23.4
+# Jabbity v2026.12.23.5
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
-**Android release build reliability.** The release workflow now keeps the Gradle dependency cache across app-only version changes, uses Google Cloud’s documented Maven Central mirror, falls back to canonical Maven Central if necessary and still requires every check and signature verification. The application version is unchanged from the unpublished widget release.
+**Android release build reliability.** The release workflow now keeps the Gradle dependency cache across app-only version changes, uses Google Cloud’s documented Maven Central mirror, falls back to canonical Maven Central if necessary and still requires every check and signature verification. The same workflow and permanent signing configuration are preserved.
 
 **Android widget controls and dark mode.** Both home-screen widgets can select individual groups or all groups, and can use system, dark or light themes. Body supports responsive resize, zoom, bounded pan and front/back views.
 
-**Marker timing and home-screen widgets.** Style rules can show the next actionable reminder as a countdown, date/time, or both. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
+**Calculated reminder fields.** Marker rules can show the effective reminder time, date, precise remaining/overdue duration, or both. Marker details and group reminders use the same calculation, and recorded date suppression is independent. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
 
 ## Install this update
 
@@ -22,12 +22,16 @@ This ZIP contains the full GitHub source. The GitHub workflow builds and publish
 
 ## Next-reminder labels on the Body map
 
-Open **Settings → Styles**, edit the rule used by the desired markers, and find the annotations section. **Next reminder** is independent of the recorded date and time. Pick time remaining/overdue, scheduled date and time, or both. Select above or below, and choose the scope:
+Open **Settings → Styles**, edit the rule used by the desired markers, and find **Marker text → Calculated reminder fields**. Choose time remaining/overdue, date and time, date only, time only, or both. Select above or below, then choose the scope:
 
-- **This marker only:** linked marker/record reviews, a Tally schedule targeting this marker, and the currently actionable Circuit site. Future unresolved Circuit turns are not predicted.
-- **Next activity for the group:** the group's next actionable activity, including Series and Countdown where a new position will be placed. The label says Group so it cannot be confused with a marker-specific time.
+- **Automatic by group type:** prefer a reminder linked to this marker or its records. For Series and Countdown, otherwise show the next group activity; for Circuit and Tally, only show a known site.
+- **This marker only:** linked marker/record reviews, a Tally schedule targeting this marker, and the currently actionable Circuit site.
+- **Next activity for the group:** the group's next activity, not a review of an old record. The label says Group so it cannot be mistaken for a specific site.
+- **Any reminder for the group:** also includes group and record review reminders.
 
-The Body refreshes countdown labels while visible. Due and overdue times remain explicit. A dash means no known next reminder. Historical report/replay maps omit live next-reminder annotations. Existing rules remain unchanged until enabled.
+**Next actionable (due first)** shows a current due time, then the earliest upcoming time, then an unresolved overdue item if nothing is upcoming. **Upcoming only** shows the next future effective time without claiming a future ordered turn whose site is not yet known. Snoozes, future exceptions, paused schedules, answered occurrences and rolling anchors are respected. Long countdowns retain days, hours and minutes.
+
+Calculated timing is independent of recorded dates/times and their group suppression switch. The Body refreshes while visible; marker details show the same timing and a shortcut to the occurrence even when the style does not show it. Existing active rule scopes remain unchanged; choose Automatic if a previous marker-only rule should show group activity for a Series or Countdown. Historical report/replay maps omit live calculated timing so it is never confused with a recorded activity. Cached widget images use absolute times in place of live countdowns.
 
 ## Home-screen widgets
 
@@ -101,7 +105,7 @@ Enable and test **Reminders → Phone alerts** on one installation. The native a
 
 Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. Publishing follows successful validation, building and signing in the manually started release workflow. Preview APKs never appear in this checker.
 
-Choose **Download and verify APK**. Jabbity attempts to create a local recovery copy and recommends saving a portable file backup. If the copy cannot be verified, choose **Continue to Android → Continue without backup** to proceed after acknowledging the risk. APK digest, signing key, package, version and data-format compatibility checks remain mandatory. The preview installs the signed app separately; its log does not transfer automatically. Later signed releases update in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
+Choose **Download and verify APK**. Jabbity attempts to create a local recovery copy and recommends saving a portable file backup. If the copy cannot be verified, choose **Continue without backup** and confirm the risk. The installed app must already support optional backups; downloading a newer APK cannot fix the older app’s own installer controls. A damaged optional recovery file no longer makes a separately validated current-schema log unreadable. APK digest, signing key, package, version and data-format compatibility checks remain mandatory. The preview installs the signed app separately; its log does not transfer automatically. Later signed releases update in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
 
 ## Releases and GitHub Actions
 

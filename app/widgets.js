@@ -24,7 +24,7 @@
   }
   function clear() {clearTimeout(timer);lastContent='';return enqueue({schema:1,enabled:false},++generation);}
   // All text and marker symbols are painted as text nodes, never interpreted HTML.
-  function bodySvg(which,rows,ix,{base=true,dark=false,shared=false}={}) {
+  function bodySvg(which,rows,ix,{base=true,dark=false,shared=false,now=new Date().toISOString()}={}) {
     const svg=svgEl('svg',{xmlns:SVG_NS,viewBox:'0 0 200 476'});
     if (base) {
       svg.append(svgEl('rect',{width:200,height:476,fill:dark?'#111827':'#f4f6f9'}));
@@ -51,8 +51,8 @@
       } else appendMarkerBody(g,f,r);
       // Preserve configured next-time annotations, but show absolute times
       // in a cached widget image, never a countdown that will go stale.
-      const widgetFace=f.anno?.next && f.anno.next!=='none' ? {...f,anno:{...f.anno,next:'dateTime'}} : f;
-      const lines=markerTextLines(widgetFace,e,state.settings,{},ix);
+      const widgetFace=['relative','both'].includes(f.anno?.next) ? {...f,anno:{...f.anno,next:'dateTime'}} : f;
+      const lines=markerTextLines(widgetFace,e,state.settings,{now},ix);
       appendMarkerText(g,f,e,r,lines);
       for (const t of g.querySelectorAll('text')) {
         t.setAttribute('text-anchor','middle');t.setAttribute('font-family','system-ui,sans-serif');
@@ -90,7 +90,7 @@
   // A shared backdrop for each theme and side, plus sparse transparent marker
   // layers. Every group is selectable offline without duplicating the body
   // background or exposing the record log. Old iPhone snapshots stay unchanged.
-  async function androidMaps(ix,agenda,current) {
+  async function androidMaps(ix,agenda,current,now) {
     const cap=mapCapDropped, allRows=mapEntries(ix,{allGroups:true,uncapped:true});mapCapDropped=cap;
     const limit=Jab.limits.MAP_SHOWN, groups=state.groups.map(g=>({gid:g.gid,name:g.name,front:'',back:''}));
     const byGroup=new Map(groups.map(g=>[g.gid,[]]));
@@ -125,17 +125,18 @@
     }
     for(let i=0;i<jobs.length;i++) {
       const {target,side,visible}=jobs[i];
-      target[side]=await bounded(bodySvg(side,visible,ix,{base:false,shared:true}),
+      target[side]=await bounded(bodySvg(side,visible,ix,{base:false,shared:true,now}),
         Math.floor(budget/(jobs.length-i)));
     }
     return {maps,groups};
   }
   function widgetAgenda(now) {
-    const rows=[];
+    const rows=[],turns=new Map();
     for (const source of reminderSources()) {
-      // Exactly one actionable upcoming occurrence per schedule. Where there
-      // is an unresolved ordered turn, expose that turn instead of a projection.
-      const slot=orderedReminder(source)?agendaSummary(source,now):collectReminderTimes(source,now,1,0).upcoming[0];
+      // One actionable occurrence per schedule, including a due item or a
+      // pending ordered turn. No later blocked site is predicted.
+      if (orderedReminder(source) && !turns.has(source.gid)) turns.set(source.gid,activeReminderStep(source,now));
+      const slot=reminderTiming(source,now,turns.get(source.gid)).actionable;
       if (!slot || slot.blocked) continue;
       const owner=reminderOwner(source);
       const marker=markerReminderTarget(source,slot);
@@ -160,13 +161,14 @@
     if (storeRefused() || storageWarned) {await enqueue({schema:1,enabled:false},version);return;}
     try {
       const ix=eventIndex();
-      const agenda=widgetAgenda(new Date().toISOString());
+      const now=new Date().toISOString();
+      const agenda=widgetAgenda(now);
       let data={schema:1,enabled:true,agenda};
       if(window.JabbityNative.platform==='android') {
-        Object.assign(data,await androidMaps(ix,agenda,()=>version===generation && enabled));
+        Object.assign(data,await androidMaps(ix,agenda,()=>version===generation && enabled,now));
       } else {
         const cap=mapCapDropped,rows=mapEntries(ix);mapCapDropped=cap;
-        const [front,back]=await Promise.all(['front','back'].map(side=>raster(bodySvg(side,rows,ix))));
+        const [front,back]=await Promise.all(['front','back'].map(side=>raster(bodySvg(side,rows,ix,{now}))));
         Object.assign(data,{front,back});
       }
       if (version!==generation || !enabled) return;

@@ -1,10 +1,21 @@
-# Jabbity v2026.12.23.4 review
+# Jabbity v2026.12.23.5 review
+
+## Calculated timing review
+
+- The former marker summary picked the most recent unanswered past occurrence even when it had expired and another time was upcoming. The shared projection now prefers a current due time, then an upcoming time, then an overdue unanswered item only if no upcoming item exists. Ordered Circuit and Countdown turns retain their current unresolved target; the app does not invent future site assignments.
+- The group switch for hiding recorded dates previously hid calculated reminder labels as well. These are now independent; historical reports and replays still omit live fields.
+- New rule controls separate display format, scope, and actionable/upcoming selection. Automatic uses linked times or the group activity where a new site is created. Existing enabled rule scopes are preserved. All-group scope can deliberately include review reminders. Relative labels retain days, hours and minutes; absolute labels include the year when needed.
+- Marker details exposes the same calculation and opens the exact occurrence, and group detail lists include both duration/status and date/time. Shortcuts never create records. Native widget snapshots use effective times and retain absolute date/time for countdown-based rules rather than caching a stale countdown.
+- Timing is calculated from the log, not a new saved value. It uses the existing original-slot identity, changes, calendar and rolling schedule logic. New style options are saved as optional annotation fields; the data schema and records are unchanged.
+- The optional-backup update path remains in place; when verification fails the install button now explicitly reads “Continue without backup.” APK checksum, app identity, signing certificate and schema compatibility checks remain mandatory. An unreadable optional recovery copy no longer prevents opening a structurally validated current-schema primary log; the damaged copy is retained until a new backup is deliberately prepared. Mismatched intact preparation copies and unprotected older-schema migrations still keep their safeguards. A previous installed APK cannot be retroactively changed by a download.
+
+Validation for v2026.12.23.5: all 34 automated suites passed across the full sweep and targeted reruns in Chromium and WebKit where applicable. The new timing test initially needed a test-navigation correction (opening the Settings page before selecting the rule); the corrected test passed in both engines. Update, persistence and migration suites passed again after the optional-copy recovery repair, including malformed-copy and intact-copy mismatch cases. Android project preparation passed. No private signing key or physical Android/iPhone installation was used here.
 
 ## Android release workflow repair
 
 The supplied GitHub run log showed all 32 application suites, the 27 Android update policy checks and the widget view-state tests passing. Gradle could not resolve build dependencies because Maven Central returned HTTP 429 on all three attempts. Signing and publication did not run.
 
-The CI workflow now uses a stable dependency cache key excluding only the app version from the npm lockfile, configures the pinned generated Capacitor Gradle files to use Google Cloud’s documented Central mirror first, and retries transient dependency failures (or a missing mirrored artifact) with canonical Central. HTTPS, dependency versions, signing credentials and required checks are preserved. A fresh successful run publishes the same unpublished v2026.12.23.4 app.
+The CI workflow now uses a stable dependency cache key excluding only the app version from the npm lockfile, configures the pinned generated Capacitor Gradle files to use Google Cloud’s documented Central mirror first, and retries transient dependency failures (or a missing mirrored artifact) with canonical Central. HTTPS, dependency versions, signing credentials and required checks are preserved. That repair was delivered for v2026.12.23.4; the same build approach is retained in this release.
 
 Validation: the new offline regression suite verifies cache stability and invalidation, repeat-safe Gradle configuration, successful build, fallback, bounded outage retries and immediate compiler-failure handling using a simulated Gradle command. Capacitor Android preparation and configuration also passed. An actual Gradle 8.14.3 fixture verified both Maven endpoints in root and child project buildscript and dependency repositories. A signed APK and GitHub publication still require a successful real release run.
 

@@ -511,7 +511,7 @@ function mapScheduleTimes(g, nowIso, doneSet, needNext = false) {
   return {
     g, due: dueInstance?.when || null, dueInstance, expiry: dueInstance?.expiry >= nowMs ? dueInstance.expiry : Infinity,
     missed: missedInstances.map(v => v.when), missedInstances,
-    next: nextScheduledTime(g, upcoming[0], now)
+    next: nextScheduledTime(g, upcoming[0], now), nextInstance: upcoming[0] || null, lastDueInstance: due.filter(v=>!v.blocked).at(-1) || null
   };
 }
 

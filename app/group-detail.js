@@ -84,9 +84,10 @@ const groupDetailParts = (() => {
     return section;
   }
 
-  const preview = 3, visible = 10, rowHeight = 56;
+  const preview = 3, visible = 10;
   const listControls = new WeakMap();
   function makeList(g, key, items, describe) {
+    const rowHeight = key==='reminders'?76:56;
     const title = key[0].toUpperCase() + key.slice(1);
     const section = groupSection(title + ' · ' + items.length);
     section.dataset.groupList = key;
@@ -184,11 +185,10 @@ const groupDetailParts = (() => {
     const sources = reminderSources([g]);
     const ordered = sources.find(orderedReminder);
     const active = ordered ? activeReminderStep(ordered, now) : null;
-    const nowMs = Date.parse(now);
     return sources.map(source => {
       const slot = window.agendaSummary(source, now, active);
       const issue = reminderProblems(source);
-      const detail = issue || (slot ? (Date.parse(slot.when) <= nowMs ? 'Due · ' : 'Next · ') + fmtShort(slot.when)
+      const detail = issue || (slot ? reminderRelative(slot.when,now)+' · '+reminderDisplayTime(slot.when,now)
         : source.schedule.pausedAt ? 'Paused' : scheduleStopped(source) ? 'Group complete'
         : orderedReminder(source) && firstOpenTurn(source) ? 'Waiting for an earlier turn' : 'No upcoming times');
       return {source, slot, detail, time:slot ? Date.parse(slot.when) : Infinity};

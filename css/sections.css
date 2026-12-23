@@ -209,3 +209,11 @@
   text-transform: none;
   letter-spacing: normal;
 }
+/* Live timing is separate from the recorded timestamp and editable fields. */
+#f-marker-timing { display:grid; gap:7px; padding:10px; border:1px solid var(--line); border-radius:10px; }
+#f-marker-timing[hidden] { display:none; }
+#f-marker-timing h4 { margin:0; font-size:1em; }
+.marker-timing-row { display:grid; gap:3px; text-align:left; justify-content:stretch; white-space:normal; min-width:0; padding:8px 10px; }
+.marker-timing-value { overflow-wrap:anywhere; white-space:pre-line; font-weight:400; }
+#rl-annotations .calculated-fields { display:grid; gap:8px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:10px 0; margin:8px 0; min-width:0; }
+#rl-annotations h4 { margin:0 0 6px; }

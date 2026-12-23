@@ -31,3 +31,6 @@
 .group-row-name { font-size: 15px; font-weight: 600; }
 .group-row-detail { font-size: 13px; color: var(--muted); }
 .group-list-position { justify-self: center; font-variant-numeric: tabular-nums; }
+
+/* Dates and calculated durations can be longer than a single phone row. */
+[data-group-list="reminders"] .group-row-detail { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow-wrap:anywhere; }

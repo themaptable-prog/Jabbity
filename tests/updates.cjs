@@ -51,6 +51,8 @@ const dist=path.resolve(__dirname,'../dist');
     await about();
     await page.evaluate(()=>{
       const g=state.groups[0];g.quantity={unit:'mL',value:0.25,missing:'exclude',mode:'default'};
+      const anno=ruleById('r-newest').anno;
+      Object.assign(anno,{next:'date',nextScope:'groupAny',nextBasis:'future'});
       addEntry(35,45,{gid:g.gid});save();
     });
     assert.deepEqual(calls,[],'Opening the app, settings and logging are offline');
@@ -64,6 +66,7 @@ const dist=path.resolve(__dirname,'../dist');
     await page.evaluate(()=>{window.realPrepare=window.prepareUpdateData;window.prepareUpdateData=()=>{throw Error('Failed validation');};});
     await tap('download');assert.match(await status(),/Failed validation/);
     assert.match(await status(),/APK verified/);
+    assert.equal(await page.innerText('#update-install'),'Continue without backup');
     assert.equal(await page.isEnabled('#update-install'),true);
     await confirm(false,/Continue without backup/);
     assert.equal(calls.filter(c=>c.key==='install').length,0);
@@ -83,6 +86,7 @@ const dist=path.resolve(__dirname,'../dist');
     await tap('check');await tap('download');
     assert.match(await status(),/local safety copy is ready/);
     assert.equal(await page.evaluate(()=>updateDataStatus().records),1);
+    assert.deepEqual(await page.evaluate(()=>{const a=readUpdateCopy().log.rules.find(r=>r.rid==='r-newest').anno;return [a.next,a.nextScope,a.nextBasis];}),['date','groupAny','future']);
     // A change during the confirmation does not strand the updater.
     await page.locator('#update-install').tap();
     assert.equal(await page.innerText('#confirm-yes'),'Continue');
@@ -129,6 +133,20 @@ const dist=path.resolve(__dirname,'../dist');
     await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;});
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE_KEY)).events.length),
       JSON.parse(logBefore).events.length);
+    // A damaged optional recovery copy must not hide a valid primary log
+    // at startup or stop the user recording after an in-place update.
+    const beforeBadCopy=await page.evaluate(()=>state.events.length);
+    for (const corrupt of ['{broken JSON','{"info":{"savedAt":"old"},"log":{"schema":999}}']) {
+      await page.evaluate(raw=>localStorage.setItem(UPDATE_COPY_KEY,raw),corrupt);
+      await page.reload();
+      await page.waitForFunction(()=>typeof openReminders==='function');
+      assert.deepEqual(await page.evaluate(()=>[updateDataStatus()?.status,storeRefused(),state.events.length]),['failed',false,beforeBadCopy]);
+      assert.match(await page.evaluate(()=>updateDataStatus().message),/Primary log validated/);
+      assert.equal(await page.evaluate(()=>save({transactional:true})),true);
+      assert.equal(await page.evaluate(()=>localStorage.getItem(UPDATE_COPY_KEY)),corrupt);
+    }
+    assert.equal(await page.evaluate(()=>prepareUpdateData().status),'prepared');
+    assert.equal(await page.evaluate(()=>readUpdateCopy().log.events.length),beforeBadCopy);
     for (const {key,options} of calls) {
       const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:15};
       assert.deepEqual(options,expected);
