@@ -1,8 +1,10 @@
-# Jabbity v2026.12.23.2 review
+# Jabbity v2026.12.23.3 review
 
 **Next-reminder labels, placement shortcuts and home-screen widgets · schema 15 unchanged.** See README.md and SETUP.md for publishing, enabling widgets, Apple App Group signing and device test steps.
 
 ## This release
+
+**Android updater:** A verified APK can proceed even if log/backup preparation or file export cannot be verified, with an explicit warning and confirmation. The Android package, version, digest, certificate and supported-schema checks are unchanged; post-install data validation and recovery protections remain.
 
 - The rule annotation uses a separate next-reminder value, scope and position. Relative times are derived from the effective slot (including a move or snooze), and update while the Body is visible. Marker scope takes only an actual linked or currently known target. Group scope is explicitly labelled. Existing recorded stamps and amount annotations remain intact.
 - Agenda rows expose a marker even when it has no custom label. A pending linked record goes directly to placement. For Series and Countdown, Place marker now opens the exact reply form; Complete & place marker saves the occurrence once and enters pending placement. Future completions require confirmation. Cancelled placement leaves the record available for review.

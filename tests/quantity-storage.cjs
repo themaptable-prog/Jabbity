@@ -136,7 +136,7 @@ async function run(engine) {
     await simulateUpdate();await page.reload();
     assert.deepEqual(await page.evaluate(()=>[updateDataStatus()?.status,storeRefused(),state.events[0]?.quantity?.value]),['verified',false,.3]);
     assert.equal((await backup()).events[0].quantity.value,.3);
-    // A failed preflight or failed read-back must never authorize an update.
+    // A failed preflight or failed read-back must never mark a recovery copy verified.
     assert.deepEqual(await page.evaluate(()=>{
       save();
       const before=localStorage.getItem(STORE_KEY), old=Storage.prototype.setItem;

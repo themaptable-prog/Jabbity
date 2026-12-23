@@ -11,7 +11,7 @@ const dist=path.resolve(__dirname,'../dist');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
   try {
     const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
-    const {receive}=phone(true);
+    const {receive,state:os}=phone(true);
     const calls=[],errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(5500);
@@ -38,8 +38,9 @@ const dist=path.resolve(__dirname,'../dist');
     const idle=()=>page.waitForFunction(()=>!window.updateDialogOpen());
     const tap=async(id)=>{await page.locator('#update-'+id).tap();await idle();};
     const status=()=>page.innerText('#update-result');
-    const confirm=async yes=>{
+    const confirm=async (yes,label)=>{
       await page.locator('#update-install').tap();
+      if (label) assert.match(await page.innerText('#confirm-yes'),label);
       await page.locator('#confirm-'+(yes?'yes':'no')).tap();await idle();
     };
     const about=()=>page.evaluate(()=>{
@@ -62,40 +63,77 @@ const dist=path.resolve(__dirname,'../dist');
     badFile=false;
     await page.evaluate(()=>{window.realPrepare=window.prepareUpdateData;window.prepareUpdateData=()=>{throw Error('Failed validation');};});
     await tap('download');assert.match(await status(),/Failed validation/);
-    assert.equal(await page.isHidden('#update-install'),true);
-    await page.evaluate(()=>{window.prepareUpdateData=window.realPrepare;});
-    await tap('download');
-    assert.match(await status(),/Verified/);
-    assert.equal(await page.evaluate(()=>updateDataStatus().records),1);
-    await confirm(false);
+    assert.match(await status(),/APK verified/);
+    assert.equal(await page.isEnabled('#update-install'),true);
+    await confirm(false,/Continue without backup/);
     assert.equal(calls.filter(c=>c.key==='install').length,0);
-    await confirm(true);
+    // A normal portable backup export is still offered when the local copy
+    // cannot be prepared; saving it is not a prerequisite for installing.
+    await tap('save');
+    assert.match(await status(),/File export requested/);
+    assert.equal(os.shared.length,1);
+    await confirm(true,/Continue without backup/);
     assert.match(await status(),/permission/);
     await tap('permission');permission=true;
-    await confirm(true);
+    await confirm(true,/Continue without backup/);
+    assert.match(await status(),/Finish in/);
+    assert.equal(await page.evaluate(()=>state.events.length),1);
+    await tap('discard');
+    await page.evaluate(()=>{window.prepareUpdateData=window.realPrepare;});
+    await tap('check');await tap('download');
+    assert.match(await status(),/local safety copy is ready/);
+    assert.equal(await page.evaluate(()=>updateDataStatus().records),1);
+    // A change during the confirmation does not strand the updater.
+    await page.locator('#update-install').tap();
+    assert.equal(await page.innerText('#confirm-yes'),'Continue');
+    await page.evaluate(()=>{addEntry(52,36,{gid:state.groups[0].gid});save();});
+    await page.locator('#confirm-yes').tap();
+    await page.waitForFunction(()=>!document.getElementById('confirm-overlay').hidden &&
+      document.getElementById('confirm-yes').textContent==='Continue without backup');
+    assert.match(await page.innerText('#confirm-text'),/log changed/);
+    await page.locator('#confirm-yes').tap();await idle();
     assert.match(await status(),/Finish in/);
     await tap('discard');
     preview=true;
     await tap('check');
     await tap('download');
     assert.match(await status(),/empty log/);
-    assert.equal(await page.isDisabled('#update-install'),true);
+    assert.equal(await page.isEnabled('#update-install'),true);
+    await page.locator('#update-install').tap();
+    assert.match(await page.innerText('#confirm-text'),/will not transfer automatically/);
+    await page.locator('#confirm-no').tap();await idle();
     await tap('save');
     assert.equal(await page.isEnabled('#update-install'),true);
     await page.evaluate(()=>{addEntry(55,37,{gid:state.groups[0].gid});save();});
-    await tap('install');
-    assert.match(await status(),/log changed/);
-    assert.equal(await page.isDisabled('#update-install'),true);
+    await confirm(false,/Continue without backup/);
     await tap('save');
     if (process.env.JABBITY_LAYOUT) await page.screenshot({path:process.env.JABBITY_LAYOUT});
-    await confirm(true);
+    await confirm(true,/I have the backup/);
     assert.match(await status(),/signed app/);
-    assert.equal(await page.evaluate(()=>readUpdateCopy().log.events.length),2);
+    assert.equal(await page.evaluate(()=>readUpdateCopy().log.events.length),3);
+    // Exercise the real write/read-back failure, not just a mocked prepare.
+    await tap('discard');preview=false;
+    const logBefore=await page.evaluate(()=>{
+      window.originalSetItem=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key===UPDATE_COPY_KEY) throw new DOMException('full','QuotaExceededError');
+        return window.originalSetItem.call(this,key,value);
+      };
+      return localStorage.getItem(STORE_KEY);
+    });
+    await tap('check');await tap('download');
+    assert.match(await status(),/not be verified/);
+    assert.equal(await page.isEnabled('#update-install'),true);
+    await confirm(true,/Continue without backup/);
+    assert.match(await status(),/Finish in/);
+    await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;});
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(STORE_KEY)).events.length),
+      JSON.parse(logBefore).events.length);
     for (const {key,options} of calls) {
       const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:15};
       assert.deepEqual(options,expected);
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS offline startup, update check, digest and data failures, cancellation, permission, stale backups and preview transfer');
+    console.log('PASS offline startup, APK integrity, optional backups, export fallback, cancellation, permission, stale backups and preview transfer');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

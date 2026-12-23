@@ -1,4 +1,4 @@
-# Jabbity v2026.12.23.2
+# Jabbity v2026.12.23.3
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
@@ -96,7 +96,7 @@ Enable and test **Reminders → Phone alerts** on one installation. The native a
 
 Choose **Settings → About → Check for updates**. Jabbity contacts GitHub only when you check or download. It looks for the latest public, signed Android release. Publishing follows successful validation, building and signing in the manually started release workflow. Preview APKs never appear in this checker.
 
-Choose **Download and verify APK**, save a file backup and confirm in Android's installer. Preview 4 requires a file backup for the first transfer to the separate signed app. Later signed releases can update that app in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
+Choose **Download and verify APK**. Jabbity attempts to create a local recovery copy and recommends saving a portable file backup. If the copy cannot be verified, choose **Continue to Android → Continue without backup** to proceed after acknowledging the risk. APK digest, signing key, package, version and data-format compatibility checks remain mandatory. The preview installs the signed app separately; its log does not transfer automatically. Later signed releases update in place with the same signing key. Reopen it and check **Settings → Data** for the validation result. See [SETUP.md](SETUP.md) for permissions and recovery.
 
 ## Releases and GitHub Actions
 

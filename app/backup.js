@@ -568,7 +568,8 @@ async function exportBackup() {
       save();
     }
     toast(native ? 'Export shared. Check the destination.' : 'Download requested. Check your saved files.');
-  } catch (err) { toast('Could not export the file. Try again.'); }
+    return true;
+  } catch (err) { toast('Could not export the file. Try again.'); return false; }
 }
 
 // The update copy is independent of automatic daily backups. Keep it
