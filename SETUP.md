@@ -187,6 +187,8 @@ This archive updates the signed Android release to v2026.12.23.4. It keeps the s
 
 Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml. Choose **Run workflow → main → Run workflow**. There are no inputs. The initial job performs the checks, builds and signs, then verifies the APK. The second job publishes the verified update. If it fails, open the first failing step and read the log. Start a fresh workflow run after correcting the source (do not rerun an old commit). GitHub Pages is a separate workflow.
 
+The Android release build uses Google Cloud’s Maven Central mirror by default and retains Gradle dependency caches across app-only release numbers. Transient download failures or mirror lag can trigger a bounded retry using canonical Maven Central. A compilation, test, signing or verification error still blocks publication. If a dependency outage persists, wait before starting a fresh run; the earlier failed run does not create a tag. Keep the same app version when only repairing the workflow for an unpublished release.
+
 ### Sign Android releases for ongoing updates
 
 Use the same permanent signing key and release app ID `com.themaptable.jabbity` for every release. If you already have a release key, retain it. For the first release, install [Node.js 24](https://nodejs.org/) and [JDK 21](https://adoptium.net/temurin/releases/?version=21) on your computer. From the project root run this once.

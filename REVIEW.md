@@ -1,5 +1,13 @@
 # Jabbity v2026.12.23.4 review
 
+## Android release workflow repair
+
+The supplied GitHub run log showed all 32 application suites, the 27 Android update policy checks and the widget view-state tests passing. Gradle could not resolve build dependencies because Maven Central returned HTTP 429 on all three attempts. Signing and publication did not run.
+
+The CI workflow now uses a stable dependency cache key excluding only the app version from the npm lockfile, configures the pinned generated Capacitor Gradle files to use Google Cloud’s documented Central mirror first, and retries transient dependency failures (or a missing mirrored artifact) with canonical Central. HTTPS, dependency versions, signing credentials and required checks are preserved. A fresh successful run publishes the same unpublished v2026.12.23.4 app.
+
+Validation: the new offline regression suite verifies cache stability and invalidation, repeat-safe Gradle configuration, successful build, fallback, bounded outage retries and immediate compiler-failure handling using a simulated Gradle command. Capacitor Android preparation and configuration also passed. An actual Gradle 8.14.3 fixture verified both Maven endpoints in root and child project buildscript and dependency repositories. A signed APK and GitHub publication still require a successful real release run.
+
 **Next-reminder labels, placement shortcuts and home-screen widgets · schema 15 unchanged.** See README.md and SETUP.md for publishing, enabling widgets, Apple App Group signing and device test steps.
 
 ## This release

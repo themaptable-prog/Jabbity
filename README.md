@@ -2,6 +2,8 @@
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
+**Android release build reliability.** The release workflow now keeps the Gradle dependency cache across app-only version changes, uses Google Cloud’s documented Maven Central mirror, falls back to canonical Maven Central if necessary and still requires every check and signature verification. The application version is unchanged from the unpublished widget release.
+
 **Android widget controls and dark mode.** Both home-screen widgets can select individual groups or all groups, and can use system, dark or light themes. Body supports responsive resize, zoom, bounded pan and front/back views.
 
 **Marker timing and home-screen widgets.** Style rules can show the next actionable reminder as a countdown, date/time, or both. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.

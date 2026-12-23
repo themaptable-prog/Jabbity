@@ -34,14 +34,18 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Prepare stable Android dependency cache key
+        run: node tools/ci-gradle.mjs cache-key
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
           cache-dependency-path: |
-            package-lock.json
+            .jabbity-gradle-dependencies.json
             tools/mobile.mjs
+            tools/ci-gradle.mjs
+            tools/assemble-android.sh
             capacitor.config.json
       - name: Prepare Android SDK
         run: |
@@ -65,23 +69,8 @@ jobs:
           npm run android
           echo "RELEASE=$(node tools/release.mjs)" >> "$GITHUB_ENV"
           echo "tag=$(node tools/release.mjs)" >> "$GITHUB_OUTPUT"
-      - name: Assemble Android release (retry transient download failures)
-        run: |
-          set -euo pipefail
-          cd android
-          chmod +x gradlew
-          log="$RUNNER_TEMP/jabbity-gradle.log"
-          for attempt in 1 2 3; do
-            if ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            if (( attempt == 3 )) || ! grep -Eiq 'Received status code (429|502|503|504)|HTTP (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|connect timed out|Temporary failure in name resolution' "$log"; then
-              exit 1
-            fi
-            delay=$((attempt * 45))
-            echo "::warning::Transient dependency-download failure; retrying in ${delay}s."
-            sleep "$delay"
-          done
+      - name: Assemble Android release (cached dependencies and download fallback)
+        run: bash tools/assemble-android.sh
       - name: Sign release on the default branch
         if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
         env:

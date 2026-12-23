@@ -11,3 +11,4 @@ dist/
 *.ipa
 *.log
 .DS_Store
+.jabbity-gradle-dependencies.json
