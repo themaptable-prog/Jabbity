@@ -48,7 +48,8 @@ function checkUpgradeRecords(src, next) {
     for (let i=0; i<rows.length; i++) if (rows[i][id] !== next[key][i][id]) fail();
   }
   for (const [i,r] of src.rules.entries()) {
-    if (r.anno?.quantity!=null && r.anno.quantity!==next.rules[i].anno?.quantity) fail();
+    for (const field of ['quantity','next','nextAt','nextScope','nextBasis'])
+      if (r.anno?.[field]!=null && r.anno[field]!==next.rules[i].anno?.[field]) fail();
   }
   const before=src.settings?.futurePresets || [], after=next.settings?.futurePresets || [];
   if (before.length!==after.length || before.some((p,i)=>p.kind!==after[i].kind || p.value!==after[i].value)) fail();
@@ -147,11 +148,12 @@ window.addEventListener('storage',e=>{
 });
 
 function verifyOnOpen(original, decoded, raw) {
-  const previous=readUpdateCopy();
+  let previous=null, unreadableCopy=false;
+  try { previous=readUpdateCopy(); } catch (_) { unreadableCopy=true; }
   updateStatus=previous?.info || null;
   const pending=updateStatus?.status==='prepared' && updateStatus.version!==APP_VER;
   const retained=updateStatus?.status==='retained' && updateStatus.version!==APP_VER;
-  if (!pending && !retained && original.schema===SCHEMA) return;
+  if (!pending && !retained && !unreadableCopy && original.schema===SCHEMA) return;
   checkUpgradeRecords(original,decoded);
   checkUpgradeRecords(decoded,decodeStore(JSON.parse(JSON.stringify(decoded))));
   if (pending) {
@@ -164,6 +166,14 @@ function verifyOnOpen(original, decoded, raw) {
     }
   }
   if (localStorage.getItem(STORE_KEY)!==raw) throw new Error('The primary log changed.');
+  // A broken optional copy is not evidence of damage to the primary log.
+  // With the same schema, the original bytes need no migration; keep the
+  // bad copy untouched until the user explicitly prepares another backup.
+  if (unreadableCopy && original.schema===SCHEMA) {
+    updateStatus={...updateCounts(decoded),version:APP_VER,status:'failed',
+      message:'Primary log validated. An earlier update backup could not be read. Your log is available; save a new backup when convenient.'};
+    return;
+  }
   try {
     writeUpdateCopy(raw,{...updateCounts(decoded), version:APP_VER,previousVersion:previous?.info?.version,
       previousSchema:original.schema,savedAt:pending?updateStatus.savedAt:new Date().toISOString(),
