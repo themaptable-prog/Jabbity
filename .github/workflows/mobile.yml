@@ -54,10 +54,11 @@ jobs:
       - run: npm ci
       - name: Require passing checks before a release
         run: bash tools/check-mobile.sh
-      - name: Verify Android update rules
+      - name: Verify Android update and widget rules
         run: |
-          javac -d "$RUNNER_TEMP/policy" mobile/updater/UpdatePolicy.java tests/UpdatePolicyTest.java
+          javac -d "$RUNNER_TEMP/policy" mobile/updater/UpdatePolicy.java tests/UpdatePolicyTest.java mobile/widgets/android/WidgetViewState.java tests/WidgetViewStateTest.java
           java -cp "$RUNNER_TEMP/policy" com.themaptable.jabbity.UpdatePolicyTest
+          java -cp "$RUNNER_TEMP/policy" com.themaptable.jabbity.WidgetViewStateTest
       - name: Prepare Android project
         id: version
         run: |

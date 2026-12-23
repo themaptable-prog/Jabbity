@@ -1,6 +1,8 @@
-# Jabbity v2026.12.23.3
+# Jabbity v2026.12.23.4
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
+
+**Android widget controls and dark mode.** Both home-screen widgets can select individual groups or all groups, and can use system, dark or light themes. Body supports responsive resize, zoom, bounded pan and front/back views.
 
 **Marker timing and home-screen widgets.** Style rules can show the next actionable reminder as a countdown, date/time, or both. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
 
@@ -29,10 +31,11 @@ The Body refreshes countdown labels while visible. Due and overdue times remain 
 
 In a native build open **Settings → Privacy → Home screen widgets** and turn on **Allow widgets to show my reminders and body map**. Confirm the privacy message. Add either widget using the phone's own widget picker.
 
-- **Jabbity reminders:** a compact chronological snapshot of one upcoming/actionable reminder per schedule. Tap a row to open that exact occurrence. The widget shows the next few rows according to its size; open the agenda to see all rows.
-- **Jabbity body:** two read-only images of the live map with the current marker shapes, labels, colours and next/last rings. Switch front/back, zoom in/out, pan with arrows, reset with the home control. Tap the map to open Body on that side. No widget touch records an event or moves a marker.
+- **Jabbity reminders:** a compact chronological snapshot of one upcoming/actionable reminder per schedule. Use ‹ and › to cycle through groups and All groups; tap a selected group name to return to All groups. Tap a row to open that exact occurrence. Resize to display more rows.
+- **Jabbity body:** read-only markers, colours, labels and next/last rings. Use the same group controls, Front/Back, − and + to zoom from 1× to 4×, and the directional arrows (shown when zoomed in). Zooming all the way out fits and recentres the map. Long-press the widget and drag the launcher's resize handles to change the available size. Tap the map to open Body on that side; no widget control records an event or moves a marker.
+- **Theme:** Each Android widget has its own Auto/Dark/Light button. Auto follows the system appearance at the next widget refresh; Dark and Light override it immediately. The background, body silhouette, controls, text and reminder rows all adapt. Group selections and camera positions are independent per widget and independent of the app's temporary group visibility/filter. Permanently hidden markers and style hiding rules still apply. All groups shows the newest 200 drawable markers; a single group can show its newest 200, with a 200+ indicator if more are available.
 
-Widgets are local to this device and opt-in because their content is visible outside the app, including while Jabbity's passcode screen is locked. Disable sharing to clear snapshots. They show their last update time; reopening Jabbity, recording or responding refreshes the snapshot. The operating system controls background presentation. Configured next-time image annotations show the actual scheduled date/time rather than a stale countdown. Other image annotations are snapshot values, not a live timer. Android widget camera settings are per widget; iPhone body widgets share a camera setting. iPhone interactive widgets require iOS 17+ and a signed App Group-enabled app and extension. See SETUP.md.
+Widgets are local to this device and opt-in because their content is visible outside the app, including while Jabbity's passcode screen is locked. Disable sharing to clear snapshots. They show their last update time; reopening Jabbity, recording or responding refreshes the snapshot. The operating system controls background presentation. Configured next-time image annotations show the actual scheduled date/time rather than a stale countdown. Other image annotations are snapshot values, not a live timer. Android widget camera, theme and group settings are per widget. Android launchers do not send free drag or pinch gestures to home-screen widgets, so zoom and pan use the on-widget controls. The iPhone widget source remains on the previous controls and camera settings. iPhone interactive widgets require iOS 17+ and a signed App Group-enabled app and extension. See SETUP.md.
 
 ## Work with groups
 

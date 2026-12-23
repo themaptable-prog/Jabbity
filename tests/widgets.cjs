@@ -46,20 +46,45 @@ async function run(engine) {
     await page.reload();
     await page.waitForFunction(()=>document.querySelectorAll('#markers .marker').length>0);
     assert.equal(await page.evaluate(()=>ruleById('r-newest').anno.next),'relative');
-    await page.evaluate(()=>{showView('settings');showSetPage('Privacy');});
+    // A temporary body-page visibility selection must not hide the group
+    // from a widget whose own All groups/group filter is independent.
+    await page.evaluate(gid=>{bodyHidden.add(gid);renderStage();showView('settings');showSetPage('Privacy');},fixture.sgid);
     // No private snapshot before a deliberate opt-in.
     assert.ok(await page.evaluate(()=>widgetCalls.every(x=>!x.enabled)));
     await page.locator('#widgets-enable').click();
     await page.locator('#confirm-yes').click();
-    await page.waitForFunction(()=>widgetCalls.some(x=>x.enabled && x.front && x.back));
+    await page.waitForFunction(()=>widgetCalls.some(x=>x.enabled && x.maps?.all && x.groups?.length));
     const snap=await page.evaluate(()=>widgetCalls.filter(x=>x.enabled).at(-1));
     assert.equal(snap.agenda.length,2);
     assert.equal(snap.agenda[0].when,Date.parse(fixture.at));
     assert.ok(snap.agenda.some(r=>r.label==='Left site'));
+    assert.equal(snap.agenda.find(r=>r.title==='Widget series').gid,fixture.sgid);
+    assert.equal(snap.agenda.find(r=>r.title==='Widget circuit').gid,fixture.cgid);
     assert.ok(!JSON.stringify(snap).includes('Never copy this note'));
-    const png=Buffer.from(snap.front,'base64'), back=Buffer.from(snap.back,'base64');
-    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
-    assert.notDeepEqual(png,back,'front and back are independently rendered');
+    const seriesGroup=snap.groups.find(g=>g.gid===fixture.sgid);
+    const circuitGroup=snap.groups.find(g=>g.gid===fixture.cgid);
+    assert.ok(seriesGroup.front,'temporarily hidden page group remains selectable in widgets');
+    assert.equal(seriesGroup.back,'','no back markers in series');
+    assert.ok(circuitGroup.front && circuitGroup.back);
+    assert.notEqual(snap.maps.all.front,snap.maps.all.back);
+    assert.notEqual(seriesGroup.front,circuitGroup.front);
+    assert.notEqual(snap.maps.light.front,snap.maps.dark.front);
+    assert.equal(snap.groups.length,await page.evaluate(()=>state.groups.length),'include empty groups, too');
+    assert.ok(JSON.stringify(snap).length<3000000);
+    // Decode the actual images and compare their backgrounds and alpha.
+    const pixels=await page.evaluate(async images=>{
+      async function pixel(encoded){
+        const image=new Image();
+        image.src='data:image/'+(encoded.startsWith('iVBOR')?'png':'webp')+';base64,'+encoded;
+        await image.decode();
+        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+        return [...ctx.getImageData(0,0,1,1).data];
+      }
+      return Promise.all(images.map(pixel));
+    },[snap.maps.light.front,snap.maps.dark.front,seriesGroup.front]);
+    assert.ok(pixels[0][0]>220 && pixels[1][0]<45);
+    assert.equal(pixels[2][3],0,'marker layer is transparent outside its marks');
     const before=await page.evaluate(()=>JSON.stringify([state.entries,state.events,state.groups,state.responses]));
     await page.evaluate(()=>widgetListeners.widgetOpened({route:'body:back'}));
     assert.equal(await page.evaluate(()=>side),'back');
@@ -87,7 +112,7 @@ async function run(engine) {
     await page.locator('#widgets-enable').click();
     await page.waitForFunction(()=>widgetCalls.at(-1)?.enabled===false);
     assert.deepEqual(errors,[]);
-    console.log('PASS '+engine.name()+' marker countdowns, exact widget routes, privacy, snapshots and complete/place');
+    console.log('PASS '+engine.name()+' marker countdowns, widget groups/themes, transparent maps, exact routes, privacy and complete/place');
   } finally {await browser.close();}
 }
-(async()=>{await run(chromium);await run(webkit);})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await run(chromium);if(process.env.JABBITY_CHROMIUM_ONLY!=='1')await run(webkit);})().catch(e=>{console.error(e);process.exitCode=1;});

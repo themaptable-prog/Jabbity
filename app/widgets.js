@@ -24,25 +24,28 @@
   }
   function clear() {clearTimeout(timer);lastContent='';return enqueue({schema:1,enabled:false},++generation);}
   // All text and marker symbols are painted as text nodes, never interpreted HTML.
-  function bodyImage(which,rows,ix) {
-    const svg=svgEl('svg',{xmlns:SVG_NS,viewBox:'0 0 200 476',width:480,height:1142});
-    const root=svgEl('rect',{width:200,height:476,fill:'#f4f6f9',rx:0});
-    svg.append(root);
-    const shape=$('stage').querySelector('#person path').cloneNode(true);
-    shape.removeAttribute('class');
-    shape.setAttribute('fill','#d4dbe5');shape.setAttribute('stroke','#9ba7b7');shape.setAttribute('stroke-width','1');
-    svg.append(shape);
-    if (which==='front') {
-      for (const [x,y,show] of [[79,143,state.settings.refNipples],[121,143,state.settings.refNipples],[100,208,state.settings.refNavel]])
-        if(show) svg.append(svgEl('circle',{cx:x,cy:y,r:2,fill:'#94a3b8'}));
+  function bodySvg(which,rows,ix,{base=true,dark=false,shared=false}={}) {
+    const svg=svgEl('svg',{xmlns:SVG_NS,viewBox:'0 0 200 476'});
+    if (base) {
+      svg.append(svgEl('rect',{width:200,height:476,fill:dark?'#111827':'#f4f6f9'}));
+      const shape=$('stage').querySelector('#person path').cloneNode(true);
+      shape.removeAttribute('class');
+      shape.setAttribute('fill',dark?'#344154':'#d4dbe5');
+      shape.setAttribute('stroke',dark?'#8292aa':'#9ba7b7');
+      shape.setAttribute('stroke-width','1');
+      svg.append(shape);
+      if (which==='front') {
+        for (const [x,y,show] of [[79,143,state.settings.refNipples],[121,143,state.settings.refNipples],[100,208,state.settings.refNavel]])
+          if(show) svg.append(svgEl('circle',{cx:x,cy:y,r:2,fill:dark?'#a6b3c6':'#94a3b8'}));
+      }
     }
     for (const {e,rung} of rows.filter(r=>r.e.side===which).reverse()) {
       const f=faceFor(e,rung,undefined,undefined,ix), r=radiusFor(sizeOf(e,f));
       const g=svgEl('g',{transform:'translate('+e.x/100*FIG_W+' '+e.y/100*FIG_H+')',opacity:1-(f.fade||0)/100});
       const owner=groupOf(e), circuit=isCircuit(owner), next=circuit && nextInSet(owner)?.id===e.id;
-      if (next || (!circuit && rung===1)) g.append(svgEl('circle',{r:r+(next?4:2.5),fill:'none',stroke:next?'#16803c':'#64748b','stroke-width':2}));
+      if (next || (!circuit && rung===1)) g.append(svgEl('circle',{r:r+(next?4:2.5),class:next?'due-ring':'active-ring',fill:'none',stroke:next?'#22a35a':'#8394ae','stroke-width':2}));
       if (circuit && !next && (owner.showLast==='on'||(owner.showLast!=='off'&&state.settings.circuitShowLast)) && owner.rotation?.lastId===e.id)
-        g.append(svgEl('circle',{r:r+4,fill:'none',stroke:'#c07916','stroke-width':2,'stroke-dasharray':'3 2'}));
+        g.append(svgEl('circle',{r:r+4,class:'last-ring',fill:'none',stroke:'#d99c36','stroke-width':2,'stroke-dasharray':'3 2'}));
       if (f.form==='picture') {
         const t=svgEl('text',{x:0,y:0,dy:'.36em','font-size':r*1.7,'text-anchor':'middle'});t.textContent=f.glyph||'';g.append(t);
       } else appendMarkerBody(g,f,r);
@@ -53,27 +56,79 @@
       appendMarkerText(g,f,e,r,lines);
       for (const t of g.querySelectorAll('text')) {
         t.setAttribute('text-anchor','middle');t.setAttribute('font-family','system-ui,sans-serif');
-        if (t.classList.contains('marker-text')) {
-          t.style.fill='#172033';t.style.stroke='#f4f6f9';t.style.strokeWidth='1.8px';
-        } else if (t.style.fill.includes('var(')) t.style.fill='#172033';
+        if (t.classList.contains('marker-text') || (shared && f.form==='picture')) {
+          // Transparent Android overlays work on both themes: light lettering
+          // and a dark halo remain legible on either silhouette.
+          t.style.fill=shared?'#f8fafc':'#172033';
+          t.style.stroke=shared?'#172033':'#f4f6f9';
+          t.style.strokeWidth=shared?'2px':'1.8px';t.style.paintOrder='stroke';
+        } else if (t.style.fill.includes('var(')) t.style.fill=shared?'#f8fafc':'#172033';
       }
-      for(const rect of g.querySelectorAll('rect')) if(rect.style.fill.includes('var(')) rect.style.fill='#f4f6f9';
+      for(const rect of g.querySelectorAll('rect')) if(rect.style.fill.includes('var(')) rect.style.fill=shared?'#172033':'#f4f6f9';
       svg.append(g);
     }
+    return svg;
+  }
+  function raster(svg,width=480,compact=false) {
+    const height=Math.round(width*476/200);
+    svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));
     const xml=new XMLSerializer().serializeToString(svg);
     return new Promise((resolve,reject)=>{
       const url=URL.createObjectURL(new Blob([xml],{type:'image/svg+xml;charset=utf-8'}));
       const image=new Image();
       image.onload=()=>{
         try {
-          const canvas=document.createElement('canvas');canvas.width=480;canvas.height=1142;
-          canvas.getContext('2d').drawImage(image,0,0,480,1142);
-          resolve(canvas.toDataURL('image/png').split(',')[1]);
+          const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+          canvas.getContext('2d').drawImage(image,0,0,width,height);
+          resolve(canvas.toDataURL(compact?'image/webp':'image/png',.9).split(',')[1]);
         } catch(err){reject(err);} finally{URL.revokeObjectURL(url);}
       };
       image.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Body preview unavailable'));};
       image.src=url;
     });
+  }
+  // A shared backdrop for each theme and side, plus sparse transparent marker
+  // layers. Every group is selectable offline without duplicating the body
+  // background or exposing the record log. Old iPhone snapshots stay unchanged.
+  async function androidMaps(ix,agenda,current) {
+    const cap=mapCapDropped, allRows=mapEntries(ix,{allGroups:true,uncapped:true});mapCapDropped=cap;
+    const limit=Jab.limits.MAP_SHOWN, groups=state.groups.map(g=>({gid:g.gid,name:g.name,front:'',back:''}));
+    const byGroup=new Map(groups.map(g=>[g.gid,[]]));
+    for(const row of allRows) byGroup.get(row.e.gid)?.push(row);
+    const maps={light:{},dark:{},all:{clipped:Math.max(0,allRows.length-limit)}};
+    // Keep the entire native projection comfortably below its 3 MB bridge
+    // limit. Resize only busy layers as needed, never drop group choices.
+    let budget=2650000-JSON.stringify({agenda,groups}).length;
+    async function bounded(svg,allowance) {
+      for(const width of [480,360,270,200,144,100,72,48,32,24]) {
+        if(!current()) throw Error('Snapshot replaced');
+        const image=await raster(svg,width,true);
+        if(image.length<=allowance) {budget-=image.length;return image;}
+      }
+      throw Error('Widget image too large');
+    }
+    for(const theme of ['light','dark']) for(const side of ['front','back'])
+      maps[theme][side]=await bounded(bodySvg(side,[],ix,{dark:theme==='dark'}),100000);
+    const jobs=[];
+    const add=(target,rows)=>{
+      for(const side of ['front','back']) {
+        const visible=rows.filter(r=>r.e.side===side);
+        if(visible.length) jobs.push({target,side,visible});
+        else target[side]='';
+      }
+    };
+    add(maps.all,allRows.slice(0,limit));
+    for(const g of groups) {
+      const rows=byGroup.get(g.gid);
+      g.clipped=Math.max(0,rows.length-limit);
+      add(g,rows.slice(0,limit));
+    }
+    for(let i=0;i<jobs.length;i++) {
+      const {target,side,visible}=jobs[i];
+      target[side]=await bounded(bodySvg(side,visible,ix,{base:false,shared:true}),
+        Math.floor(budget/(jobs.length-i)));
+    }
+    return {maps,groups};
   }
   function widgetAgenda(now) {
     const rows=[];
@@ -84,22 +139,37 @@
       if (!slot || slot.blocked) continue;
       const owner=reminderOwner(source);
       const marker=markerReminderTarget(source,slot);
-      rows.push({when:Date.parse(slot.when),title:owner.name,
+      rows.push({when:Date.parse(slot.when),title:owner.name,gid:owner.gid,
         label:[source.rid && source.name!==owner.name?source.name:'',marker?markerName(marker):reminderProblems(source)?'Review schedule':''].filter(Boolean).join(' · '),
         route:JSON.stringify([phoneOccurrenceKey(source,slot),slot.when])});
     }
-    return rows.sort((a,b)=>a.when-b.when || a.title.localeCompare(b.title)).slice(0,20);
+    rows.sort((a,b)=>a.when-b.when || a.title.localeCompare(b.title));
+    if(window.JabbityNative.platform!=='android') return rows.slice(0,20);
+    // A global cap would starve groups whose reminders occur later. Keep
+    // enough candidates for every widget filter, including an empty group.
+    const counts=new Map();
+    return rows.filter(row=>{
+      const count=counts.get(row.gid)||0;
+      counts.set(row.gid,count+1);
+      return count<10;
+    });
   }
   async function publish() {
     if (!ready || !enabled) return;
     const version=++generation;
     if (storeRefused() || storageWarned) {await enqueue({schema:1,enabled:false},version);return;}
     try {
-      const ix=eventIndex(), cap=mapCapDropped, rows=mapEntries(ix);mapCapDropped=cap;
+      const ix=eventIndex();
       const agenda=widgetAgenda(new Date().toISOString());
-      const [front,back]=await Promise.all(['front','back'].map(side=>bodyImage(side,rows,ix)));
+      let data={schema:1,enabled:true,agenda};
+      if(window.JabbityNative.platform==='android') {
+        Object.assign(data,await androidMaps(ix,agenda,()=>version===generation && enabled));
+      } else {
+        const cap=mapCapDropped,rows=mapEntries(ix);mapCapDropped=cap;
+        const [front,back]=await Promise.all(['front','back'].map(side=>raster(bodySvg(side,rows,ix))));
+        Object.assign(data,{front,back});
+      }
       if (version!==generation || !enabled) return;
-      const data={schema:1,enabled:true,agenda,front,back};
       const content=JSON.stringify(data);
       if (lastContent===content) return;
       lastContent=content;

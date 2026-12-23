@@ -1,8 +1,10 @@
-# Jabbity v2026.12.23.3 review
+# Jabbity v2026.12.23.4 review
 
 **Next-reminder labels, placement shortcuts and home-screen widgets · schema 15 unchanged.** See README.md and SETUP.md for publishing, enabling widgets, Apple App Group signing and device test steps.
 
 ## This release
+
+**Android widgets:** independent auto/dark/light theme and group selection, sparse transparent marker overlays with light/dark silhouettes, group-aware agenda counts, bounded 1×–4× camera and responsive launcher resizing. Legacy snapshots stay readable until Jabbity is reopened. Group controls do not modify the log, and disabling widget sharing clears snapshots. Android launcher limitations require tap controls for zoom/pan; the previous iPhone widget project is retained.
 
 **Android updater:** A verified APK can proceed even if log/backup preparation or file export cannot be verified, with an explicit warning and confirmation. The Android package, version, digest, certificate and supported-schema checks are unchanged; post-install data validation and recovery protections remain.
 

@@ -46,7 +46,7 @@ function sceneUnitsPerPx() {
 let mapDrawUncapped = false;
 let mapCapDropped = 0;
 
-function mapEntries(ix) {
+function mapEntries(ix, options={}) {
   const out = [];
   /* BUG-34: NUMBER over the series partition, but DRAW over all of them.
      Pass J narrowed this to seriesActives() to fix rung numbering - a tally marker holds no
@@ -64,8 +64,8 @@ function mapEntries(ix) {
     const tally = isTallyEntry(e);
     const rung = tally ? 0 : ++n;
     if (e.x === null) continue;            // IDEA-10: not on the map until it is placed
-    if (!groupShown(e.gid)) continue;      // FEAT-26: hidden on this page only
-    if (filterIsOn() && !matchesFilter(e, ix)) continue; // IDEA-24: map and lists always agree
+    if (!options.allGroups && !groupShown(e.gid)) continue; // page-only visibility, not widget selection
+    if (!options.allGroups && filterIsOn() && !matchesFilter(e, ix)) continue; // page filter
     /* THE CAP IS A RULE NOW - "past the newest N is hidden" - so there is no second cap to
        apply here. The block that stood here still read state.settings.maxShown after the
        setting was deleted, which made the comparison undefined and the cap silently inert
@@ -85,7 +85,7 @@ function mapEntries(ix) {
   }
   // New markers are prepended. Keep the first rungs, in the same order as the ladder.
   mapCapDropped = 0;
-  if (!mapDrawUncapped && out.length > Jab.limits.MAP_SHOWN) {
+  if (!mapDrawUncapped && !options.uncapped && out.length > Jab.limits.MAP_SHOWN) {
     mapCapDropped = out.length - Jab.limits.MAP_SHOWN;
     return out.slice(0, Jab.limits.MAP_SHOWN);
   }
