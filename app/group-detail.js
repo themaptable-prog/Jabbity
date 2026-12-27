@@ -242,7 +242,7 @@ const groupDetailParts = (() => {
         const where = v.pendingLocation ? 'Place marker' : m ? name(m)
           : v.deadCopy?.name ? 'Removed · ' + v.deadCopy.name : 'No marker';
         const q = recordedQuantity(v, g);
-        const detail = [where, q || g.quantity ? quantityText(q) : ''].filter(Boolean).join(' · ');
+        const detail = [where, q || g.quantity ? quantityText(q) : '',recordTiming.label(v)].filter(Boolean).join(' · ');
         const date = new Date(v.at);
         const heading = date.getFullYear() === year ? fmtShort(v.at) :
           fmtDay(v.at) + ' ' + date.getFullYear() + ' · ' + fmtClock(v.at);

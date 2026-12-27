@@ -138,8 +138,14 @@ const { chromium } = require('playwright');
       document.querySelector('#place-pop .now').click();
       const before = eventsOfMarker(m.id).length;
       document.querySelector('#place-pop .primary').click();
-      return [a.at===a.created, b.at===b.created, eventsOfMarker(m.id).length-before];
-    }), [true,true,1]);
+      // This marker belongs to the scheduled group above. Adding an
+      // independent event now requires an explicit "Leave open" decision.
+      const pending = recordTiming.open() && eventsOfMarker(m.id).length===before;
+      document.querySelectorAll('#timing-dialog .timing-option')[1].click();
+      document.querySelector('#timing-dialog .timing-save').click();
+      return [a.at===a.created, b.at===b.created, pending, eventsOfMarker(m.id).length-before,
+        state.events.at(-1).timing];
+    }), [true,true,true,1,'extra']);
     assert.deepEqual(await page.evaluate(() => {
       const course = newGroup('countdown', 'Course');
       course.start = 1;

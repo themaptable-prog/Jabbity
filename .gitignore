@@ -12,3 +12,9 @@ dist/
 *.log
 .DS_Store
 .jabbity-gradle-dependencies.json
+.wrangler/
+.dev.vars*
+cloud/wrangler.toml
+cloud/checklist-*.local.json
+cloud/wrangler.*.toml
+!cloud/wrangler.example.toml

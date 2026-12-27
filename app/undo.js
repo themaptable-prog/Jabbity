@@ -60,18 +60,18 @@ function persistUndo() {
       tail.unshift(item);
     }
     while (tail.length) {
-      try { localStorage.setItem(UNDO_KEY, prefix + tail.join(',') + suffix); return; }
+      try { Vault.storage.setItem(UNDO_KEY, prefix + tail.join(',') + suffix); return; }
       catch (err) { if (err.name !== 'QuotaExceededError') return; }
       tail.shift();
     }
-    localStorage.removeItem(UNDO_KEY);
+    Vault.storage.removeItem(UNDO_KEY);
   } catch (err) { /* The log has already been saved. */ }
 }
 
 function loadUndo() {
   if (storeRefused() || !storedBaseline) return;
   try {
-    const raw = localStorage.getItem(UNDO_KEY);
+    const raw = Vault.storage.getItem(UNDO_KEY);
     const o = raw ? JSON.parse(raw) : null;
     const arr = (o && acceptsStoreVersion(o.v) && Array.isArray(o.stack)) ? o.stack : null;
     if (arr && arr.every(x => typeof x === 'string')) histPast = arr.slice(-HISTORY_MAX);

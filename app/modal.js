@@ -666,15 +666,19 @@ function addRecordFromModal() {
     toast('Save your group change before adding a record.');
     return false;
   }
-  return recordWithQuantity(g,e,opts=>{
-    if (modalId!==e.id || byId(e.id)!==e) return false;
-    const commit = g ? beginMapActivity(g) : save;
-    const v = addEvent(e,{...opts,noMatch:isCircuit(g)});
-    if (!v || !commit()) return false;
-    renderModalEvents(e.id);
-    renderAll();
-    toastU('Record added · Open it to correct the time');
-    return true;
+  return recordWithQuantity(g,e,quantity=>{
+    const record=choice=>{
+      const opts={...quantity,...choice};
+      if (modalId!==e.id || byId(e.id)!==e) return false;
+      const commit = g ? beginMapActivity(g) : save;
+      const v = addEvent(e,{...opts,noMatch:isCircuit(g)});
+      if (!v || !commit()) return false;
+      renderModalEvents(e.id);
+      renderAll();
+      toastU('Record added · Open it to correct the time');
+      return true;
+    };
+    return isCircuit(g)?record({}):recordTiming.map(g,e,record);
   },true);
 }
 

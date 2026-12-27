@@ -1,3 +1,32 @@
+# Jabbity v2026.12.27.2 review
+
+## Combined pilot review
+
+Read STAGES.md first. Deployment is tracked in CLOUDFLARE.md. The release remains Android-only in GitHub Actions. Changes to cloud code require the separate checklist. This package has no embedded signing or pilot key.
+
+### Key and access boundaries
+
+- The normal log stays local in its existing format. The optional private store routes log, undo, migration copies, alert tokens and widget preferences through app/vault.js. It uses the bundled, pinned TweetNaCl.js 1.0.3 library. The generated account key opens account metadata and the separate per-person stores. The key is deliberately recoverable only by the person who saved it. Switching profiles consumes a short-lived encrypted handoff at reload. Browser session storage and window name participate in that handoff. Inspect WebView persistence, background screenshots, app switching and interrupted reloads before real data use.
+- There is no server directory. Pairing verifies device public keys and an opaque mailbox address through a separate trusted channel. app/exchange.js signs the destination, packet ID and message, then encrypts to the recipient with a fresh sender encryption key. The recipient pins the signing key. A new account or recovery gets a new device identity. Long-lived recipient keys do not provide forward secrecy for archived messages if the recipient secret is later compromised. Removing a grant cannot erase an old copy.
+- Filtered activity projections contain the chosen alias and event fields. An action grant adds the first eligible turn per activity schedule, default amount, snooze delay and related review status. A record-only grant is read-only. The Worker cannot authorise an administration. The owner checks the sending device, grant and current occurrence before applying a reply. Membership labels alone provide no remote rights. Local account holders retain full control over all their profiles.
+- Worker storage uses opaque encrypted packet bodies, per-device routing identifiers, generated IDs and expiry times. A separate snapshot locator addresses one encrypted backup. The shared pilot credential is admission control for a closed group. It is not a per-device block list. Review per-device admission and revocation, authenticated key rotation, traffic analysis and denial-of-service controls before any public launch.
+- Active-device receipts acknowledge storage. Reports, duplicate warnings and review outcomes are separate local records. The history is editable by someone controlling the device. This is not a tamper-proof clinical audit trail. Received reports involving other profiles wait for that profile to open. No client can infer an offline administration from silence.
+- The native alert queue and widget are single-profile. Starting the private pilot on the only phone that delivers important alerts is unsafe without another reminder method. Private accounts are deliberately excluded from the ordinary native plaintext mirror and automatic external backup. Keep separate encrypted files. The private key does not protect an ordinary log from which a copy was made.
+
+### Validation and remaining gates
+
+The tests in tests/account-ui.cjs cover a phone-width account creation, key confirmation, family role, copied local log, independent export and absence of unexpected web requests. tests/private.cjs runs the Worker against a local SQLite adapter, tests authentication, origin checks, retry identity, mailbox isolation, deletion and expiration, then uses three separate browser contexts for sharing, two offline reports, a single schedule advance, confirmation of someone else's action, field and date filtering, withdrawal, restore and child isolation. Tests use synthetic data.
+
+The Worker was also exercised with Cloudflare's local runtime and D1. Test the exact production bindings, native notifications, physical phones, secure key lifecycle, recovery after device loss, storage quota failure, accessibility, interrupted updates, large histories, reconnect under contention and multi-device administration review before promoting. Automated checks cannot certify that no reminder can be missed or that all security risks have been removed.
+
+Library reference and license are at https://github.com/dchest/tweetnacl-js and vendor/tweetnacl-LICENSE.txt. The npm lockfile pins the dependency. Compare vendor/nacl-fast.min.js to the installed package before any upgrade.
+
+See [STAGES.md](STAGES.md) for rollout, current scope and limitations. Schema 16 preserves original reminder identities and stores future interval changes separately. An older client should refuse a newer log. Backups with different adjustments require explicit resolution before merging. Keep an older portable backup for rollback.
+
+The new checks cover four fixed-schedule choices, cancellation, confirmation, undo/redo and persistence, local calendar DST, a second change, a future exception, a rolling interval, reminder-linked placement, saved defaults, extra Countdown records, Tally amounts, Circuit progression and failed writes. Browser tests use synthetic records. Native bridge tests simulate device APIs. Only the existing release workflow has access to the production signing credentials. Test the signed APK in place on a physical phone.
+
+## Previous release history
+
 # Jabbity v2026.12.23.5 review
 
 ## Calculated timing review

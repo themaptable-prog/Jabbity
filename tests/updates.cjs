@@ -148,7 +148,7 @@ const dist=path.resolve(__dirname,'../dist');
     assert.equal(await page.evaluate(()=>prepareUpdateData().status),'prepared');
     assert.equal(await page.evaluate(()=>readUpdateCopy().log.events.length),beforeBadCopy);
     for (const {key,options} of calls) {
-      const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:15};
+      const expected=key==='check'||key==='discard'?{}:{version:release.version,schema:16};
       assert.deepEqual(options,expected);
     }
     assert.deepEqual(errors,[]);

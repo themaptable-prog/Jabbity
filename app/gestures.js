@@ -354,18 +354,20 @@ function clickOnMarker(id, evt) {
          null - which was thrown away here, so the very next line reported the tap as recorded and
          overwrote the refusal that had just been shown. A door that can say no has to be listened
          to. */
-      const commit = beginMapActivity(tg);
-      if (!tallyAdd(te) || !commit()) { renderStage(); renderLadder(); return; }
-      renderStage(); renderLadder(); renderSchedBanner();
-      flashMarker(te.id);
-      const gT = groupOf(te);
-      toastU('+' + tallyAmountOf(te) + ' \u2014 ' + groupToday(gT) + ' ' + tallyUnit(gT) + ' today');
+      recordTiming.map(tg,te,choice=>{
+        const commit = beginMapActivity(tg);
+        if (!addEvent(te,choice) || !commit()) { renderStage(); renderLadder(); return; }
+        renderStage(); renderLadder(); renderSchedBanner();
+        flashMarker(te.id);
+        const gT = groupOf(te);
+        toastU('+' + tallyAmountOf(te) + ' \u2014 ' + groupToday(gT) + ' ' + tallyUnit(gT) + ' today');
+      });
       return;
     }
     /* a marker in a RUNNING circuit: clicking it IS the record - FEAT-36 ruled the buried
        apply button deleted, because one action had two doors and nobody found the second. */
     if (intent.kind === 'circuit-done') { toast(circuitDoneText(intent.g)); return; }
-    if (intent.kind === 'circuit-event') { recordCircuitEvent(intent.g, te); return; }
+    if (intent.kind === 'circuit-event') { recordCircuitEvent(intent.g, te, true); return; }
     if (intent.kind === 'circuit-offorder') { offerOffOrderCircuit(intent.g, te, intent.next); return; }
     // G1: a press on an open-series marker opens the popup. The action menu moved to long-press
     // and right-click, which is where you put it.
@@ -402,7 +404,7 @@ function clickOnSpace(evt) {
   if (si.kind === 'circuit-extend') { offerExtendCircuit(si.g); return; }
   const pt = toScene(evt);
   if (pt) {
-    if (!offerMapPlacement(activeG, pt)) addEntry(pt.x, pt.y);
+    if (!offerMapPlacement(activeG, pt)) addEntry(pt.x, pt.y,{manualTap:true});
   }
   // FEAT-23 widened the canvas well past the figure box; a clean tap out there must not
   // die silently or the map looks broken

@@ -268,7 +268,7 @@ function setEventTime(record, iso) {
   const target = slotAnswered(g, next);
   // Only legacy Series slots were inferred solely from the time. Editing
   // a linked record must never transfer the answer to another reminder.
-  if (prior !== target && g?.type === 'series' && !g.schedule?.sid && !ev.pendingLocation && !ev.placedAt
+  if (!ev.timing && prior !== target && g?.type === 'series' && !g.schedule?.sid && !ev.pendingLocation && !ev.placedAt
       && !state.responses.some(r => r.eid === ev.eid && (r.rid || r.sid))) {
     const old = state.occurrences.find(o => o.eid === ev.eid && g && answersSchedule(g, o)
       && o.handled === 'actioned' && o.at === prior);
@@ -354,6 +354,7 @@ function addEvent(marker, opts) {
     created: (opts && opts.created) || (opts && opts.at) || now,
     amount: clamp(Math.round(amount) || 1, 1, TALLY_MAX)
   };
+  if (opts?.holdClock) ev.holdClock=true;
   if (opts?.unit || tally) ev.unit = opts?.unit || tallyUnit(g);
   if (quantity) ev.quantity = {value:quantityValue(quantity.value),unit:quantity.unit.trim()};
   /* a circuit event carries where round the loop it was - the ring can be reordered later, so
@@ -368,8 +369,9 @@ function addEvent(marker, opts) {
      button that wrote it off with no record behind it. */
   // Match the still-current turn before advancing it. A direct reply and
   // an off-order one-off must never consume a second scheduled time.
-  if (!opts?.noMatch) satisfySchedule(gid, ev.at, ev.eid);
-  if (g?.type === 'countdown' && !countdownDone(g) && courseProgress(g) < Jab.limits.COUNTDOWN_MAX) {
+  if (opts?.timingPlan) recordTiming.apply(opts.timingPlan,ev);
+  else if (!opts?.noMatch) satisfySchedule(gid, ev.at, ev.eid);
+  if (!opts?.extraRecord && opts?.timingPlan?.complete!==false && g?.type === 'countdown' && !countdownDone(g) && courseProgress(g) < Jab.limits.COUNTDOWN_MAX) {
     g.courseProgress = ev.courseStep = courseProgress(g) + 1;
   }
   const left = groupEventRoom(gid);

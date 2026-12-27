@@ -1,4 +1,4 @@
-/* Jabbity schema 15. The log, portable backups and undo all pass through the
+/* Jabbity schema 16. The log, portable backups and undo all pass through the
    same decoder. localStorage is the authoritative copy for this installation. */
 'use strict';
 
@@ -13,7 +13,7 @@ let storeRevision = 0;
 function storeCurrent() {
   if (storeStale || storedBaseline === undefined) return false;
   try {
-    if (localStorage.getItem(STORE_KEY) === storedBaseline) return true;
+    if (Vault.storage.getItem(STORE_KEY) === storedBaseline) return true;
     storeStale = true;
   } catch (err) { storageWarned = true; }
   if (typeof syncSaveBanner === 'function') syncSaveBanner();
@@ -21,22 +21,22 @@ function storeCurrent() {
 }
 
 window.addEventListener('storage', e => {
-  if (e.key === null || e.key === STORE_KEY) storeCurrent();
+  if (e.key === null || e.key === Vault.storeKey) storeCurrent();
 });
 window.addEventListener('pageshow', () => storeCurrent());
 
 // Discard undo only when the replacement write actually succeeds. If it
 // fails, a previous, usable stack is especially valuable for recovery.
 function withoutStoredUndo(write) {
-  const undo = localStorage.getItem(UNDO_KEY);
-  if (undo !== null) localStorage.removeItem(UNDO_KEY);
+  const undo = Vault.storage.getItem(UNDO_KEY);
+  if (undo !== null) Vault.storage.removeItem(UNDO_KEY);
   try {
     if (!storeCurrent()) return false;
     write();
     return true;
   } catch (err) {
-    if (undo !== null && storeCurrent() && localStorage.getItem(UNDO_KEY) === null) {
-      try { localStorage.setItem(UNDO_KEY, undo); } catch (_) {}
+    if (undo !== null && storeCurrent() && Vault.storage.getItem(UNDO_KEY) === null) {
+      try { Vault.storage.setItem(UNDO_KEY, undo); } catch (_) {}
     }
     throw err;
   }
@@ -46,11 +46,11 @@ function rawSave(str) {
   if (storeRefused() || !storeCurrent()) return false;
   try {
     if (storedBaseline !== str) {
-      try { localStorage.setItem(STORE_KEY, str); }
+      try { Vault.storage.setItem(STORE_KEY, str); }
       catch (err) {
         // Undo is expendable. The existing log and backups are not.
-        if (err.name !== 'QuotaExceededError' || !localStorage.getItem(UNDO_KEY)) throw err;
-        if (!withoutStoredUndo(() => localStorage.setItem(STORE_KEY, str))) return false;
+        if (err.name !== 'QuotaExceededError' || !Vault.storage.getItem(UNDO_KEY)) throw err;
+        if (!withoutStoredUndo(() => Vault.storage.setItem(STORE_KEY, str))) return false;
       }
       storedBaseline = str;
       storeRevision++;
@@ -68,7 +68,7 @@ function rawSave(str) {
 function rawClear() {
   if (!storeCurrent()) return false;
   try {
-    if (!withoutStoredUndo(() => localStorage.removeItem(STORE_KEY))) return false;
+    if (!withoutStoredUndo(() => Vault.storage.removeItem(STORE_KEY))) return false;
     storedBaseline = null;
     reminderSaveBlocked = storageWarned = false;
     storeRevision++;
@@ -487,6 +487,20 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
           || r.every > Jab.limits.REPEAT_MAX || !Jab.vocab.UNITS.includes(r.unit))) {
       throw new Error('Invalid reminder schedule');
     }
+    if (sc.shifts!==undefined) {
+      if (!Array.isArray(sc.shifts) || sc.shifts.length>Jab.limits.MAX_OCCURRENCES ||
+          sc.anchor!=='grid' || sc.repeats.length!==1) throw Error('Invalid interval adjustments');
+      let after=-1, origin=sc.startAt;
+      for (const s of sc.shifts) {
+        if (!s || !Number.isSafeInteger(s.after) || s.after<=after || s.after>=slotLimit(sc)-1 || !instant(s.origin))
+          throw Error('Invalid interval reference');
+        const plain={...sc,shifts:null}, rep=sc.repeats[0];
+        const at=slotAt({...plain,startAt:origin},rep,s.after-Math.max(0,after));
+        const next=slotAt({...plain,startAt:s.origin},rep,1);
+        if (!(Date.parse(next)>Date.parse(at))) throw Error('Interval times overlap');
+        after=s.after;origin=s.origin;
+      }
+    }
     if (sc.changes === undefined) return;
     if (!Array.isArray(sc.changes) || sc.changes.length > Jab.limits.MAX_OCCURRENCES) {
       throw new Error('Invalid reminder changes');
@@ -505,6 +519,8 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
     }
   }
   for (const g of groups) {
+    if (['earlyRule','lateRule'].some(k=>g[k]!==undefined && !Jab.def('group').fields[k].values.includes(g[k])) ||
+        !validInt(g.earlyMinutes,0,525600)) throw Error('Invalid timing preferences');
     if (g.notes!=null && typeof g.notes!=='string') throw new Error('Invalid group notes');
     if (!validSnooze(g.snooze) || !validInt(g.courseProgress, 0, Jab.limits.COUNTDOWN_MAX) ||
         !validId(g.rotation?.skipId) || (g.reviewSkips != null && typeof g.reviewSkips !== 'boolean')) {
@@ -527,6 +543,9 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
   }
   const groupTypes = new Map(groups.map(g => [g.gid, g.type]));
   for (const v of events) {
+    if ((v.timing!==undefined && !Jab.def('event').fields.timing.values.includes(v.timing)) ||
+        (v.timingFor!==undefined && !instant(v.timingFor)) ||
+        (v.holdClock!==undefined && typeof v.holdClock!=='boolean')) throw Error('Invalid activity timing');
     if ((v.pendingLocation != null && typeof v.pendingLocation !== 'boolean')
         || (v.pendingLocation && ((v.mid && v.mid !== NO_MARKER_ID) || v.placedAt != null
           || !['series', 'countdown'].includes(groupTypes.get(v.gid))))
@@ -657,7 +676,7 @@ function decodeStore(src) {
 
 function load() {
   try {
-    storedBaseline = localStorage.getItem(STORE_KEY);
+    storedBaseline = Vault.storage.getItem(STORE_KEY);
     if (storedBaseline === null) {
       if (readUpdateCopy()) throw new Error('Primary log unavailable after update');
       return defaultState();
@@ -821,7 +840,7 @@ function storageUsed(except) {
   let n = 0;
   for (const k of STORAGE_KEYS()) {
     if (k === except) continue;
-    try { n += (localStorage.getItem(k) || '').length * 2; } catch (err) { /* unreadable is 0 */ }
+    try { n += (Vault.storage.getItem(k) || '').length * 2; } catch (err) { /* unreadable is 0 */ }
   }
   return n;
 }

@@ -1,10 +1,12 @@
-# Jabbity v2026.12.23.5
+# Jabbity v2026.12.27.2
 
-**Marker timing and widgets · schema 15.** This archive supplies the entire repository for GitHub Actions to build. No privately signed APK is included. Back up your installed app first, then [put the source into GitHub](#put-the-source-into-github), [publish a signed Android update](#publish-an-android-update). If you are moving from Preview 4 to the signed app, use the JSON backup transfer described below.
+**Combined pilot · Stage 10 validation.** Use [STAGES.md](STAGES.md) for the current build, test path and limits. Start with disposable data. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the optional relay. No Stage 1 installation is needed. The original log and private profiles have separate storage. Switching profiles replaces active local alerts and widgets.
 
-## Install the supplied Android preview
+**Local recording decisions · schema 16.** This archive supplies the entire repository for GitHub Actions to build. No privately signed APK is included. Back up your installed app first, then [put the source into GitHub](#put-the-source-into-github), [publish a signed Android update](#run-the-android-release). If you are moving from Preview 4 to the signed app, use the JSON backup transfer described below.
 
-The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.23.5 build the signed Android release from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
+## Historical Preview 4 instructions
+
+The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.27.2 build the signed Android release from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
 
 **Back up in the installed app before opening the new APK.** Choose **Settings → Data → Back up to a file**, save the JSON privately outside Jabbity and confirm you can find it. Note your marker and record counts, pending locations and next reminder. Keep that file until you have checked the updated log.
 
@@ -32,7 +34,7 @@ A fresh installation, an earlier preview such as Preview 3, and the signed **Jab
 
 - **Replace** loads the backup’s log, schedules, response history and portable settings. It removes destination records absent from the file. Back up a populated destination first.
 - **Merge** adds missing items. It keeps local settings, appends different group notes and can bring across a later marker placement or an answer to an earlier snooze. Conflicting answers, amounts or incompatible course or circuit histories can stop the merge. Keep both original backups if that happens.
-- This release reads data formats 12 through 15, including backups from Jabbity 2.199.0, v2026.12.20.1 and v2026.12.20.2. It saves in schema 15. Old records without amounts stay unmeasured. Keep the original JSON for use with the older app. Extra reminders from schema 12 start as review-only. For older Countdowns the app counts active markers once each, even if you reused them.
+- This release reads data formats 12 through 16, including backups from Jabbity 2.199.0, v2026.12.20.1 and v2026.12.20.2. It saves in schema 16. Old records without amounts stay unmeasured. Keep the original JSON for use with the older app. Extra reminders from schema 12 start as review-only. For older Countdowns the app counts active markers once each, even if you reused them.
 - The browser, native apps and Android variants each keep their own data. Phone alert preferences, passcode and automatic file access stay with the installation. A local recovery copy helps on that device only. Keep a separate private backup before uninstalling, clearing app data or changing phones. The startup passcode protects the interface. JSON files contain readable log data.
 
 ## Update on Android
@@ -43,7 +45,7 @@ Use this route for **published Android releases**. For the supplied Preview 4 AP
 
 If you already have a signed build from before Preview 4 with no update button, export a portable backup first. Install the newer signed APK from [Releases](https://github.com/themaptable-prog/Jabbity/releases) over it only if Android offers **Update** and you trust the source. Reopen Jabbity and verify the migrated data before continuing.
 
-1. Choose **Check for updates**. Jabbity reads the latest public stable release of [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity/releases). If offline, keep using the app and try again when connected. An Actions artifact alone will never appear here. See [Publish an Android update](#publish-an-android-update).
+1. Choose **Check for updates**. Jabbity reads the latest public stable release of [themaptable-prog/Jabbity](https://github.com/themaptable-prog/Jabbity/releases). If offline, keep using the app and try again when connected. An Actions artifact alone will never appear here. See [Publish an Android update](#run-the-android-release).
 2. Review the version, size and whether the app will install separately. Choose **Download and verify APK**. Jabbity checks the file size and GitHub SHA-256 digest, package ID, version, Android requirements, release signature and supported data formats. It also attempts to validate the saved log and read back a local safety copy. If that fails, a warning is shown, but a verified APK can still be installed after explicit confirmation. APK verification itself is mandatory.
 3. Optionally choose **Save backup to a file**. Keep the JSON private and confirm you can find it outside Jabbity. If the local safety copy fails, Jabbity offers the normal portable export instead. Backing up is recommended; it does not block installation.
 4. Follow the appropriate row below. If Android requires permission, choose **Open Android settings**, allow installation from this source, return and choose **Retry installation**. Confirm the installation in Android. You can revoke permission afterwards.
@@ -176,12 +178,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-This archive updates the signed Android release to v2026.12.23.5. It keeps the same Android-only workflow and signing configuration. Include the hidden .github folder.
+This archive updates the signed Android release to v2026.12.27.2. It keeps the same Android-only workflow and signing configuration. Include the hidden .github folder.
 
 1. In GitHub Desktop, select the repository, switch to main, fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
 2. Open the clone in Explorer or Finder. Extract the new source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Overwrite the corresponding files. Keep the clone’s own .git folder and exclude APKs, backups and signing material.
-4. Verify that `.github/workflows/mobile.yml` starts with `name: Jabbity Android release` and that `package.json` specifies Jabbity release version `2026.12.23.5`. Commit all the changed files and push to main. Do not create a tag or GitHub release separately.
+4. Verify that `.github/workflows/mobile.yml` starts with `name: Jabbity Android release` and that `package.json` specifies Jabbity release version `2026.12.27.2`. Commit all the changed files and push to main. Do not create a tag or GitHub release separately.
 
 ### Run the Android release
 
@@ -212,12 +214,12 @@ Review workflow and signing changes before running **Jabbity Android release** o
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml. Choose **Run workflow**, select main and start the run. There are no preview or publish inputs.
-3. Wait for both checks/signing and publication to succeed. At https://github.com/themaptable-prog/Jabbity/releases confirm the tag `v2026.12.23.5`, the APK `Jabbity-Release-v2026.12.23.5.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. The workflow creates the tag itself.
+3. Wait for both checks/signing and publication to succeed. At https://github.com/themaptable-prog/Jabbity/releases confirm the tag `v2026.12.27.2`, the APK `Jabbity-Release-v2026.12.27.2.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. The workflow creates the tag itself.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.23.5** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 23 December 2026 becomes **v2026.12.23.6**. The first release on 24 December becomes **v2026.12.24.1**.
+Keep **v2026.12.27.2** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 27 December 2026 becomes **v2026.12.27.2**. The first release on 28 December becomes **v2026.12.28.1**.
 
 Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1223.5`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
 

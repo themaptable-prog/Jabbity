@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jabbity">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="css/people.css">
 <link rel="stylesheet" href="css/navigation.css">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/reminders.css">
@@ -25,6 +26,7 @@
 <link rel="stylesheet" href="css/quantity-reports.css">
 <link rel="stylesheet" href="css/updates.css">
 <link rel="stylesheet" href="css/agenda.css">
+<link rel="stylesheet" href="css/timing.css">
 <link rel="stylesheet" href="css/group-selector.css">
 <link rel="stylesheet" href="css/group-detail.css">
 <link rel="stylesheet" href="css/future.css">
@@ -418,6 +420,7 @@
 
 
     <h2 class="panel-title" id="ph-reminders">Reminders</h2>
+    <button type="button" class="btn" id="people-open">People &amp; sharing</button>
     <button id="reminder-settings-link" class="btn">Reminders &amp; phone alerts</button>
     <button class="btn" id="reminder-defaults-link">Snooze and skip defaults</button>
     <h2 class="panel-title" id="ph-styles">Styles</h2>
@@ -661,6 +664,7 @@
       <p class="hint" id="widgets-status" role="status"></p>
     </section>
     <h2 class="panel-title" id="ph-yourdata">Your data</h2>
+    <button type="button" class="btn" id="people-data">People &amp; sharing</button>
     <p class="hint" id="device-copy"></p>
     <p class="hint" id="offline-status"></p>
     <div class="option-grid">
@@ -1013,6 +1017,8 @@
 
 
     <!-- Application code in dependency order. -->
+<script defer src="vendor/nacl-fast.min.js"></script>
+<script defer src="app/vault.js"></script>
 <script defer src="app/base.js"></script>
 
 <script defer src="app/dom.js"></script>
@@ -1109,11 +1115,14 @@
 <script defer src="app/reminder-preferences.js"></script>
 <script defer src="app/reminder-editor.js"></script>
 <script defer src="app/future.js"></script>
+<script defer src="app/timing.js"></script>
 <script defer src="app/agenda.js"></script>
 <script defer src="app/notification-model.js"></script>
 <script defer src="app/widgets.js"></script>
 <script defer src="app/reminders.js"></script>
 <script defer src="app/updates.js"></script>
+<script defer src="app/exchange.js"></script>
+<script defer src="app/people.js"></script>
 
 </body>
 </html>

@@ -23,9 +23,9 @@
   let pending = [], error = '', working = false, again = false, force = false, testAt = 0, boundaryShared=false;
   let registration, prevList = '', lastSignature = '', timer, resending=false, refreshAfterResend=false;
   try {
-    const prefs = JSON.parse(localStorage.getItem(key) || '{}');
+    const prefs = JSON.parse(Vault.storage.getItem(key) || '{}');
     enabled = prefs.enabled === true;
-    detailed = prefs.details !== false;
+    detailed = prefs.details !== false && (!Vault.db || prefs.details === true);
     muted = new Set(Array.isArray(prefs.muted) ? prefs.muted : []);
   } catch (_) { /* The store itself reports storage failures. Never opt in on error. */ }
 
@@ -61,7 +61,7 @@
   }
   function savedReplies() {
     try {
-      const rows=JSON.parse(localStorage.getItem(replyKey));
+      const rows=JSON.parse(Vault.storage.getItem(replyKey));
       if (Array.isArray(rows)) return rows.filter(r=>r && /^[0-9a-f]{32}$/.test(r.token) && Number.isSafeInteger(r.when));
     } catch (_) { /* Without a verified link, open the agenda. */ }
     return [];
@@ -117,7 +117,7 @@
     const now=Date.now();
     const future=rows.filter(r=>r.when>now);
     const past=rows.filter(r=>r.when<=now).sort((a,b)=>(b.issuedAt??b.when)-(a.issuedAt??a.when)).slice(0,size*4);
-    localStorage.setItem(replyKey,JSON.stringify([...future,...past]));
+    Vault.storage.setItem(replyKey,JSON.stringify([...future,...past]));
   }
   function withNewReplies(old,items,keepFuture=false) {
     const entries=items.map(item=>item.entry);
@@ -156,7 +156,7 @@
     if (!answerReminder(g,row.at,kind,to,target.options)) return route;
     // Undo can reopen a due time. A consumed notification must never answer
     // it again; a deliberate resend creates a fresh token.
-    try { localStorage.setItem(replyKey,JSON.stringify(savedReplies().filter(r=>r.token!==token))); }
+    try { Vault.storage.setItem(replyKey,JSON.stringify(savedReplies().filter(r=>r.token!==token))); }
     catch (_) { /* The saved response still guards the occurrence. */ }
     const response=latestReminderResponse(g,row.at);
     if (response?.review || (isActivityReminder(g) && response?.eid && pendingRecord(response.eid))) return {gid:g.gid,mode:'review',responseId:response.id};
@@ -164,7 +164,7 @@
   }
   function routeWhenReady() {
     while (routes.length && !appLocked && !window.reminderEditing?.() &&
-        !window.quantityPromptOpen?.() && !window.bodyGroupPickerOpen?.() &&
+        !recordTiming.open() && !window.quantityPromptOpen?.() && !window.bodyGroupPickerOpen?.() &&
         !window.updateDialogOpen?.() && $('wt-overlay').hidden &&
         $('modal-overlay').hidden && $('confirm-overlay').hidden) {
       // Do not replace an override being typed with a second phone action.
@@ -341,7 +341,7 @@
     if (views.reminders.hidden || !$('alert-options').open) toast('Check your phone alerts',{label:'Review',fn:()=>window.openReminders({alerts:true})});
   }
   function remember(on,set,details=detailed) {
-    try { localStorage.setItem(key,JSON.stringify({enabled:on,muted:[...set],...(details?{}:{details:false})})); }
+    try { Vault.storage.setItem(key,JSON.stringify({enabled:on,muted:[...set],...(details && !Vault.db?{}:{details})})); }
     catch (_) {
       prevList='';detailToggle.checked=detailed;
       fail('Could not save this change. Check available storage. To silence all alerts, disable notifications in phone settings.');
@@ -398,7 +398,31 @@
     // If the token map cannot be saved, don't queue unactionable or misleading
     // notifications. The existing alarms are kept until the next successful check.
     writeReplies(withNewReplies(old,items));
-    return items.map(item=>item.alert);
+    return items.map(item=>item.alert).concat(sharedAlerts(used).filter(a=>a.extra.when>Date.now())).sort((a,b)=>a.extra.when-b.extra.when).slice(0,size);
+  }
+  function sharedAlerts(used){
+    const d=Vault.db;
+    if(!d?.sharedAlerts)return [];
+    const result=[];
+    for(const item of d.inbox)for(const t of item.view.turns||[]){
+      if(d.reports.some(r=>r.grant===item.grant&&r.stamp===t.stamp&&r.sentTo===item.from))continue;
+      const token='shared-'+Vault.fingerprint(item.from+item.grant+t.stamp);
+      const n=notification(phoneNotificationId(token,used),t.when,'A shared activity is due. Open People to check the latest status.');
+      n.extra.token=token;n.extra.shared=true;result.push(n);
+    }
+    return result;
+  }
+  window.addEventListener('jabbity:exchange',()=>{
+    if(api&&enabled&&Vault.db)request();
+  });
+  window.notifyExchange=async()=>{
+    if(!api||!enabled||permission!=='granted'||!Vault.db?.changeNotice)return;
+    const n=notification(2147483645,new Date().toISOString(),'Shared data changed. Open Jabbity to review.');
+    delete n.schedule;n.extra.shared=true;
+    try{await api.schedule({notifications:[n]});}catch{toast('Could not show the update alert.');}
+  };
+  function sharedIsLive(token){
+    return sharedAlerts(new Map()).some(n=>n.extra.token===token);
   }
   async function phonePermission() {
     permission=(await api.checkPermissions()).display;
@@ -458,7 +482,7 @@
     const cancel=previous.filter(n=>!keep.has(n.id) && (!active || n.id!==testId)).map(({id})=>({id}));
     if (cancel.length) await api.cancel({notifications:cancel});
     if (!enabled) {
-      try { localStorage.removeItem(replyKey); } catch (_) { /* Still cancel alerts. */ }
+      try { Vault.storage.removeItem(replyKey); } catch (_) { /* Still cancel alerts. */ }
       await api.removeAllDeliveredNotifications();
       pending=[]; error=''; return;
     }
@@ -470,6 +494,10 @@
       const saved=savedReplies(), remove=[];
       for (const n of delivered) {
         if (Number(n.id)===testId || !n.extra?.token) continue;
+        if(n.extra.shared) {
+          if(!active||!sharedIsLive(n.extra.token))remove.push(Number(n.id));
+          continue;
+        }
         const entry=saved.find(r=>r.token===n.extra.token && r.when===Number(n.extra.when));
         const address=entry && phoneOccurrenceSource(savedKey(entry));
         const row=address && phoneOccurrenceRow(address.g,address.at,new Date(entry.when).toISOString());
@@ -540,7 +568,7 @@
   window.addEventListener('jabbity:saved',saved);
   window.addEventListener('jabbity:cleared',()=>{
     enabled=false; detailed=true; muted.clear();testAt=0;lastSignature='';prevList='';routes.length=0;
-    try { localStorage.removeItem(key);localStorage.removeItem(replyKey); } catch (_) { /* erase still cancels queued alerts */ }
+    try { Vault.storage.removeItem(key);Vault.storage.removeItem(replyKey); } catch (_) { /* erase still cancels queued alerts */ }
     request(true);
   });
   function resume() {
@@ -562,6 +590,7 @@
     api.addListener('localNotificationActionPerformed',event=>{
       if (event?.actionId==='dismiss') return;
       const n=event?.notification;
+      if(n?.extra?.shared){if(Vault.db)window.showSharing?.();return;}
       routes.push({kind:replies.get(event?.actionId),when:Number(n?.extra?.when),token:n?.extra?.token,id:Number(n?.id)});
       routeWhenReady();
     });
@@ -570,8 +599,9 @@
     });
     if (android) device.app.addListener('backButton',()=>{
       if (appLocked) {device.app.minimizeApp();return;}
+      if ($('people-panel')?.open) { $('people-panel').close(); return; }
       if (!$('info-pop').hidden) {closeInfo();return;}
-      if (window.cancelQuantityPrompt?.()) return;
+      if (recordTiming.cancel() || window.cancelQuantityPrompt?.()) return;
       if ($('confirm-overlay').hidden && window.updateDialogOpen?.()) return;
       if (chooserEl || ['confirm-overlay','modal-overlay','wt-overlay','filter-panel','place-pop','tally-value-pop','menu'].some(id=>!$(id).hidden)) {
         document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return;

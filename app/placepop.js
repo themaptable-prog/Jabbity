@@ -247,14 +247,15 @@ function renderPlacePop() {
     add.addEventListener('click', () => {
       const group = groupOf(e);
       if (needsQuantityPrompt(group, e)) closePlacePop();
-      recordWithQuantity(group, e, opts => {
+      recordWithQuantity(group, e, quantity => recordTiming.map(group,e,choice=>{
+        const opts={...quantity,...choice};
         const commit = group ? beginMapActivity(group) : save;
         const v = addEvent(e, opts);
         if (!v || !commit()) return;
         closePlacePop();
         renderAll();
         mapRecordToast(v, 'Record added to ' + markerName(e));
-      });
+      }));
     });
     actions.appendChild(add);
   }

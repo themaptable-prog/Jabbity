@@ -119,8 +119,8 @@ async function writeSafetyCopy(text) {
   if (overBudget || !storeCurrent()) return null;
   try {
     const day = dayStamp(new Date());
-    const prev = localStorage.getItem(AUTO_KEY);
-    const previousList = localStorage.getItem(AUTO_LIST_KEY);
+    const prev = Vault.storage.getItem(AUTO_KEY);
+    const previousList = Vault.storage.getItem(AUTO_LIST_KEY);
     let list = JSON.parse(previousList || '[]');
     if (!Array.isArray(list)) return null;
     list = list.filter(c => c && c.day !== day && (c.text || prev))
@@ -131,11 +131,11 @@ async function writeSafetyCopy(text) {
       const json = JSON.stringify(list);
       if (size + json.length * 2 <= storageBudgetBytes()) {
         try {
-          localStorage.setItem(AUTO_LIST_KEY, json);
-          try { localStorage.setItem(AUTO_KEY, text); }
+          Vault.storage.setItem(AUTO_LIST_KEY, json);
+          try { Vault.storage.setItem(AUTO_KEY, text); }
           catch (err) {
-            if (previousList === null) localStorage.removeItem(AUTO_LIST_KEY);
-            else localStorage.setItem(AUTO_LIST_KEY, previousList);
+            if (previousList === null) Vault.storage.removeItem(AUTO_LIST_KEY);
+            else Vault.storage.setItem(AUTO_LIST_KEY, previousList);
             throw err;
           }
           return 'local';
@@ -150,6 +150,7 @@ async function writeSafetyCopy(text) {
 const dailyPattern = /^jabbity-auto-\d{4}-\d{2}-\d{2}\.json$/;
 
 async function readSafetyCopy(id) {
+  if (Vault.db) return false;
   if (!id) {
     const latest = (await listSafetyCopies())[0];
     return latest ? readSafetyCopy(latest.id) : null;
@@ -160,16 +161,17 @@ async function readSafetyCopy(id) {
       const fh = await dir.getFileHandle(id);
       return await (await fh.getFile()).text();
     }
-    if (id === AUTO_KEY) return localStorage.getItem(AUTO_KEY);
-    const list = JSON.parse(localStorage.getItem(AUTO_LIST_KEY)) || [];
+    if (id === AUTO_KEY) return Vault.storage.getItem(AUTO_KEY);
+    const list = JSON.parse(Vault.storage.getItem(AUTO_LIST_KEY)) || [];
     const hit = list.find(c => c && c.day === id);
-    return hit ? hit.text || localStorage.getItem(AUTO_KEY) : null;
+    return hit ? hit.text || Vault.storage.getItem(AUTO_KEY) : null;
   } catch (err) { return null; }
 }
 
 // Some browsers expose OPFS but intermittently refuse writes. List both
 // stores, including an orphaned latest copy after an interrupted write.
 async function listSafetyCopies() {
+  if (Vault.db) return [];
   const out = [];
   const summarise = (id, label, text, latest = false) => {
     try {
@@ -190,9 +192,9 @@ async function listSafetyCopies() {
     summarise(AUTO_FILE, 'Latest file', await readSafetyCopy(AUTO_FILE), true);
   }
   try {
-    const list = JSON.parse(localStorage.getItem(AUTO_LIST_KEY)) || [];
+    const list = JSON.parse(Vault.storage.getItem(AUTO_LIST_KEY)) || [];
     for (const c of list) {
-      if (c && /^\d{4}-\d{2}-\d{2}$/.test(c.day)) summarise(c.day, c.day, c.text || localStorage.getItem(AUTO_KEY));
+      if (c && /^\d{4}-\d{2}-\d{2}$/.test(c.day)) summarise(c.day, c.day, c.text || Vault.storage.getItem(AUTO_KEY));
     }
   } catch (err) {}
   summarise(AUTO_KEY, 'Latest local copy', await readSafetyCopy(AUTO_KEY), true);
@@ -200,6 +202,7 @@ async function listSafetyCopies() {
 }
 
 async function deleteSafetyCopy(id) {
+  if (Vault.db) return false;
   try {
     const text = await readSafetyCopy(id);
     if (!text) return false;
@@ -209,16 +212,16 @@ async function deleteSafetyCopy(id) {
       if (id !== AUTO_FILE && await readSafetyCopy(AUTO_FILE) === text) await dir.removeEntry(AUTO_FILE);
       await dir.removeEntry(id);
     } else {
-      const list = JSON.parse(localStorage.getItem(AUTO_LIST_KEY)) || [];
-      if (localStorage.getItem(AUTO_KEY) === text) localStorage.removeItem(AUTO_KEY);
-      localStorage.setItem(AUTO_LIST_KEY, JSON.stringify(list.filter(c => c && c.day !== id)));
+      const list = JSON.parse(Vault.storage.getItem(AUTO_LIST_KEY)) || [];
+      if (Vault.storage.getItem(AUTO_KEY) === text) Vault.storage.removeItem(AUTO_KEY);
+      Vault.storage.setItem(AUTO_LIST_KEY, JSON.stringify(list.filter(c => c && c.day !== id)));
     }
     return true;
   } catch (err) { return false; }
 }
 
 function autoAllowed() {
-  return state.settings.autoBackupOn && !autoPaused && !storeRefused() && !storageWarned && storeCurrent();
+  return !Vault.db && state.settings.autoBackupOn && !autoPaused && !storeRefused() && !storageWarned && storeCurrent();
 }
 
 async function writeAutoBackup() {
@@ -381,6 +384,7 @@ $('auto-restore').addEventListener('click', async () => {
 
 /* IDEA-44: the dated copies, listed with restore and delete per row */
 async function renderAutoList() {
+  if (Vault.db) return false;
   const host = $('auto-list');
   const generation = ++autoListGeneration;
   if ($('view-settings').hidden) return;
@@ -420,6 +424,7 @@ async function renderAutoList() {
 
 (async () => {
   try {
+    if (Vault.db) return;
     const h = await idbGet('autoHandle');
     if (h) {
       autoHandle = h;
@@ -449,7 +454,7 @@ function renderStorageHealth() {
   const keys = STORAGE_KEYS();
   overBudget = storageUsed(UNDO_KEY) > storageBudgetBytes();
   let used = 0;
-  for (const k of keys) { try { used += (localStorage.getItem(k) || '').length * 2; } catch (err) { } }
+  for (const k of keys) { try { used += (Vault.storage.getItem(k) || '').length * 2; } catch (err) { } }
   const usedTxt = used > 1048576 ? (used / 1048576).toFixed(1) + ' MB' : Math.ceil(used / 1024) + ' KB';
   /* ONE WRITER FOR THIS LINE. The browser's own estimate arrives LATER, and the first cut of the
      budget had it rebuild the whole sentence from scratch - so the line said what the budget was
@@ -533,6 +538,7 @@ function backupPayload() {
 }
 
 async function exportBackup() {
+  if (Vault.db) return window.vaultDownload();
   // Read-only views may contain uncommitted user interactions. Export the
   // verified original in the source schema, not the uncommitted changes.
   if (migrationReadOnly) return exportUpdateBackup(true);
@@ -576,6 +582,7 @@ async function exportBackup() {
 // available even when opening the primary was refused. Only export the
 // portable data, never the device passcode or its local file preferences.
 async function exportUpdateBackup(original=false) {
+  if (Vault.db) return window.vaultDownload();
   if (appLocked) return false;
   try {
     const copy=original===true && migrationReadOnly ?
@@ -632,7 +639,7 @@ function renderUpdateBackup() {
     if (!await confirmBox('Permanently delete the update copy from '+fmtFull(info.savedAt)+'?', 'Delete update copy')) return;
     try {
       if (!storeCurrent() || readUpdateCopy()?.info.savedAt!==info.savedAt) throw new Error('Changed backup');
-      localStorage.removeItem(UPDATE_COPY_KEY);
+      Vault.storage.removeItem(UPDATE_COPY_KEY);
       updateStatus=null;
       renderUpdateBackup();
       renderStorageHealth();
@@ -679,6 +686,10 @@ function mergeBackupReminders(groups, incoming) {
     if (!imported) return local;
     if (!local) return imported;
     if ((local.sid ?? null) !== (imported.sid ?? null)) return local;
+    // A different future rhythm can silently resurrect or remove reminders.
+    // Refuse an ambiguous merge. A full, explicitly chosen restore is safe.
+    if (JSON.stringify(local.shifts||[])!==JSON.stringify(imported.shifts||[]))
+      throw new ReminderMergeConflict('The schedules have different interval adjustments.');
     local.changes ||= [];
     const have = new Map(local.changes.map(c => [Date.parse(c.at), c]));
     for (const change of imported.changes || []) {
@@ -850,6 +861,8 @@ function mergedStore(incoming) {
     const local = events.get(v.eid);
     if (!local) next.events.push(v);
     else {
+      if (local.timing!==v.timing || local.timingFor!==v.timingFor || local.holdClock!==v.holdClock)
+        throw new ReminderMergeConflict('The same record has different schedule decisions.');
       if (local.quantity && v.quantity &&
           (local.quantity.value!==v.quantity.value || local.quantity.unit!==v.quantity.unit)) {
         throw new ReminderMergeConflict('The same record has different quantities or units.');
@@ -892,6 +905,7 @@ function mergedStore(incoming) {
 }
 
 async function importPayloadText(text) {
+  if (Vault.db) return false;
   if (storeRefused() || !storeCurrent()) {
     toast('Restore paused. Check the storage message before importing.');
     return;
@@ -1002,6 +1016,7 @@ async function importPayloadText(text) {
 }
 
 async function eraseAll() {
+  if (Vault.db) return false;
   if (!storeCurrent()) { toast('Could not verify the saved log. Reload before erasing.'); return; }
   const refused = storeRefused();
   const ok = await confirmBox(
@@ -1018,7 +1033,7 @@ async function eraseAll() {
     if (autoWriting) await autoWriting;
     if (!rawClear()) { toast('Could not erase the saved log. Your data remains.'); return; }
     migrationReadOnly=false;
-    try { localStorage.removeItem(UPDATE_COPY_KEY); updateStatus=null; }
+    try { Vault.storage.removeItem(UPDATE_COPY_KEY); updateStatus=null; }
     catch (_) { toast('Could not remove the update copy. Clear it separately in Data.'); }
     renderUpdateBackup();
     clearTimeout(histSuspendTimer);
@@ -1063,7 +1078,7 @@ async function eraseAll() {
         }
       } catch (err) { failed = true; }
     }
-    try { localStorage.removeItem(AUTO_KEY); localStorage.removeItem(AUTO_LIST_KEY); }
+    try { Vault.storage.removeItem(AUTO_KEY); Vault.storage.removeItem(AUTO_LIST_KEY); }
     catch (err) { failed = true; }
     renderAutoList();
     renderStorageHealth();

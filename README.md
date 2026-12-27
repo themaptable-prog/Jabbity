@@ -1,4 +1,6 @@
-# Jabbity v2026.12.23.5
+# Jabbity v2026.12.27.2
+
+**Combined pilot · Stage 10 validation.** Use [STAGES.md](STAGES.md) for the current build, test path and limits. Start with disposable data. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the optional relay. No Stage 1 installation is needed. The original log and private profiles have separate storage. Switching profiles replaces active local alerts and widgets.
 
 Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
 
@@ -115,7 +117,7 @@ The [Jabbity Android release workflow](https://github.com/themaptable-prog/Jabbi
 
 ## Working on the app
 
-The repository root remains ready for GitHub Pages. Keep `index.html`, scripts, CSS, assets, the manifest and the offline worker together. A local HTTP server such as `python3 -m http.server 8765 --bind 127.0.0.1` lets you try the web app at [localhost](http://127.0.0.1:8765/). Ordinary HTTP on a network IP may disable offline installation. Use HTTPS to host it. When updating the installed web app, close all Jabbity tabs after an online visit and reopen so the new worker can take over. Use Settings → About to confirm the version. Clearing site data can remove the log.
+The repository root remains ready for GitHub Pages. Keep `index.html`, `app.js`, `app.css`, app, lib, vendor, css, assets, the manifest and the offline worker together. Never publish local cloud configs, .dev.vars files, tests containing real data, backups or operator credentials. A local HTTP server such as `python3 -m http.server 8765 --bind 127.0.0.1` lets you try the web app at [localhost](http://127.0.0.1:8765/). Ordinary HTTP on a network IP may disable offline installation. Use HTTPS to host it. When updating the installed web app, close all Jabbity tabs after an online visit and reopen so the new worker can take over. Use Settings → About to confirm the version. Clearing site data can remove the log.
 
 Use Node 24 and npm for tests and phone builds. Run from the project root.
 
@@ -133,7 +135,7 @@ Always run `npm run build` after editing front-end files and commit the updated 
 | Where | Responsibility |
 | --- | --- |
 | `index.html` | Screen markup and script order. Keep the schema first and the app boot after its dependencies. |
-| `lib/` | Schema 15, field validation, limits and shared record types. |
+| `lib/` | Schema 16, field validation, limits and shared record types. |
 | `app/store.js`, `app/undo.js`, `app/backup.js`, `app/migration.js` | Storage, undo, recovery, portable backups and upgrade validation. |
 | `app/quantity.js`, `app/quantity-ui.js`, `app/reports.js` | Units, defaults, entry, totals, averages and exports. |
 | `app/events.js`, `markers.js`, `rotation.js`, `history.js`, `rows.js` | Event ownership, history, tallies, circuits and countdowns. |

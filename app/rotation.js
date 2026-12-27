@@ -241,18 +241,22 @@ function offerOffOrderCircuit(g, e, nx) {
   });
 }
 
-function recordCircuitEvent(g, e) {
+function recordCircuitEvent(g, e, manualTap=false) {
   if (!g || !e || !g.rotation || groupOf(e) !== g || e.archived || !g.rotation.order.includes(e.id)) return false;
-  return recordWithQuantity(g, e, opts => {
-    const commit = beginMapActivity(g);
-    const ev = addEvent(e, opts);
-    if (!ev) return false;
-    advanceSet(g, e.id, false, ev.at);
-    if (!commit()) return false;
-    renderStage(); renderLadder(); renderSchedBanner();
-    flashMarker(e.id);
-    if (g.quantity) mapRecordToast(ev, 'Recorded at ' + markerName(e));
-    return true;
+  return recordWithQuantity(g, e, quantity => {
+    const record=choice=>{
+      const opts={...quantity,...choice};
+      const commit = beginMapActivity(g);
+      const ev = addEvent(e, opts);
+      if (!ev) return false;
+      if (!opts.extraRecord && opts.timingPlan?.complete!==false) advanceSet(g, e.id, false, ev.at);
+      if (!commit()) return false;
+      renderStage(); renderLadder(); renderSchedBanner();
+      flashMarker(e.id);
+      if (g.quantity) mapRecordToast(ev, 'Recorded at ' + markerName(e));
+      return true;
+    };
+    return manualTap?recordTiming.map(g,e,record):record({});
   });
 }
 

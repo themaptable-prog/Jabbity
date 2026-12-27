@@ -7,7 +7,7 @@
   const mount=$('widgets-setting');
   if (!api || !mount) return;
   mount.hidden=false;
-  let enabled=localStorage.getItem(key)==='1', ready=false, generation=0, timer, route=null;
+  let enabled=Vault.storage.getItem(key)==='1', ready=false, generation=0, timer, route=null;
   let writing=Promise.resolve(), lastContent='';
   const toggle=$('widgets-enable'), status=$('widgets-status');
   const paint=()=>{
@@ -189,11 +189,11 @@
       if (!await confirmBox('Show your reminder names, times and body marker map on the home screen? Widgets are visible outside Jabbity, including while its passcode screen is locked.','Enable widgets')) {
         enabled=false;paint();return;
       }
-      localStorage.setItem(key,'1');paint();request();
-    } else {localStorage.removeItem(key);paint();clear();}
+      Vault.storage.setItem(key,'1');paint();request();
+    } else {Vault.storage.removeItem(key);paint();clear();}
   });
   function openRoute() {
-    if (!ready || !route || appLocked || window.reminderEditing?.() || window.quantityPromptOpen?.() ||
+    if (!ready || !route || appLocked || window.reminderEditing?.() || recordTiming.open() || window.quantityPromptOpen?.() ||
         window.bodyGroupPickerOpen?.() || !$('confirm-overlay').hidden || !$('modal-overlay').hidden || !$('wt-overlay').hidden) return;
     const next=route;route=null;
     if (next==='body'||next==='body:back') {showView('body');setSide(next==='body:back'?'back':'front');return;}
@@ -224,7 +224,7 @@
   window.addEventListener('jabbity:saved',request);
   window.addEventListener('jabbity:unlocked',()=>{openRoute();request();});
   window.addEventListener('jabbity:editor-closed',openRoute);
-  window.addEventListener('jabbity:cleared',()=>{enabled=false;localStorage.removeItem(key);paint();clear();});
+  window.addEventListener('jabbity:cleared',()=>{enabled=false;Vault.storage.removeItem(key);paint();clear();});
   for(const id of ['confirm-overlay','modal-overlay','wt-overlay']) new MutationObserver(openRoute).observe($(id),{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)request();});
 })();

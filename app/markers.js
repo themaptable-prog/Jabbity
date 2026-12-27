@@ -123,6 +123,10 @@ function addEntry(xPct, yPct, opts) {
     recordWithQuantity(cdG, null, result => addEntry(xPct, yPct, {...opts,gid:cdG.gid,...result}));
     return null;
   }
+  if (opts?.manualTap && !opts.noEvent) {
+    recordTiming.map(cdG,null,choice=>addEntry(xPct,yPct,{...opts,...choice,manualTap:false,gid:cdG.gid}));
+    return null;
+  }
   // Validate before enrolling the new marker or reserving a course number.
   const quantity = opts?.noEvent || cdG.type === 'tally' ? null :
     opts?.quantity === undefined ? quantityOf(cdG, null) : opts.quantity;
@@ -132,7 +136,7 @@ function addEntry(xPct, yPct, opts) {
   let recorded;
   if (!pending?.placeSeq) state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
   const hasPos = Number.isFinite(xPct);
-  const at0 = new Date().toISOString();
+  const at0 = opts?.timingPlan?.now || new Date().toISOString();
   const e = {
     id: mintId(), created: at0, side,
     /* THE GOLDEN SET (REF-33): the marker and its events are separate things. Placing on an open
@@ -171,7 +175,7 @@ function addEntry(xPct, yPct, opts) {
   } else {
     state.entries.unshift(e);
     // Circuit layout and Tally placement create just a marker.
-    if (!opts?.noEvent) recorded = addEvent(e, { at:e.created, quantity });
+    if (!opts?.noEvent) recorded = addEvent(e, { ...opts, at:e.created, quantity });
     if (!commit(() => state.entries.shift())) return null;
   }
   pulseId = e.id;

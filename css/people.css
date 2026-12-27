@@ -1,0 +1,21 @@
+#people-panel{box-sizing:border-box;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:0;width:min(95vw,37rem);max-height:91dvh;overflow:auto;overscroll-behavior:contain;margin:auto;box-shadow:var(--shadow);font:1rem/1.45 var(--font);overflow-wrap:anywhere}
+#people-panel::backdrop{background:#081223ab}
+#people-panel header{display:flex;position:sticky;top:0;background:var(--bg);z-index:1;align-items:center;gap:.5rem;padding:.75rem 1rem;border-bottom:1px solid var(--line)}
+#people-panel h2{font-size:1.15em;flex:1;margin:0}
+#people-panel h3{font-size:1em;margin:0}
+#people-panel p{margin:.15rem 0;font-size:.95em}
+#people-panel section{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;margin:.9rem;padding:1rem;background:var(--bg2);border:1px solid var(--line);border-radius:14px}
+#people-panel label{display:grid;gap:.3rem}
+#people-panel .btn,#people-panel input,#people-panel select,#people-panel textarea{font:inherit;min-height:44px;white-space:normal;box-sizing:border-box;min-width:0;max-width:100%;padding:.6rem .8rem;border-radius:10px;line-height:1.35}
+#people-panel input,#people-panel select,#people-panel textarea{display:block;width:100%;color:var(--fg);background:var(--bg);border:1px solid var(--line)}
+#people-panel textarea{font-family:monospace;min-height:6rem;user-select:text}
+#people-panel .primary,#people-panel [aria-pressed=true]{background:var(--accent);color:var(--accent-fg)}
+#people-panel [aria-pressed=false]{border:1px dashed var(--muted)}
+#people-panel .btn:disabled{opacity:.48;cursor:default}
+#people-panel [role=alert]:not(:empty),#people-panel .caution{margin:.6rem .8rem;padding:.75rem;border-left:4px solid var(--warn);background:var(--bg2)}
+#people-panel .stats{font-variant-numeric:tabular-nums;font-size:.9em}
+#people-panel .logrow{border-top:1px solid var(--line);padding-top:.5rem}
+#people-warn{color:var(--fg);background:var(--bg2);border:2px solid var(--warn);font-size:.95rem;padding:.6rem;max-width:100%}
+html[data-space=private] .plain-only{display:none!important}
+.app-locked #people-warn{display:none!important}
+#active-profile{min-height:36px;border:0;border-radius:0;background:var(--bg2);color:var(--accent);text-align:left;padding:6px 14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.app-locked #active-profile{display:none!important}

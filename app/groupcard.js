@@ -48,6 +48,7 @@ function repaintGroupCards() {
        browser clamps scrollTop to 0 - a body tap with the sheet open scrolled it to the top */
     const scroller = host.closest('#app-main') || host.parentElement;
     const expanded = host.dataset.group === gid && host.querySelector('details.field-extra[open]');
+    const timingExpanded=host.dataset.group===gid && host.querySelector('details.timing-settings[open]');
     const lists = host.dataset.group === gid ? groupDetailParts.capture(host) : {};
     const keepScroll = scroller && scroller.scrollTop !== undefined ? scroller.scrollTop : null;
     host.textContent = '';
@@ -67,6 +68,8 @@ function repaintGroupCards() {
     host.dataset.group = g.gid;
     host.appendChild(card);
     groupDetailParts.restore(host, lists);
+    const timingSection=host.querySelector('details.timing-settings');
+    if (timingExpanded && timingSection) timingSection.open=true;
     if (expanded) host.querySelector('details.field-extra').open = true;
     if (keepScroll !== null && scroller) scroller.scrollTop = keepScroll;
     if (fKey && host.querySelector) {
@@ -462,6 +465,7 @@ function groupCard(g) {
        They are a STYLE now - one reference, edited in one place - so the card names the style
        and offers a way in, and the twenty controls do not come back. */
     drawGroupSchedule(schedules, g);
+    if (reminderSources([g]).some(isActivityReminder)) schedules.append(recordTiming.settings(g));
 
     /* WHAT THIS GROUP TAKES AWAY. Three subtractions, never additions - the wording says so,
        because "never here" and "off" are different claims and only one of them is true. */

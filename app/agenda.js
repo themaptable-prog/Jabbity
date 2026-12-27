@@ -203,6 +203,13 @@
         place.disabled=!!problem;
         direct.append(place);
       }
+      if (activity && !problem && !replacement) {
+        direct.append(button('Record with timing options',()=>{
+          if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Check the amount.');return;}
+          const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
+          if (options && liveReminder(g)?.schedule===sc) recordTiming.agenda(g,row,options,refresh);
+        },'record-timing'));
+      }
       box.append(direct);
       const delay=nextSnooze(g,row.at);
       const base=()=>Math.max(Date.now(),Date.parse(row.when));
@@ -350,6 +357,7 @@
         const ev=state.events.find(e=>e.eid===r.eid);
         if (ev) {
           info.append(note('Record · '+reminderDate(ev.at)));
+          if (ev.timing) info.append(note(recordTiming.label(ev)));
           if (ev.placedAt) info.append(note('Placed · '+reminderDate(ev.placedAt)));
           if (ev.pendingLocation) actions.append(button('Place marker',()=>placePendingRecord(ev.eid),'place-pending'));
           else actions.append(sourceButton({gid:ev.gid,mid:ev.mid,eid:ev.eid}));

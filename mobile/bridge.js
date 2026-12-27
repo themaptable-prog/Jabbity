@@ -57,6 +57,7 @@ async function recover() {
   }
 }
 function saveCopy() {
+  if(document.documentElement.dataset.space==='private')return;
   const text = localStorage.getItem(key);
   if (!text) return;
   mirror.writing = mirror.writing.then(async () => {

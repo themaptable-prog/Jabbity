@@ -32,6 +32,8 @@ function checkUpgradeRecords(src, next) {
   }
   function sameSchedule(a,b) {
     if (!a || !b) { if (a || b) fail(); return; }
+    if ((a.shifts?.length||0)!==(b.shifts?.length||0)) fail();
+    for (const [i,s] of (a.shifts||[]).entries()) same(s,b.shifts[i],['after','origin']);
     same(a,b,['sid','startAt','targetMid','amount','unit','pausedAt','timeZone']);
     if (a.repeats.length !== b.repeats.length || (a.changes?.length || 0) !== b.changes.length ||
         (a.pauses?.length || 0) !== b.pauses.length) fail();
@@ -64,14 +66,14 @@ function checkUpgradeRecords(src, next) {
   }
   for (const [i,v] of src.events.entries()) {
     const n=next.events[i];
-    same(v,n,['gid','mid','at','pendingLocation','placedAt','courseStep','placeSeq','pos']);
+    same(v,n,['gid','mid','at','pendingLocation','placedAt','courseStep','placeSeq','pos','timing','timingFor','holdClock']);
     if ((v.gid && !groups.has(v.gid)) || (v.mid && v.mid!==NO_MARKER_ID && markers.get(v.mid)?.gid!==v.gid)) fail();
     if ((v.amount ?? 1)!==n.amount || (v.unit && v.unit!==n.unit)) fail();
     sameQuantity(v,n);
   }
   for (const [i,g] of src.groups.entries()) {
     const n=next.groups[i];
-    same(g,n,['type','styleId','notes']);
+    same(g,n,['type','styleId','notes','earlyRule','lateRule','earlyMinutes']);
     if (g.suppress?.quantity!=null && g.suppress.quantity!==n.suppress?.quantity) fail();
     if (g.courseProgress!=null && g.courseProgress!==n.courseProgress) fail();
     sameQuantity(g,n);
@@ -101,7 +103,7 @@ function checkUpgradeRecords(src, next) {
 }
 
 function readUpdateCopy() {
-  const raw=localStorage.getItem(UPDATE_COPY_KEY);
+  const raw=Vault.storage.getItem(UPDATE_COPY_KEY);
   if (raw===null) return null;
   const envelope=JSON.parse(raw);
   if (!envelope?.log || !envelope.info?.savedAt || !acceptsStoreVersion(envelope.log.schema)) {
@@ -115,12 +117,12 @@ function readUpdateCopy() {
 function writeUpdateCopy(raw, info) {
   const text='{"info":'+JSON.stringify(info)+',"log":'+raw+'}';
   const write=()=>{
-    localStorage.setItem(UPDATE_COPY_KEY,text);
-    if (localStorage.getItem(UPDATE_COPY_KEY)!==text) throw new Error('Verification failed.');
+    Vault.storage.setItem(UPDATE_COPY_KEY,text);
+    if (Vault.storage.getItem(UPDATE_COPY_KEY)!==text) throw new Error('Verification failed.');
   };
   try { write(); }
   catch (err) {
-    if (err.name!=='QuotaExceededError' || !localStorage.getItem(UNDO_KEY) || !withoutStoredUndo(write)) throw err;
+    if (err.name!=='QuotaExceededError' || !Vault.storage.getItem(UNDO_KEY) || !withoutStoredUndo(write)) throw err;
   }
   updateStatus=info;
   return updateDataStatus();
@@ -165,7 +167,7 @@ function verifyOnOpen(original, decoded, raw) {
       }
     }
   }
-  if (localStorage.getItem(STORE_KEY)!==raw) throw new Error('The primary log changed.');
+  if (Vault.storage.getItem(STORE_KEY)!==raw) throw new Error('The primary log changed.');
   // A broken optional copy is not evidence of damage to the primary log.
   // With the same schema, the original bytes need no migration; keep the
   // bad copy untouched until the user explicitly prepares another backup.

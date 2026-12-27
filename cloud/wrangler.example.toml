@@ -1,0 +1,22 @@
+name = "jabbity-relay-stage"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+routes = [{pattern="jabbity-stage-api.themaptable.com", custom_domain=true}]
+
+[observability]
+enabled = false
+
+[vars]
+ENVIRONMENT = "stage"
+WEB_ORIGIN = "https://jabbity-stage.themaptable.com"
+
+[triggers]
+crons = ["17 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jabbity-stage"
+database_id = "REPLACE_D1_UUID"
+migrations_dir = "migrations"

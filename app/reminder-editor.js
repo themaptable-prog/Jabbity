@@ -203,6 +203,7 @@ function reminderEditor(source, filter, close) {
       repeats:[{every:unit.value ? Number(every.value) : 1,unit:unit.value || 'days'},...(unit.value?extraRows():[])],
       endsAfter:!unit.value ? 1 : count.disabled ? null : Number(count.value),endsOn:end
     });
+    if (changed()) delete sc.shifts;
     if (replacement) {sc.changes=[];sc.pauses=[];delete sc.timeZone;}
     delete sc.needsTypeReview;
     return Jab.clean('schedule',sc);
@@ -248,6 +249,7 @@ function reminderEditor(source, filter, close) {
     impact.textContent=!preview.childElementCount?'No future times to show. Check the dates, interval and group progress.':
       old && changed() ? primary?'Existing answers and snoozes match by original time. Other old times will drop off the schedule.':
       'A new start replaces outstanding times and snoozes. Earlier responses stay in History.':'Each reminder can be adjusted separately.';
+    if (old?.shifts?.length) impact.textContent+=changed()?' Changing the rhythm clears previous timing adjustments.':' Includes adjustments from recorded activities.';
     if (old?.pausedAt) impact.textContent+=' Preview shown for resuming. This schedule stays paused.';
     if (sc && !once && sc.repeats.some(rep=>calendarRhythm(sc,rep))) {
       impact.textContent+=' Calendar follows '+(sc.timeZone||currentCalendarZone())+'. Times shown in your device zone.';

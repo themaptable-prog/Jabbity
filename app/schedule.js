@@ -72,7 +72,22 @@ function calendarSlotInZone(sc, unit, n) {
 /* All arithmetic starts from the original anchor. Clock units count elapsed
    time. Calendar days and weeks keep the local time across offset changes.
    Months and years clamp to month end without shifting subsequent slots. */
+// Binary search the last applicable adjustment. Old slots and their
+// responses keep their original identity, even across repeated adjustments.
+function timingBoundary(shifts, matches) {
+  let lo=0, hi=shifts.length;
+  while (lo<hi) {
+    const mid=Math.floor((lo+hi)/2);
+    if (matches(shifts[mid])) lo=mid+1;
+    else hi=mid;
+  }
+  return shifts[lo-1];
+}
 function slotAt(sc, rep, i) {
+  if (sc.shifts?.length) {
+    const shift=timingBoundary(sc.shifts,s=>s.after<i);
+    if (shift) return slotAt({...sc,startAt:shift.origin,shifts:null},rep,i-shift.after);
+  }
   const n = Math.max(1, rep.every || 1) * i;
   const d = new Date(sc.startAt);
   if (n && sc.timeZone && calendarRhythm(sc, rep) && sc.timeZone !== currentCalendarZone()) {
@@ -95,6 +110,12 @@ function slotAt(sc, rep, i) {
    that can be off near the boundary (e.g. immediately before today's time).
    Compare instants, not text, so offset-bearing imports work as well. */
 function slotsBy(sc, rep, upTo) {
+  if (sc.shifts?.length) {
+    const t=Date.parse(upTo);
+    const shift=timingBoundary(sc.shifts,s=>Date.parse(slotAt(sc,rep,s.after))<=t);
+    if (shift) return shift.after+Math.max(1,slotsBy({...sc,startAt:shift.origin,shifts:null},rep,upTo));
+    return slotsBy({...sc,shifts:null},rep,upTo);
+  }
   const n = Math.max(1, rep.every || 1);
   const a = Date.parse(sc.startAt), b = Date.parse(upTo);
   if (!(b >= a)) return 0;
@@ -150,7 +171,7 @@ function lastActionAt(g, ignoreEid) {
     .filter(r => sameReminderSource(g, r) && r.kind === 'actioned').map(r => r.eid));
   let best = -Infinity;
   for (const v of state.events) {
-    if ((ignoreEid && v.eid === ignoreEid) || !eventMatchesSchedule(g, v)) continue;
+    if (v.holdClock || (ignoreEid && v.eid === ignoreEid) || !eventMatchesSchedule(g, v)) continue;
     if (amount != null && amount !== v.amount && !adjusted.has(v.eid)) continue;
     const at = Date.parse(v.at);
     if (at > best) best = at;
@@ -362,14 +383,14 @@ function sameReminderTurn(source, at, turn) {
    rhythm's boundary, merging by original slot to deduplicate overlaps.
    Changes are scanned separately, so a far-future slot moved to today and a
    very old slot snoozed to tomorrow both survive the normal window cap. */
-function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = false) {
+function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = false, previewClock = null) {
   ahead = reminderLimit(ahead);
   behind = reminderLimit(behind);
   const result = { upcoming: [], due: [] };
   const now = nowIso || new Date().toISOString();
   const nowMs = Date.parse(now);
   if ((!ahead && !behind) || !g?.schedule?.repeats.length || !Number.isFinite(nowMs) || scheduleStopped(g)) return result;
-  const clock = reminderClock(g);
+  const clock = previewClock || reminderClock(g);
   const rolling = clock.anchor === 'rolling';
   const min = rolling ? 1 : 0;
   const max = rolling ? Infinity : slotLimit(clock);
@@ -430,7 +451,7 @@ function collectReminderTimes(g, nowIso, ahead, behind, doneSet, uniqueTimes = f
     else earlier.set(at, { at, when: to, kind,
       expiry: Date.parse(to) + Math.round(span * clock.allowance / 100) });
   }
-  const active = orderedReminder(g) && activeReminderStep(g, now);
+  const active = !previewClock && orderedReminder(g) && activeReminderStep(g, now);
   if (active) {
     // Ensure that the unresolved turn stays reachable when a long backlog,
     // snooze or rolling interval places it outside the regular due window.

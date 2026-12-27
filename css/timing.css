@@ -1,0 +1,31 @@
+#timing-dialog {
+  width:min(95vw,27rem); max-width:none; max-height:90vh; max-height:90dvh;
+  padding:0; margin:auto; border:1px solid var(--line); border-radius:18px;
+  color:var(--fg);background:var(--bg); box-shadow:0 15px 65px #0004;
+  overflow:hidden; overflow-wrap:anywhere;
+}
+#timing-dialog[open]{ display:flex; flex-direction:column }
+#timing-dialog::backdrop{background:rgb(0 0 0 / .54)}
+.timing-main {padding:1rem;display:flex;flex-direction:column;gap:.75rem;overflow:auto;overscroll-behavior:contain}
+.timing-main > * {flex-shrink:0;min-width:0}
+.timing-main h2,.timing-main p {margin:0}
+.timing-choice,.timing-footer { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px }
+.timing-choice {border-top:1px solid var(--line);padding-top:.75rem}
+.timing-choice strong {grid-column:1/-1}
+#timing-dialog .btn {min-height:46px; white-space:normal;line-height:1.25;height:auto;padding:.6rem .4rem}
+#timing-dialog .timing-option[aria-pressed=true] {background:var(--tint);border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:700}
+#timing-dialog .timing-option[aria-pressed=true]::before {content:'✓ ';margin-right:.25em}
+#timing-dialog .timing-option:disabled {opacity:.48;border-style:dashed}
+.timing-stamp,.timing-preview {display:grid;gap:5px;border-radius:12px;padding:.75rem;background:var(--bg2);font-variant-numeric:tabular-nums}
+.timing-stamp span:last-child,.timing-group {color:var(--accent)}
+.timing-description,.timing-muted,.timing-stamp,.timing-preview {font-size:.92rem;line-height:1.4}
+.timing-muted,.timing-row span:last-child {color:var(--muted)}
+.timing-muted:empty,.timing-error:empty {display:none}
+.timing-row {display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between}
+.timing-footer {padding:.75rem 1rem;border-top:1px solid var(--line)}
+.timing-error {font-weight:650}
+.timing-settings {width:100%;padding-block:.6rem}
+.timing-settings summary {font-weight:650;cursor:pointer;min-height:36px}
+.timing-settings label,.timing-main label { display:grid;gap:4px;margin-block:8px }
+.timing-settings select,.timing-settings input,.timing-main select {width:100%;max-width:100%;min-width:0;min-height:44px}
+.timing-settings .timing-muted {display:block;margin-bottom:.5rem}

@@ -15,7 +15,7 @@ function courseProgress(g) {
 // can change. This avoids copying the full log for every press.
 function beginMapActivity(g) {
   const prior = { ...g, rotation:g.rotation && {...g.rotation, order:g.rotation.order.slice()} };
-  const schedules = reminderSources([g]).map(({schedule}) => [schedule,schedule.changes,schedule.timeZone]);
+  const schedules = reminderSources([g]).map(s => [liveReminder(s),s.schedule,s.schedule.changes,s.schedule.timeZone]);
   const records = state.events.length, replies = state.responses.length, answers = state.occurrences.length;
   const {placeSeq,changesSince} = state.settings;
   return function commit(restoreMarker) {
@@ -24,7 +24,8 @@ function beginMapActivity(g) {
     state.responses.length = replies;
     state.occurrences.length = answers;
     Object.assign(g, prior);
-    for (const [schedule,changes,timeZone] of schedules) {
+    for (const [item,schedule,changes,timeZone] of schedules) {
+      if (item) item.schedule=schedule;
       schedule.changes = changes;
       if (timeZone === undefined) delete schedule.timeZone;
       else schedule.timeZone = timeZone;
@@ -143,7 +144,7 @@ function applyActivity(source, kind, options = {}) {
     const quantity = g.type==='tally' ? null : activityReplyQuantity(g,marker,options);
     if (quantity===undefined) return null;
     if (marker) {
-      const ev = addEvent(marker, { at:actual, created:now, amount:t.amount, unit:t.unit, quantity, noMatch:true });
+      const ev = addEvent(marker, { at:actual, created:now, amount:t.amount, unit:t.unit, quantity, noMatch:true, extraRecord:options.extraRecord });
       if (!ev) return null;
       t.eid = ev.eid;
     } else {
@@ -153,12 +154,12 @@ function applyActivity(source, kind, options = {}) {
       const ev = { eid:mintId(), gid:g.gid, mid:NO_MARKER_ID, amount:1, at:actual, created:now,
         pendingLocation:true, placeSeq:state.settings.placeSeq };
       if (quantity) ev.quantity=quantity;
-      if (g.type === 'countdown') g.courseProgress = ev.courseStep = t.step;
+      if (g.type === 'countdown' && !options.extraRecord) g.courseProgress = ev.courseStep = t.step;
       state.events.push(ev);
       t.eid = ev.eid;
     }
   }
-  if (g.type === 'circuit') advanceSet(g, marker.id, !completed, actual);
+  if (g.type === 'circuit' && !options.extraRecord) advanceSet(g, marker.id, !completed, actual);
   return t;
 }
 
@@ -274,7 +275,7 @@ function offerMapPlacement(g,pt) {
   openChooser('What belongs at this spot in '+g.name+'?',choices,eid=>{
     if (groupById(g.gid)!==g || state.settings.activeGid!==g.gid || side!==originalSide) return;
     if (eid) placePendingAt(eid,pt);
-    else if (!countdownDone(g)) addEntry(pt.x,pt.y,{gid:g.gid});
+    else if (!countdownDone(g)) addEntry(pt.x,pt.y,{gid:g.gid,manualTap:true});
   });
   return true;
 }
