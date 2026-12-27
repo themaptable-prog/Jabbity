@@ -14,7 +14,77 @@ Use the Cloudflare login that owns the **themaptable.com** zone. The login is on
 
 The native clients use their bundled origin. The two web origins are choices for isolated deployments. The script does not create a frontend or change GitHub Pages. The Android pilot can run before a web hostname exists. Keep any existing Pages site and its installed app data intact. A different hostname gets separate storage. Move data with a verified export. Do not allow a shared hosting origin used by unrelated apps.
 
-## How to track progress
+## Start here on Windows
+
+For the first installation and each update, extract the **entire folder**. Open PowerShell in the Jabbity directory containing package.json. Launch the menu with this command.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1
+~~~
+
+Or double-click **Jabbity-Cloudflare.cmd**. It invokes the same PowerShell file and waits at the end so its result stays visible. Windows PowerShell 5.1 and PowerShell 7 are supported by the launcher. If your computer restricts local scripts, follow its signing or approval policy. The script does not change it. Node.js 24 or later and npm are required. If Node is missing, you will be offered its LTS installer through Windows Package Manager. Open a new shell afterwards.
+
+**First run** — Choose **2**, then **1** for staging. You can also run the whole guided path directly.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Update -Target Stage
+~~~
+
+| Menu | What it does |
+| --- | --- |
+| 1 · Inspect | Checks the Cloudflare account, zone, domain, DNS, routes, Worker, D1 and migrations. No remote changes. |
+| 2 · Setup or update | Runs local checks, shows the deployment plan, waits for approval, creates missing resources, records rollback data, applies migrations, deploys, sets the first pilot key and verifies the service. Running again checks current progress. |
+| 3 · Verify | Rechecks the live service with disposable messages and a snapshot. Finish the physical-device and operator checks here. |
+| 4 · Local | Runs the app and CLI test suites, Wrangler local D1 migrations, deployment dry run and local Worker smoke tests. No Cloudflare credentials or deployment. May download dependencies. |
+| 5 · Progress | Reads this computer's saved checklist for this environment and revision. |
+| 6 · Report | Displays the latest copyable report for the selected environment. |
+| 7 · Rollback | Requires a recorded previous Worker version, unchanged current version and explicit operator confirmation. Leaves D1 data untouched. |
+| 8 · CLI tests | Simulates deployment, rollback and safety checks with no live Cloudflare requests. |
+
+### What to type and what to save
+
+- **INSTALL** confirms a named local dependency installation. The launcher checks package versions and installs locked dependencies when needed. Allow time for two browser engines and the app tests. A successful full local check is reused for the same revision. Each deployment repeats the Worker rehearsal.
+- **Cloudflare API token** authorises this run. Open https://dash.cloudflare.com/profile/api-tokens using the account that owns the zone. Create a custom token for the intended account and zone. Use Workers Scripts Edit, D1 Edit and Account Settings Read on the account, plus Zone Read, DNS Read and Workers Routes Edit on the zone. Choose a short expiry. Copy the token alone into the hidden prompt. It is never saved by the launcher. Save it in your password manager if reusing it. Do not enter a password, login email or global API key.
+- **Account and database** are discovered automatically. Compare the last six characters shown locally with your Cloudflare dashboard. A matching existing database on a new computer requires the explicit adoption phrase. Stop if you cannot confirm ownership.
+- **Pilot key** is shared between the dedicated Worker and the pilot devices. On first setup you can supply your own securely generated 43-character base64url key or request a new one. Generation displays the secret once in the terminal. Use a private terminal with no transcripts or screen sharing. Save the key in your password manager under the environment name. The launcher requires you to paste it again before deployment. Existing keys are checked and preserved. Use different keys for staging and production. Keep personal encryption keys separate. A lost deployed key cannot be retrieved by this tool.
+- **DEPLOY stage** is the exact staging confirmation. Production has a separate confirmation and requires completed staging checks for the same revision and account, plus operator confirmation of independent review. Press Enter at confirmation prompts to pause. No first-time production override exists.
+- **DEVICES PASS** and **CHECKS PASS** are your sign-offs. Only enter them once the corresponding tests are complete. Leave blank to pause and return with option 3. Verify rate limiting on the exact hostname, disabled logging, other services and mail in the dashboard. Tests verify DNS and route consistency. They do not deliver test emails or modify unrelated applications.
+
+### What to send back to this chat
+
+If the launcher says **REVIEW**, stop and paste only the text between **COPY FOR CHAT** and **END REPORT**. The report contains the build, environment, step, issue category, numeric status codes when available, attempted operations and a question. It is generated from known labels. No automatic chat connection is used. Avoid sending terminal transcripts, screenshots, account identifiers, API responses, keys or private state. **PAUSED** means outstanding manual checks. **STOPPED** means you cancelled. **PASSED** applies to the selected command only.
+
+Your Windows records are under the following folder. The launcher prints the actual location on your system.
+
+~~~text
+%LOCALAPPDATA%\Jabbity\Cloudflare\themaptable.com\
+~~~
+
+Keep the two private JSON files outside Git. They contain account and resource IDs, recovery bookmarks, version history, a pilot key fingerprint and sign-off dates. They do not contain the API token or usable pilot key. Keep a private copy for rollback. Files ending in **-for-chat.txt** are the shareable reports. If a previous process crashed, check it has stopped before removing a leftover operation.lock.
+
+A failure after a write can leave that change in place. Use inspection before retrying. If a hostname, wildcard, binding or table is unexpected, the launcher stops for review. It does not delete conflicting resources, clear a DNS record, perform a database rewind or silently rotate a key. New custom domains may take time to serve HTTPS. Use Verify again after checking the hostname and certificate. A failed first deployment has no previous Worker to roll back to.
+
+### Resuming and promoting
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Status
+.\Jabbity-Cloudflare.ps1 -Mode Verify -Target Stage
+.\Jabbity-Cloudflare.ps1 -Mode Report -Target Stage
+~~~
+
+Only after completing staging and independent security review, start production with the following command. It always asks again before changing live resources.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Update -Target Production
+~~~
+
+Exit codes are 0 for success, 1 for review, 2 for cancellation and 3 for outstanding manual checks. The launcher has no unattended consent flag. The Worker and D1 are the only deployment targets. GitHub Pages, Android signing, iPhone distribution and Cloudflare email are separate operations.
+
+## Manual alternative and reference
+
+The remaining commands document the individual steps for operators who prefer Wrangler directly. **Choose one process.** The guided launcher uses its own private checklist and temporary configuration. You do not need to run the manual commands after using it. The earlier check.mjs tracker has separate records and cannot approve a production run in the launcher.
+
+### Manual progress tracking
 
 Use PowerShell 7 and Node.js 24 from the repository root. Each code block shows commands to copy. Stop on any command failure. Check the output before marking each step. Use the same shell for the remaining steps.
 

@@ -1,10 +1,10 @@
 {
   "name": "jabbity",
-  "version": "2026.1227.2",
+  "version": "2026.1228.1",
   "private": true,
   "jabbityRelease": {
-    "version": "2026.12.27.2",
-    "build": 14
+    "version": "2026.12.28.1",
+    "build": 15
   },
   "engines": {
     "node": ">=22"

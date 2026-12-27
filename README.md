@@ -1,4 +1,6 @@
-# Jabbity v2026.12.27.2
+# Jabbity v2026.12.28.1
+
+**Cloudflare setup and updates** — Extract the entire source folder. On Windows, open Jabbity-Cloudflare.cmd or run `./Jabbity-Cloudflare.ps1` in PowerShell. Choose option 2 and staging for the first deployment. [Read the prompts and recovery guide](CLOUDFLARE.md). The launcher is separate from the signed Android release workflow.
 
 **Combined pilot · Stage 10 validation.** Use [STAGES.md](STAGES.md) for the current build, test path and limits. Start with disposable data. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the optional relay. No Stage 1 installation is needed. The original log and private profiles have separate storage. Switching profiles replaces active local alerts and widgets.
 

@@ -18,5 +18,6 @@ cloud/wrangler.toml
 cloud/checklist-*.local.json
 cloud/wrangler.*.toml
 !cloud/wrangler.example.toml
-/CLOUDFLARE.md
-/STAGES.md
+# Private operator records, if copied into the repository accidentally
+*.private.json
+**/operation.lock
