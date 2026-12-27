@@ -18,3 +18,5 @@ cloud/wrangler.toml
 cloud/checklist-*.local.json
 cloud/wrangler.*.toml
 !cloud/wrangler.example.toml
+/CLOUDFLARE.md
+/STAGES.md
