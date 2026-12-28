@@ -1,3 +1,4 @@
+import {activity,observe,lastTask} from './progress.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -153,4 +154,32 @@ test('a Cloudflare credential cannot also be used as a pilot key',async()=>{
 test('no rollback is allowed after the first installation',async()=>{
   const x=fixture();await x.run('update');x.calls.length=0;
   await assert.rejects(x.run('rollback'),code('ROLLBACK'));assert.deepEqual(x.calls,[]);
+});
+
+test('quiet task reports immediately, repeats, then stops on completion',async()=>{
+  const pulses=[];
+  observe((...args)=>pulses.push(args));
+  try{
+    const pending=activity('CLI',5000,()=>new Promise(r=>setTimeout(()=>r(42),80)),{interval:10,log:()=>{}});
+    assert.deepEqual(pulses,[['CLI',0,5]]);
+    assert.equal(await pending,42);
+    assert.ok(pulses.length>=2);
+    const count=pulses.length;
+    await new Promise(r=>setTimeout(r,30));
+    assert.equal(pulses.length,count);
+  }finally{observe(()=>{});}
+});
+test('hung task is cancelled once and reports only its safe label and timing',async()=>{
+  let stopped=0;
+  await assert.rejects(activity('LOCALSQL',50,()=>new Promise(()=>{}),
+    {interval:10,onTimeout:()=>{stopped++},log:()=>{}}),code('TIMEOUT'));
+  assert.equal(stopped,1);
+  assert.equal(lastTask().kind,'LOCALSQL');
+  assert.deepEqual(Object.keys(lastTask()),['kind','elapsed','max']);
+});
+test('unrecognised task names are rejected before printing or starting work',async()=>{
+  let called=false;
+  const mark=()=>{called=true;};
+  await assert.rejects(activity('private token',50,mark,{log:mark}),code('UNEXPECTED'));
+  assert.equal(called,false);
 });

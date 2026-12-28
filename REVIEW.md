@@ -1,8 +1,8 @@
-# Jabbity v2026.12.28.1 review
+# Jabbity v2026.12.28.2 review
 
 ## PowerShell deployment controls
 
-The v2026.12.28.1 manager separates staging and production, compares live Cloudflare resources to the release configuration and records a private D1 bookmark and the current Worker version before changes. Local verification covers the menu, hidden input, a redacted error report, Wrangler dry runs, disposable D1 and an isolated Worker. The API and state transition tests use synthetic responses. No real Cloudflare deployment, remote rollback, Windows desktop session or physical phone is part of this evidence. See CLOUDFLARE.md for manual checks and scope.
+The v2026.12.28.2 manager separates staging and production, compares live Cloudflare resources to the release configuration and records a private D1 bookmark and the current Worker version before changes. Local verification covers the menu, hidden input, a redacted error report, Wrangler dry runs, disposable D1 and an isolated Worker. The API and state transition tests use synthetic responses. No real Cloudflare deployment, remote rollback, Windows desktop session or physical phone is part of this evidence. See CLOUDFLARE.md for manual checks and scope.
 
 ## Combined pilot review
 

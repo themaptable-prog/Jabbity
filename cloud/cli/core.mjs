@@ -39,6 +39,7 @@ export function config(t,id){
   return src;
 }
 export const issues={
+ TIMEOUT:'The task exceeded its time limit. Check the last task below. Inspect the live service before retrying a remote change.',
  STOP:'Stopped at your request. Resume with the same option. Completed remote steps remain in place.',
  TARGET:'Select stage or production.',
  INPUT:'Run from an interactive PowerShell terminal. Keep credentials out of command arguments.',
@@ -86,7 +87,7 @@ export function safeReport(env,mode,step,result,err,writes=[]){
   const lines=['Jabbity Cloudflare review','Release '+release+' / '+revision,'UTC '+utc(),
     'Target '+(env==='production'?'production':'stage'),
     'Task '+(['status','local','inspect','update','verify','rollback','test'].includes(mode)?mode:'unknown'),
-    'Step '+(stages[step]||stages[0]),'Result '+(['PASSED','REVIEW','PAUSED','STOPPED'].includes(result)?result:'REVIEW')];
+    'Step '+(stages[step]||stages[0]),'Result '+(['PASSED','REVIEW','PAUSED','STOPPED','RUNNING'].includes(result)?result:'REVIEW')];
   if(code)lines.push('Reason '+code,issues[code]);
   if(err instanceof Halt&&err.status)lines.push('HTTP '+err.status);
   if(err instanceof Halt&&err.cfCode)lines.push('Cloudflare code '+err.cfCode);

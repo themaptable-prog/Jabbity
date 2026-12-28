@@ -24,6 +24,26 @@ For the first installation and each update, extract the **entire folder**. Open 
 
 Or double-click **Jabbity-Cloudflare.cmd**. It invokes the same PowerShell file and waits at the end so its result stays visible. Windows PowerShell 5.1 and PowerShell 7 are supported by the launcher. If your computer restricts local scripts, follow its signing or approval policy. The script does not change it. Node.js 24 or later and npm are required. If Node is missing, you will be offered its LTS installer through Windows Package Manager. Open a new shell afterwards.
 
+**Quick check** — Run this from the extracted folder. It needs Node 24 or later. It uses no account credentials and installs no packages.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Test
+~~~
+
+Type a menu number and press Enter. PowerShell echoes the selection immediately. At **INPUT REQUIRED**, follow the prompt. Secret entry is masked. While waiting for you the launcher pauses the inactivity timer. During longer jobs expect a named task and an elapsed-time update about every five seconds. The full browser suite also prints the current test and total. A step limit applies to each task. If the manager gives no feedback for 90 seconds outside a prompt, the launcher stops it.
+
+**Check a slow run** — Open a second PowerShell window in the same folder. Use Production in place of Stage for a production run.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Status -Target Stage
+~~~
+
+Check the UTC timestamp and task. A snapshot can remain after a crash. If necessary use Ctrl+C in the first window. If a live change may have started, inspect the target with option 1 before retrying. A stopped local process cannot undo a request already received by Cloudflare. To get the current snapshot or last saved review, run this and share only the report text. Never share private JSON, a token, a pilot key or an entire terminal transcript.
+
+~~~powershell
+.\Jabbity-Cloudflare.ps1 -Mode Report -Target Stage
+~~~
+
 **First run** — Choose **2**, then **1** for staging. You can also run the whole guided path directly.
 
 ~~~powershell
@@ -60,7 +80,7 @@ Your Windows records are under the following folder. The launcher prints the act
 %LOCALAPPDATA%\Jabbity\Cloudflare\themaptable.com\
 ~~~
 
-Keep the two private JSON files outside Git. They contain account and resource IDs, recovery bookmarks, version history, a pilot key fingerprint and sign-off dates. They do not contain the API token or usable pilot key. Keep a private copy for rollback. Files ending in **-for-chat.txt** are the shareable reports. If a previous process crashed, check it has stopped before removing a leftover operation.lock.
+Keep the two private JSON files outside Git. They contain account and resource IDs, recovery bookmarks, version history, a pilot key fingerprint and sign-off dates. They do not contain the API token or usable pilot key. Keep a private copy for rollback. Files ending in **-for-chat.txt** are the shareable reports. If the launcher can confirm the earlier process has exited, it will offer to clear its old run marker. Type **RETRY** only once you know the old run is closed. Leave operation.lock alone if a process may still be active.
 
 A failure after a write can leave that change in place. Use inspection before retrying. If a hostname, wildcard, binding or table is unexpected, the launcher stops for review. It does not delete conflicting resources, clear a DNS record, perform a database rewind or silently rotate a key. New custom domains may take time to serve HTTPS. Use Verify again after checking the hostname and certificate. A failed first deployment has no previous Worker to roll back to.
 

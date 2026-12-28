@@ -3,20 +3,45 @@ import {Writable} from 'node:stream';
 import {createInterface} from 'node:readline';
 import fs from 'node:fs';
 import {join} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {activity,observe,lastTask,names} from "./progress.mjs";
 import {Cloud} from './provider.mjs';
-import {appChecks,rehearse,dependencies} from './tools.mjs';
+import {safetyTests,appChecks,rehearse,dependencies} from './tools.mjs';
 import {operate} from './operations.mjs';
 import {root,zone,target,utc,release,revision,privateDir,records,safeReport,saveFile,random,ensure,Halt,stages} from './core.mjs';
 
 const say=text=>console.log(text);
+const channel=process.env.JB_INPUT_CHANNEL;
+delete process.env.JB_INPUT_CHANNEL;
+let responses,lines,tracking=false;
+function progressPath(){return join(dir,env+'-running.txt');}
+function progress(kind='',elapsed=0,max=0){
+  if(!tracking)return;
+  const status=kind&&Object.hasOwn(names,kind)?names[kind]:'Starting step';
+  const suffix=max?' ('+elapsed+'s of '+max+'s)':'';
+  try{saveFile(progressPath(),safeReport(env,mode,stepNo,'RUNNING',null,writes)+'Current task '+status+suffix+'\n');}catch{}
+}
+observe(progress);
+async function pipeAnswer(text,hidden){
+  if(!responses){
+    responses=createInterface({input:stdin,terminal:false,crlfDelay:Infinity});
+    lines=responses[Symbol.asyncIterator]();
+  }
+  // A separate awaited line per prompt prevents a second prompt consuming a stale menu key.
+  stdout.write(channel+JSON.stringify({text,hidden})+'\n');
+  const answer=await lines.next();
+  ensure(!answer.done,'STOP');
+  return answer.value.trim();
+}
 const dir=privateDir();
 let [mode='menu',env='stage']=process.argv.slice(2);
 let stepNo=0;
 const writes=[];
-function step(n){stepNo=n;say('\n-- '+stages[n]+' --');}
+function step(n){stepNo=n;progress();say('\n-- '+stages[n]+' --');}
 function ask(prompt,hidden=false){
+  progress('WAIT');
+  if(channel)return pipeAnswer(prompt,hidden);
   ensure(stdin.isTTY&&stdout.isTTY,'INPUT');
+  say('INPUT REQUIRED');
   return new Promise((resolve,reject)=>{
     const muted=new Writable({write(chunk,encoding,done){done();}});
     stdout.write(prompt+' > ');
@@ -95,7 +120,9 @@ async function menu(){
 function reportPath(){return join(dir,target(env).env+'-for-chat.txt');}
 function finish(error){
   const result=!error?'PASSED':error.code==='STOP'?'STOPPED':error.code==='PENDING'?'PAUSED':'REVIEW';
-  const text=safeReport(env,mode,stepNo,result,error,writes);
+  const task=lastTask();
+  let text=safeReport(env,mode,stepNo,result,error,writes);
+  if(task)text+='Last task '+names[task.kind]+' ('+task.elapsed+'s of '+task.max+'s)\n';
   if(error&&result==='REVIEW')say('\nSTOP - review before retrying. Paste only this block into the Jabbity chat.');
   say('\n----- COPY FOR CHAT -----\n'+text+'----- END REPORT -----');
   try{
@@ -111,14 +138,18 @@ async function main(){
   say('\nJabbity Cloudflare   v'+release+'   /   '+revision+'\n');
   if(mode==='menu'&&!await menu())return;
   const t=target(env);
+  if(['report','status'].includes(mode)&&fs.existsSync(progressPath())){
+    say('Latest activity snapshot. Check the UTC time in case an earlier run stopped.');
+    say(fs.readFileSync(progressPath(),'utf8'));
+    if(mode==='report')return;
+  }
   if(mode==='report'){
     say(fs.existsSync(reportPath())?fs.readFileSync(reportPath(),'utf8'):'No report has been saved for this target yet.');
     return;
   }
   if(mode==='test'){
     step(1);
-    const result=spawnSync(process.execPath,['--test','cloud/cli/manager.test.mjs'],{cwd:root,stdio:'inherit'});
-    ensure(result.status===0,'CLI');return;
+    await safetyTests(true);say('PASS  CLI safety tests finished. No account was accessed.');return;
   }
   const record=records(dir,env),db=record.data;
   const other=records(dir,env==='stage'?'production':'stage').data;
@@ -132,15 +163,35 @@ async function main(){
   }
   ensure(['local','inspect','update','verify','rollback'].includes(mode),'INPUT');
   const lock=join(dir,'operation.lock');
+  if(fs.existsSync(lock)){
+    const old=fs.readFileSync(lock,'utf8');
+    let inactive=false;
+    if(/^[1-9]\d*$/.test(old)){
+      try{process.kill(Number(old),0);}catch(e){inactive=e.code==='ESRCH';}
+    }
+    if(!inactive){
+      say('Another manager may be running. Use option 5 to see its progress. No process was stopped.');
+      throw new Halt('STATE');
+    }
+    await confirm('The previous manager stopped without closing. Clear its old run marker? This leaves records and cloud resources intact.','RETRY');
+    ensure(fs.readFileSync(lock,'utf8')===old,'STATE');
+    fs.unlinkSync(lock);
+  }
   try{fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600});}
-  catch{say('Only one run at a time. If a previous run crashed, verify it has ended before removing '+lock);throw new Halt('STATE');}
-  const unlock=()=>{try{fs.unlinkSync(lock);}catch{}};
+  catch{throw new Halt('STATE');}
+  tracking=true;progress();
+  say('Progress is saved while you work. In a second PowerShell window use .\\Jabbity-Cloudflare.ps1 -Mode Status -Target '+env);
+  const unlock=()=>{
+    tracking=false;
+    try{if(fs.readFileSync(lock,'utf8')===String(process.pid)){
+      fs.rmSync(progressPath(),{force:true});fs.unlinkSync(lock);
+    }}catch{}
+  };
   process.once('exit',unlock);
   try{
     if(mode==='update'||mode==='local'){
       step(1);
-      const result=spawnSync(process.execPath,['--test','cloud/cli/manager.test.mjs'],{cwd:root,stdio:'pipe'});
-      ensure(result.status===0,'CLI');
+      await safetyTests();
       say('PASS  CLI safety tests.');
       say('No Cloudflare credentials are needed for the local checks.');
       if(mode==='local'||db.preflight!==revision)await appChecks(ui);
@@ -154,8 +205,20 @@ async function main(){
     if(mode==='rollback')await dependencies(ui,false);
     const token=await credential();
     const cf=new Cloud(t,token);
+    const tasks={connect:['CONNECT',60000],inventory:['INSPECT',180000],create:['CREATE',40000],
+      bookmark:['BOOKMARK',40000],migrate:['MIGRATE',310000],deploy:['DEPLOY',310000],key:['SECRET',310000],
+      rollback:['ROLLBACK',310000],ready:['HEALTH',210000],checkKey:['KEY',30000],verify:['SMOKE',300000]};
+    for(const [method,[label,limit]] of Object.entries(tasks)){
+      const call=cf[method].bind(cf);
+      cf[method]=(...args)=>activity(label,limit,()=>call(...args));
+    }
     await operate({mode,t,ui,cf,record,other,step,writes});
     step(13);finish();
   }finally{process.off('exit',unlock);unlock();}
 }
-main().catch(error=>finish(error instanceof Halt?error:new Halt('UNEXPECTED')));
+main().catch(error=>finish(error instanceof Halt?error:new Halt('UNEXPECTED'))).finally(()=>{
+  responses?.close();
+  if(channel)stdin.destroy();
+  // A misbehaving simulator must not hold the console open after the result is written.
+  setTimeout(()=>process.exit(process.exitCode||0),3000).unref();
+});

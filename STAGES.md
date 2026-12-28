@@ -1,4 +1,4 @@
-# Jabbity v2026.12.28.1 · Combined pilot
+# Jabbity v2026.12.28.2 · Combined pilot
 
 **Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. Private accounts and the Cloudflare pilot require separate opt-in. This is a development build for synthetic-data testing.
 
@@ -46,7 +46,7 @@
 1. Use the existing signed app's **Settings → Data → Back up to a file** if possible. Store the file privately. It contains readable data. Do not put it in GitHub. Record your current marker and event counts.
 2. Start with an up-to-date copy of main. The source baseline was v2026.12.23.5. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
 3. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml and select **Run workflow** on main. A push alone does not publish an APK.
-4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2026.12.28.1. Use the app's update check or install Jabbity-Release-v2026.12.28.1.apk over the current signed release. Keep the old app installed. Do not use a preview package.
+4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2026.12.28.2. Use the app's update check or install Jabbity-Release-v2026.12.28.2.apk over the current signed release. Keep the old app installed. Do not use a preview package.
 5. Verify the version, counts, For review items, future times and phone alerts. The log migrates to schema 16, which reads schemas 12–16. Earlier apps cannot read schema 16. Keep your older export. If there is too little device storage for the migration safety copy, a migrated log can open read-only. Free space and reopen the app.
 
 ## Test the recording decisions

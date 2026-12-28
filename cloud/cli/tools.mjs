@@ -3,15 +3,31 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomBytes,createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
+import {activity} from './progress.mjs';
 import {root,read,config,files,random,ensure,Halt} from './core.mjs';
 const cli=join(root,'cloud','cli');
 const wrangler=join(cli,'node_modules','wrangler','bin','wrangler.js');
 const cleanEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^((CLOUDFLARE|CF|WRANGLER|JABBITY)_|NODE_OPTIONS$)/i.test(k)));
+function stopChild(child){
+  if(!child?.pid||child.exitCode!==null)return;
+  if(process.platform==='win32'){
+    try{
+      const task=spawn(join(process.env.SystemRoot,'System32','taskkill.exe'),['/T','/F','/PID',String(child.pid)],{stdio:'ignore',windowsHide:true});
+      task.on('error',()=>child.kill('SIGKILL'));
+    }catch{child.kill('SIGKILL');}
+  }else{
+    try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
+  }
+  child.stdout?.destroy();child.stderr?.destroy();child.unref();
+}
 function run(command,args,cwd,code,{secret,auth,inherit=false,timeout=300000}={}){
-  return new Promise((resolve,reject)=>{
-    const env={...cleanEnv(),WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',WRANGLER_LOG:'error',WRANGLER_LOG_SANITIZE:'true',CI:'true',NO_COLOR:'1'};
-    if(auth){env.CLOUDFLARE_ACCOUNT_ID=auth.account;env.CLOUDFLARE_API_TOKEN=auth.token;}
-    const child=spawn(command,args,{cwd,env,windowsHide:true,timeout,stdio:[secret?'pipe':'ignore',inherit?'inherit':'pipe',inherit?'inherit':'pipe']});
+  const env={...cleanEnv(),WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',WRANGLER_LOG:'error',WRANGLER_LOG_SANITIZE:'true',CI:'true',NO_COLOR:'1'};
+  let child;
+  if(auth){env.CLOUDFLARE_ACCOUNT_ID=auth.account;env.CLOUDFLARE_API_TOKEN=auth.token;}
+  if(code==='TEST')env.JABBITY_CLI_TESTS='1';
+  const task=code==='LOCAL'?(args.includes('--dry-run')?'BUNDLE':'LOCALSQL'):code;
+  const execute=()=>new Promise((resolve,reject)=>{
+    child=spawn(command,args,{cwd,env,windowsHide:true,detached:process.platform!=='win32',stdio:[secret?'pipe':'ignore',inherit?'inherit':'pipe',inherit?'inherit':'pipe']});
     let tail='';
     const append=chunk=>{tail=(tail+chunk.toString()).slice(-16384);};
     child.stdout?.on('data',append);child.stderr?.on('data',append);
@@ -23,6 +39,18 @@ function run(command,args,cwd,code,{secret,auth,inherit=false,timeout=300000}={}
     });
     if(secret){child.stdin.on('error',()=>{});child.stdin.end(secret+'\n');}
   });
+  // Live commands already have a progress display in the operator flow.
+  if(auth)return executeWithTimeout(execute,timeout,()=>stopChild(child));
+  return activity(task,timeout,execute,{onTimeout:()=>stopChild(child)});
+}
+async function executeWithTimeout(work,ms,stop){
+  let id;
+  try{return await Promise.race([work(),new Promise((_,reject)=>{
+    id=setTimeout(()=>{reject(new Halt('TIMEOUT'));stop();},ms);
+  })]);}finally{clearTimeout(id);}
+}
+export function safetyTests(verbose=false){
+  return run(process.execPath,['--test','cloud/cli/manager.test.mjs'],root,'CLI',{inherit:verbose,timeout:45000});
 }
 async function install(cwd){
   const args=['ci','--ignore-scripts','--no-fund','--no-audit'];
@@ -40,6 +68,7 @@ export async function dependencies(ui,app){
     const missing=Object.keys(list).some(name=>{
       try{return JSON.parse(fs.readFileSync(join(cwd,'node_modules',name,'package.json'),'utf8')).version!==lock.packages['node_modules/'+name].version;}catch{return true;}
     });
+    ui.say('  '+(cwd===cli?'Cloudflare tools':'App dependencies')+(missing?' need installation.':' are installed.'));
     if(missing){
       await ui.confirm('Install locked '+(cwd===cli?'Cloudflare':'app')+' dependencies from npm? This recreates the corresponding node_modules folder.','INSTALL');
       ui.say('Installing pinned packages. This can take a few minutes.');
@@ -54,12 +83,13 @@ export async function appChecks(ui){
   await run(process.execPath,['tools/build.mjs'],root,'BUILD',{inherit:true});
   ensure(before===read('sw.js'),'BUILD');
   const {chromium,webkit}=await import('playwright');
+  ui.say('Checking Chromium and WebKit browser installations...');
   if(!fs.existsSync(process.env.CHROMIUM_PATH||chromium.executablePath())||!fs.existsSync(webkit.executablePath())){
     await ui.confirm('Download missing Chromium and WebKit engines for the app tests? Allow disk space and network access.','INSTALL');
-    await run(process.execPath,['node_modules/playwright/cli.js','install','chromium','webkit'],root,'BROWSERS',{timeout:900000,inherit:true});
+    await run(process.execPath,['node_modules/playwright/cli.js','install','chromium','webkit'],root,'BROWSERS',{timeout:600000,inherit:true});
   }
   ui.say('Running the app test suite. Browser tests can take several minutes.');
-  await run(process.execPath,['tools/tests.mjs'],root,'TEST',{timeout:2700000,inherit:true});
+  await run(process.execPath,['tools/tests.mjs'],root,'TEST',{timeout:1800000,inherit:true});
 }
 export function workspace(t,id){
   const folder=fs.mkdtempSync(join(tmpdir(),'jabbity-cf-'));
@@ -111,6 +141,7 @@ export async function rehearse(t,ui){
     ui.say('Applying migrations to disposable local D1 and checking the Worker bundle.');
     await work.wr(['d1','migrations','apply','DB','--local','--force'],'LOCAL');
     await work.wr(['deploy','--dry-run'],'LOCAL');
+    await activity('SIM',90000,async()=>{
     const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');
     const pilot=random();
     runtime=new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,workers:[{
@@ -125,7 +156,8 @@ export async function rehearse(t,ui){
       for(const row of staging.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all())await db.prepare(row.sql).run();
     }finally{staging.close();}
     await smoke(requestFor('http://127.0.0.1',(url,opts)=>runtime.dispatchFetch(url,opts)),t,pilot);
+    });
     ui.say('PASS  Local D1, Worker dry run, permissions, message delivery, backup and cleanup.');
   }catch(e){throw e instanceof Halt?e:new Halt('LOCAL');}
-  finally{try{await runtime?.dispose().catch(()=>{});}finally{work.close();}}
+  finally{try{if(runtime)await executeWithTimeout(()=>runtime.dispose(),10000,()=>{});}finally{work.close();}}
 }
