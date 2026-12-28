@@ -72,27 +72,49 @@
     const a=node('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return true;
   }
   window.vaultDownload=async()=>download(V.archive());
-  function createAccount(){
-    start('New account',createAccount);
+  const offlinePreview=location.hostname==='127.0.0.1'&&location.port==='48763';
+  function createAccount(online=false){
+    const again=()=>createAccount(online);
+    start(online?'New connected account':'New offline account',again);
+    let settings;
+    if(online){
+      const cloud=section('Cloudflare connection',note('Use the pilot key for this service. Never enter your Cloudflare password or administrator token. This checks access with a random inbox. Only shared changes sync while unlocked. Backups are separate.'));
+      settings=environment(cloud);
+      cloud.append(btn('Use offline instead',()=>createAccount(false)));
+    }
     const s=section('Local owner',note('Each account has its own key. An owner can open every person in this account. Use a separate account and an explicit grant for another user.'));
     const name=input(s,'Your display name');
     const copy=toggle(s,'Copy this local log');
     s.append(note('Copy leaves the original readable log in place. Switching changes the active local alerts and widget. Return to the original log to resume its reminders. Use sample data for this pilot.','caution'),
-      btn('Prepare private key',()=>{
+      btn('Prepare private key',async()=>{
+        const before=screen;
         const data=V.fresh(required(name)),logs={};
+        if(online){
+          const cfg=settings();
+          if(!/^[!-~]{32,160}$/.test(cfg.pilot||''))throw Error('Enter the 32 to 160 character pilot key saved during setup.');
+          message('Checking the selected Cloudflare service...');
+          let reply;
+          try{reply=await X.call('pull',{secret:data.read},cfg);}
+          catch{if(panel.open&&screen===before)message('Could not verify pilot access. Check the service, key and connection or choose offline. No account was created.');return;}
+          if(!panel.open||screen!==before)return;
+          if(!Array.isArray(reply?.packets))throw Error('Unexpected relay response. No account was created.');
+          Object.assign(data,cfg,{online:true});
+        }
         if(copy()){
           if(storeRefused()||storageWarned||!storeCurrent())throw Error('Check the local log first.');
           const src=JSON.parse(JSON.stringify(state));
           src.settings=portableSettings(src.settings);src.settings.autoBackupOn=false;
           logs[data.owner]=JSON.stringify(src);
         }
-        handKey('Create account',k=>{V.create(k,data,logs);V.enter(k);},createAccount);
+        handKey('Create account',k=>{V.create(k,data,logs);V.enter(k);},again);
       },'primary'));
   }
   function home(){
     start(db?who.name:'People & sharing',home,null);
     if(!db){
-      const a=section('On this device',note('Your original log is open. Private accounts are separate. Cloud access starts off.'),btn('Create private account',createAccount,'primary'));
+      if(!offlinePreview)section('Connected account',note('Use the Jabbity Cloudflare service for encrypted sharing. Your original log stays here. Reminders run on this device.'),btn('Create connected account',()=>createAccount(true),'primary'));
+      const a=section('Offline',note(offlinePreview?'This local preview has no connection to Cloudflare. Save an encrypted copy before changing browsers.':'Use this device only. Connect later in Connection settings.'),btn('Create offline account',()=>createAccount(false),offlinePreview?'primary':''));
+
       if(V.failed)a.append(note('The private account could not open. Your original log is still active.','caution'));
       const s=section('Open a private account');
       s.append(note('Unlocking replaces the active phone reminders and widget. A cold start returns to the original log. Keep a separate reminder method while testing.','caution'));

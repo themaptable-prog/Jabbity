@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {join} from 'node:path';
 import {activity,observe,lastTask,names} from "./progress.mjs";
 import {Cloud} from './provider.mjs';
-import {safetyTests,appChecks,rehearse,dependencies} from './tools.mjs';
+import {browserCredential,safetyTests,appChecks,rehearse,dependencies} from './tools.mjs';
 import {operate} from './operations.mjs';
 import {root,zone,target,utc,release,revision,privateDir,records,safeReport,saveFile,random,ensure,Halt,stages} from './core.mjs';
 
@@ -33,7 +33,7 @@ async function pipeAnswer(text,hidden){
   return answer.value.trim();
 }
 const dir=privateDir();
-let [mode='menu',env='stage']=process.argv.slice(2);
+let [mode='menu',env='stage',auth='browser']=process.argv.slice(2);
 let stepNo=0;
 const writes=[];
 function step(n){stepNo=n;progress();say('\n-- '+stages[n]+' --');}
@@ -80,8 +80,7 @@ async function pilot(t,fresh){
   ensure(value,'STOP');ensure(/^[!-~]{32,160}$/.test(value),'KEY');return value;
 }
 const ui={say,confirm,pilot};
-async function credential(){
-  step(2);
+async function tokenPrompt(){
   say('Sign in to the Cloudflare account that owns '+zone+'. Open the token page in your browser.');
   say('https://dash.cloudflare.com/profile/api-tokens');
   say('Use a scoped API token. To create one, choose Create Token > Create Custom Token.');
@@ -97,6 +96,38 @@ async function credential(){
     if(/^[a-zA-Z0-9._~-]{30,512}$/.test(token))return token;
     say('Expected a single API token of at least 30 characters without spaces. Check the copied value.');
   }
+}
+async function online(t,db){
+  step(2);
+  ensure(['browser','token','refresh'].includes(auth),'INPUT');
+  if(auth==='token')return new Cloud(t,await tokenPrompt());
+  await dependencies(ui,false);
+  let cf;
+  try{
+    const token=await browserCredential(ui,auth==='refresh');
+    cf=new Cloud(t,token);
+    const info=await activity('CONNECT',60000,()=>cf.connect());
+    ensure((!db.account||db.account===info.account)&&(!db.zone||db.zone===info.zone),'ZONE');
+  }catch(err){
+    if(!['AUTH','LOGIN','ZONE','TIMEOUT'].includes(err.code))throw err;
+    say('Cloudflare sign-in could not verify the account for '+zone+'. No deployment was attempted. Restart with -Auth Refresh to switch accounts.');
+    await confirm('Alternatively, use a scoped API token for this run.','TOKEN');
+    return new Cloud(t,await tokenPrompt());
+  }
+  const records='/zones/'+cf.zone+'/dns_records';
+  try{await activity('DNS',45000,()=>cf.api(records+'?per_page=5'));}
+  catch(e){
+    if(e.code!=='AUTH')throw e;
+    say('Signed in, but Cloudflare did not grant DNS read access. This is required to check conflicts with your other services.');
+    say('https://dash.cloudflare.com/profile/api-tokens');
+    say('Create a short-lived custom token with Zone > DNS > Read, limited to themaptable.com. Jabbity uses this token only to read DNS for this run.');
+    const key=await ask('Paste the DNS read token only (hidden). Enter stops before deployment',true);
+    ensure(key,'STOP');ensure(/^[a-zA-Z0-9._~-]{30,512}$/.test(key),'AUTH');
+    cf.dnsReader=new Cloud(t,key);
+    await activity('DNS',45000,()=>cf.dnsReader.api(records+'?per_page=5'));
+  }
+  say('Cloudflare account and DNS access verified.');
+  return cf;
 }
 async function menu(){
   say('1  Inspect account, hostname and existing resources (read only)');
@@ -122,14 +153,14 @@ function finish(error){
   const result=!error?'PASSED':error.code==='STOP'?'STOPPED':error.code==='PENDING'?'PAUSED':'REVIEW';
   const task=lastTask();
   let text=safeReport(env,mode,stepNo,result,error,writes);
-  if(task)text+='Last task '+names[task.kind]+' ('+task.elapsed+'s of '+task.max+'s)\n';
+  if(error&&task)text+='Last task '+names[task.kind]+' ('+task.elapsed+'s of '+task.max+'s)\n';
   if(error&&result==='REVIEW')say('\nSTOP - review before retrying. Paste only this block into the Jabbity chat.');
   say('\n----- COPY FOR CHAT -----\n'+text+'----- END REPORT -----');
   try{
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
     saveFile(reportPath(),text);say('Safe copy saved locally at '+reportPath());
   }catch{say('No file was written. Copy the report above.');}
-  if(result==='PAUSED')say('Resume with option 3, Verify, when the manual checks are complete.');
+  if(result==='PAUSED')say('Resume with -Mode Verify, when the manual checks are complete.');
   if(mode==='update'&&result==='PASSED')say('Pilot checks completed for '+env+'. The other environment was left unchanged.');
   if(error&&result==='REVIEW')say('Do not send logs, private state, keys or dashboard screenshots. This tool sends nothing to chat.');
   if(error)process.exitCode=result==='PAUSED'?3:result==='STOPPED'?2:1;
@@ -180,7 +211,7 @@ async function main(){
   try{fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600});}
   catch{throw new Halt('STATE');}
   tracking=true;progress();
-  say('Progress is saved while you work. In a second PowerShell window use .\\Jabbity-Cloudflare.ps1 -Mode Status -Target '+env);
+  say('Progress is saved while you work. In a second PowerShell window run this installer with -Mode Status -Target '+env);
   const unlock=()=>{
     tracking=false;
     try{if(fs.readFileSync(lock,'utf8')===String(process.pid)){
@@ -194,17 +225,17 @@ async function main(){
       await safetyTests();
       say('PASS  CLI safety tests.');
       say('No Cloudflare credentials are needed for the local checks.');
-      if(mode==='local'||db.preflight!==revision)await appChecks(ui);
+      if(mode==='update'&&env==='stage')say('Staging runs the relay checks. Use Local for the complete app suite. Production requires the full suite.');
+      else if(mode==='local'||db.preflight!==revision)await appChecks(ui);
       else say('App tests previously passed for this source. Choose Local to repeat all tests.');
       await rehearse(t,ui);
-      db.preflight=revision;
+      if(mode==='local'||env==='production')db.preflight=revision;
       if(db.revision!==revision){db.progress={};db.revision=revision;}
       db.progress[2]=utc();record.save();
       if(mode==='local'){step(13);finish();return;}
     }
     if(mode==='rollback')await dependencies(ui,false);
-    const token=await credential();
-    const cf=new Cloud(t,token);
+    const cf=await online(t,db);
     const tasks={connect:['CONNECT',60000],inventory:['INSPECT',180000],create:['CREATE',40000],
       bookmark:['BOOKMARK',40000],migrate:['MIGRATE',310000],deploy:['DEPLOY',310000],key:['SECRET',310000],
       rollback:['ROLLBACK',310000],ready:['HEALTH',210000],checkKey:['KEY',30000],verify:['SMOKE',300000]};

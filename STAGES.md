@@ -1,6 +1,6 @@
-# Jabbity v2026.12.28.2 · Combined pilot
+# Jabbity v2026.12.28.3 · Combined pilot
 
-**Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. Private accounts and the Cloudflare pilot require separate opt-in. This is a development build for synthetic-data testing.
+**Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. People & sharing offers connected accounts first. Offline accounts remain available. Existing logs stay local until you deliberately copy or share data. This is a development build for synthetic-data testing.
 
 **Next** — Test the ordinary log on a spare device or browser, then create disposable private accounts. Follow CLOUDFLARE.md to set up staging. Keep a separate reliable reminder method. Only the active profile owns the local notification queue and widget. Switching can replace pending and delivered alerts. A cold launch returns to the ordinary log. Do not use the pilot as the sole record of medication.
 
@@ -23,7 +23,7 @@
 
 ## How to test without changing the original log
 
-1. Use a separate browser profile or spare device first. Select **Settings → Data → People & sharing**. On smaller screens Settings uses a category dropdown. **Create private account** with **Copy this local log** off. Save the 43-character key separately, confirm it, then create an example group. The original local log stays readable in its previous location even if you choose to copy it.
+1. Use a separate browser profile or spare device first. Select **Settings → Data → People & sharing**. On smaller screens Settings uses a category dropdown. **Create offline account** with **Copy this local log** off. Save the 43-character key separately, confirm it, then create an example group. The original local log stays readable in its previous location even if you choose to copy it.
 2. Use the active person's name to reach **People & families**. Create a protected child, add family memberships and switch. Check marker, history and reminder counts and the widget. An owner-controlled profile is a way to organise data. For a child using their own device, create a separate account and grant access only to their records. Never give out the owner's key.
 3. In **Encrypted backups** save an account file. Use **Export only [name]** for an independent, single-person file and a fresh key. The file omits other profiles, account contacts, family membership and shared views. Check names in the person's own notes before forwarding. Free text is copied as written. Store the key separately. Test **Restore encrypted copy** into a new account with a new key. Verify original counts, schedules and pending placements. A wrong key or modified file must fail. Keep backups outside the repository.
 4. Once the PowerShell launcher confirms synthetic verification, open **Connection settings** in each test account. Choose Staging, enter the shared pilot key and enable foreground sync. Use different account keys on each device. Confirm the default is quiet. For cloud recovery also save the secret locator from **Encrypted backups**. Recovery requires that locator, the pilot key, correct environment and original account key.
@@ -46,7 +46,7 @@
 1. Use the existing signed app's **Settings → Data → Back up to a file** if possible. Store the file privately. It contains readable data. Do not put it in GitHub. Record your current marker and event counts.
 2. Start with an up-to-date copy of main. The source baseline was v2026.12.23.5. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
 3. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml and select **Run workflow** on main. A push alone does not publish an APK.
-4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2026.12.28.2. Use the app's update check or install Jabbity-Release-v2026.12.28.2.apk over the current signed release. Keep the old app installed. Do not use a preview package.
+4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2026.12.28.3. Use the app's update check or install Jabbity-Release-v2026.12.28.3.apk over the current signed release. Keep the old app installed. Do not use a preview package.
 5. Verify the version, counts, For review items, future times and phone alerts. The log migrates to schema 16, which reads schemas 12–16. Earlier apps cannot read schema 16. Keep your older export. If there is too little device storage for the migration safety copy, a migrated log can open read-only. Free space and reopen the app.
 
 ## Test the recording decisions

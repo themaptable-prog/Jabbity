@@ -88,7 +88,7 @@ export class Cloud {
   }
   async inventory(){
     const t=this.t;
-    const dns=await this.all('/zones/'+this.zone+'/dns_records');
+    const dns=await (this.dnsReader||this).all('/zones/'+this.zone+'/dns_records');
     const routes=await this.all('/zones/'+this.zone+'/workers/routes');
     const domains=await this.all(this.ac+'/workers/domains');
     const scripts=await this.all(this.ac+'/workers/scripts');

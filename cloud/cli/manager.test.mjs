@@ -183,3 +183,123 @@ test('unrecognised task names are rejected before printing or starting work',asy
   await assert.rejects(activity('private token',50,mark,{log:mark}),code('UNEXPECTED'));
   assert.equal(called,false);
 });
+
+import {parseLogin,loginUrl} from './tools.mjs';
+test('sign-in only accepts OAuth JSON, never a different account credential',()=>{
+  const token=random();
+  assert.equal(parseLogin(JSON.stringify({type:'oauth',token})),token);
+  for(const raw of ['no login',JSON.stringify({type:'api_token',token}),JSON.stringify({type:'oauth',token:'short'})])
+    assert.throws(()=>parseLogin(raw),code('LOGIN'));
+});
+test('the copyable sign-in address is limited to the Cloudflare browser callback',()=>{
+  const url='https://dash.cloudflare.com/oauth2/auth?response_type=code&state=sample&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&code_challenge=sample';
+  assert.equal(loginUrl('Open '+url+'\n'),url);
+  for(const bad of [url.replace('dash.cloudflare.com','example.org'),url.replace('localhost','evil.example'),url+'&access_token=secret'])
+    assert.equal(loginUrl(bad),null);
+});
+test('additional DNS access never grants Worker or D1 access',async()=>{
+  const seen=[];
+  const request=async(url,opts)=>{
+    const dns=url.includes('/dns_records');
+    assert.equal(opts.headers.Authorization,dns?'Bearer dns-only':'Bearer session');
+    seen.push(dns);
+    return Response.json({success:true,result:[]});
+  };
+  const primary=new Cloud(stage,'session',request);
+  primary.ac='/accounts/'+a;primary.zone=z;
+  primary.dnsReader=new Cloud(stage,'dns-only',request);
+  await primary.inventory();
+  assert.deepEqual(seen,[true,false,false,false,false]);
+});
+
+function auto(x,staging){
+ const ui={...x.ui,confirm:()=>{throw new Error('Unexpected manual prompt');}};
+ return operate({...x.args,ui,mode:'update',automation:{staging}});
+}
+test('automatic installation verifies staging before production without inventing manual checks',async()=>{
+ const x=fixture(),y=fixture(prod);
+ const receipt=await auto(x);
+ assert.equal(x.record.data.automatedCheck.version,x.state.version);
+ assert.equal(x.record.data.signoff,undefined);
+ assert.equal(x.record.data.progress[7],undefined);
+ assert.equal(x.record.data.progress[8],undefined);
+ y.args.other=x.record.data;
+ await assert.rejects(auto(y),code('GATE'));
+ await assert.rejects(auto(y,{...receipt}),code('GATE'));
+ assert.deepEqual(y.calls,[]);
+ await auto(y,receipt);
+ assert.deepEqual(y.calls,['create','bookmark','migrate','deploy','key','verify']);
+ assert.equal(y.record.data.signoff,undefined);
+ y.calls.length=0;
+ await auto(y,receipt);
+ assert.deepEqual(y.calls,['verify']);
+});
+test('automatic deployment stops before claiming an existing D1 or unfamiliar Worker',async()=>{
+ const x=fixture();
+ x.state.db=randomUUID();
+ await assert.rejects(auto(x),code('OWNERSHIP'));
+ assert.deepEqual(x.calls,[]);
+ const y=fixture();
+ await auto(y);
+ y.calls.length=0;y.state.version=randomUUID();
+ await assert.rejects(auto(y),code('OWNERSHIP'));
+ assert.deepEqual(y.calls,[]);
+});
+test('failed staging health never records automatic or manual approval',async()=>{
+ const x=fixture();x.cf.verify=async()=>{throw new Halt('SMOKE');};
+ await assert.rejects(auto(x),code('SMOKE'));
+ assert.equal(x.record.data.automatedCheck,undefined);
+ assert.equal(x.record.data.signoff,undefined);
+});
+test('a changed stored pilot key cannot replace a live key on rerun',async()=>{
+ const x=fixture();await auto(x);
+ x.calls.length=0;x.ui.pilot=async()=>random();
+ await assert.rejects(auto(x),code('KEY'));
+ assert.deepEqual(x.calls,[]);
+});
+
+// Run the actual Worker on a disposable SQLite database with no npm app dependencies.
+import {DatabaseSync} from 'node:sqlite';
+import worker,{digest as mailboxDigest} from '../worker.mjs';
+import {read} from './core.mjs';
+import {requestFor,smoke} from './tools.mjs';
+function sandboxRelay(t){
+ const db=new DatabaseSync(':memory:');
+ for(const file of files)db.exec(read('cloud/migrations/'+file));
+ const env={ENVIRONMENT:t.env,WEB_ORIGIN:t.origin,PILOT_KEY:random(),DB:{
+  prepare(sql){const q=db.prepare(sql);return {bind(...a){return {
+    first:()=>q.get(...a),run:()=>({meta:q.run(...a)}),all:()=>({results:q.all(...a)})
+  };}};}
+ }};
+ const send=(url,init)=>worker.fetch(new Request(url,init),env);
+ return {db,env,request:requestFor('https://service.invalid',send)};
+}
+for(const t of [stage,prod])test(t.env+' relay handles delivery, backup and removal without a browser',async()=>{
+ const {db,env,request}=sandboxRelay(t);
+ try{
+  await smoke(request,t,env.PILOT_KEY);
+  for(const table of ['packets','snapshots'])assert.equal(db.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
+ }finally{db.close();}
+});
+test('conflicting duplicates are rejected and scheduled cleanup preserves current packets',async()=>{
+ const {db,env,request}=sandboxRelay(stage);
+ try{
+  const secret=random(),box=await mailboxDigest('mail:'+secret);
+  const packet={id:random().slice(0,24),box,body:random()+random()};
+  const send=(path,data)=>request(path,data,env.PILOT_KEY,stage.origin);
+  assert.equal((await send('send',packet)).status,200);
+  assert.equal((await send('send',{...packet,body:random()+random()})).status,409);
+  const second={...packet,id:random().slice(0,24)};
+  assert.equal((await send('send',second)).status,200);
+  db.prepare('UPDATE packets SET expires=0 WHERE id=?').run(packet.id);
+  await worker.scheduled({},env);
+  assert.deepEqual((await (await send('pull',{secret})).json()).packets.map(p=>p.id),[second.id]);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM packets').get().n,1);
+ }finally{db.close();}
+});
+test('automatic relay setup never schedules the application browser suite',()=>{
+ const src=read('cloud/cli/auto.mjs');
+ assert.doesNotMatch(src,/prepareBrowsers|appChecks|autoTests|import\(['"]playwright/);
+ assert.match(src,/await dependencies\(ui,false\)/);
+ assert.match(src,/await rehearse\(target\(e\),ui\)/);
+});

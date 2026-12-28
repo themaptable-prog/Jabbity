@@ -1,7 +1,7 @@
 // Only fixed task labels and counts enter the shareable progress record.
 import {Halt} from './core.mjs';
 export const names=Object.freeze({
- CLI:'CLI safety tests',TOOLS:'Installing dependencies',BUILD:'Building the web app',BROWSERS:'Downloading test browsers',
+ PROFILE:'Checking saved Cloudflare login',LOGIN:'Waiting for browser approval',DNS:'Checking DNS read access',CLI:'CLI safety tests',TOOLS:'Installing dependencies',BUILD:'Building the web app',BROWSERS:'Downloading test browsers',
  TEST:'Application tests',LOCALSQL:'Local database migrations',BUNDLE:'Worker dry run',SIM:'Local Worker checks',
  CONNECT:'Finding the Cloudflare account',INSPECT:'Checking Cloudflare resources',CREATE:'Creating D1',
  BOOKMARK:'Saving a D1 recovery point',MIGRATE:'Applying migrations',DEPLOY:'Deploying the Worker',
@@ -32,6 +32,7 @@ export async function activity(kind,limit,work,{onTimeout,interval=5000,log=cons
     });
     pulse=setInterval(update,interval);
     const result=await Promise.race([Promise.resolve().then(work),deadline]);
+    failed=null;
     log('  Done - '+label+' ('+seconds(Date.now()-start)+'s)');
     return result;
   }catch(err){

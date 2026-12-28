@@ -39,6 +39,14 @@ export function config(t,id){
   return src;
 }
 export const issues={
+ OWNERSHIP:'An existing resource lacks a matching local ownership record. No automatic adoption. Verify the account, database and Worker owner.',
+ STORAGE:'Could not protect or read a key under the current Windows account. Use the original Windows profile and check its saved key files.',
+ DNSREAD:'DNS read access was denied. Use a zone-limited DNS Read token when prompted. Do not share it.',
+ LOCK:'Another installer is active or its process cannot be identified. Close it before retrying.',
+ ENGINE:'A test browser could not be installed or started. See the specific browser diagnostic.',
+ GATE:'Automated staging verification did not match the current release and active service. Production was stopped.',
+
+ LOGIN:'Browser login was not completed. Check the local callback port 8976, then retry with -Auth Refresh or use -Auth Token.',
  TIMEOUT:'The task exceeded its time limit. Check the last task below. Inspect the live service before retrying a remote change.',
  STOP:'Stopped at your request. Resume with the same option. Completed remote steps remain in place.',
  TARGET:'Select stage or production.',
@@ -50,7 +58,7 @@ export const issues={
  TEST:'Application tests failed. Run npm test from the project root and check the first failure locally.',
  BROWSERS:'Playwright could not install its browsers. Check available space, network access and OS support.',
  LOCAL:'Local Worker, D1 or dry-run verification failed. Check Wrangler and workerd support on this computer.',
- AUTH:'Cloudflare rejected the API token or denied access. Verify the selected account and token permissions locally. Use the token from the dashboard, never the global API key.',
+ AUTH:'Cloudflare denied access. Verify the account and permissions, retry with -Auth Refresh or use -Auth Token. Never use your global API key.',
  NETWORK:'A Cloudflare request failed. Check connectivity and the HTTP status, then inspect the live resources again before retrying.',
  ZONE:'Expected one active zone on the intended account. Check domain ownership, account selection and access.',
  PAGES:'Cloudflare returned an incomplete resource list. Review pagination before proceeding.',

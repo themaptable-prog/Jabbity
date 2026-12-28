@@ -11,15 +11,22 @@ export function verifyState(t,s,db,other,configRoot=root){
   const path=join(configRoot,'cloud','wrangler.'+t.env+'.toml');
   if(fs.existsSync(path))ensure(s.db&&read(path).replaceAll('\r','').trim()===config(t,s.db).trim(),'CONFIG');
 }
-export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=root}){
+export function owned(db,s){
+  ensure(!s.db||(db.id===s.db&&db.account&&db.zone),'OWNERSHIP');
+  ensure(!s.worker||(db.active&&db.active===s.version&&db.keyHash&&s.hasKey&&s.routed),'OWNERSHIP');
+  ensure(!db.active||s.worker,'WORKER');
+}
+export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=root,automation=null}){
+  if(automation)ensure(mode==='update','INPUT');
   const db=record.data,save=()=>record.save();
   const action=async(name,f)=>{writes.push(name);return f();};
   const mark=n=>{db.progress[n]=utc();save();};
   const {account,zone:zoneId}=await cf.connect();
   ensure((!db.account||db.account===account)&&(!db.zone||db.zone===zoneId),'ZONE');
   if(mode==='update'&&t.env==='production'){
-    ensure(other.account===account&&other.zone===zoneId&&other.signoff?.revision===revision&&
-      other.signoff?.version===other.active&&other.active,'STAGE');
+    const proof=automation?automation.staging:other.signoff;
+    ensure(other.account===account&&other.zone===zoneId&&proof?.revision===revision&&
+      proof?.version===other.active&&other.active&&(!automation||proof===other.automatedCheck),automation?'GATE':'STAGE');
   }
   ui.say('Active zone '+zone+'  /  account ending '+account.slice(-6)+'. Compare this suffix with the account in Cloudflare.');
   step(3);
@@ -29,6 +36,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
     return s;
   };
   let s=await scan();
+  if(automation)owned(db,s);
   const initial=s.baseline;
   ui.say('Worker '+t.worker+'  '+(s.worker?'found':'new')+'  /  '+t.api+'  '+(s.routed?'linked':'unlinked'));
   ui.say('Database '+t.db+'  '+(s.db?'found, ending '+s.db.slice(-6):'new')+'  /  '+s.applied.length+' of '+files.length+' migrations present.');
@@ -62,7 +70,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
       ensure(prior?.pending&&prior.revision===revision&&prior.db===s.db,'CONCURRENT');
       await ui.confirm('A previous deployment stopped midway. Check the current version in Cloudflare before resuming.','RESUME '+t.env);
     }
-    if(t.env==='production')await ui.confirm('Confirm independent security review, staging device tests and production approval.','APPROVED');
+    if(!automation&&t.env==='production')await ui.confirm('Confirm independent security review, staging device tests and production approval.','APPROVED');
   }else if(mode!=='rollback'){
     ui.say(caughtUp?'Same release already deployed. No deployment or migration will run.':'Verify the existing service without deploying.');
     ui.say('Verification sends random test data and deletes it again.');
@@ -70,20 +78,21 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   if(mode==='verify'&&db.active&&s.version!==db.active)throw new Halt('CONCURRENT');
   if(!change&&mode!=='rollback'&&!db.active)await ui.confirm('Check the existing Jabbity domain and service owner in the dashboard.','VERIFY '+t.env);
   const key=await ui.pilot(t,!s.hasKey);
-  ensure(key!==cf.token,'KEY');
+  ensure(key!==cf.token&&key!==cf.dnsReader?.token,'KEY');
   const keyHash=digest('Jabbity pilot '+key);
   ensure(keyHash!==other.keyHash,'KEY');
+  if(automation)ensure(!db.keyHash||keyHash===db.keyHash,'KEY');
   if(s.hasKey){
     ensure(s.routed,'HOST');
     await cf.ready();await cf.checkKey(key);
   }
-  await ui.confirm('Confirm the account suffix, target and plan above. Empty input stops safely.',
+  if(!automation)await ui.confirm('Confirm the account suffix, target and plan above. Empty input stops safely.',
     (mode==='rollback'?'ROLLBACK':change?'DEPLOY':'TEST')+' '+t.env);
   ensure(identity(await scan())===identity(s),'CONCURRENT');
   if(db.revision!==revision){db.progress={};db.revision=revision;}
   Object.assign(db,{account,zone:zoneId,keyHash});mark(1);
   if(mode==='update')mark(2);
-  if(change||mode==='rollback'){delete db.signoff;for(const n of [3,4,5,6,7,8])delete db.progress[n];save();}
+  if(change||mode==='rollback'){delete db.signoff;delete db.automatedCheck;for(const n of [3,4,5,6,7,8])delete db.progress[n];save();}
   if(change&&!s.db){
     step(5);
     db.id=await action('create D1',()=>cf.create());save();
@@ -132,6 +141,13 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   ui.say('PASS  HTTPS, environment, origin restrictions, authentication, duplicate delivery, mailbox isolation and snapshot cleanup.');
   ui.say('PASS  No unexpected DNS, route or unrelated Worker changes detected during this run.');
   if(mode==='rollback'){ui.say('Worker rollback verified. Recheck devices and any pending activity.');return;}
+  if(automation){
+    ensure(db.release===revision&&identity(await scan())===identity(live),'CONCURRENT');
+    // This is a service check only. Manual phone and policy sign-offs stay separate.
+    db.automatedCheck={revision,version:live.version,time:utc()};
+    save();
+    return db.automatedCheck;
+  }
   step(10);
   if(db.release!==revision){
     ui.say('This remote Worker was not deployed from this local revision. Update it before release sign-off.');
@@ -139,7 +155,9 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   }
   if(db.signoff?.version===live.version&&db.signoff?.revision===revision){ui.say('Device sign-off already recorded for this release.');return;}
   ui.say('API verified at https://'+t.api+'/v1/health');
-  ui.say('Use the saved '+t.env+' pilot key in People & sharing > Connection settings. Follow STAGES.md with disposable data.');
+  ui.say('In the updated app open Settings > Data > People & sharing > Create connected account. Choose '+t.env+' and enter the pilot key. For an existing account use Connection settings. Use sample data.');
+  ui.say('The API is ready for device tests. This does not install a phone update. Run the standalone installer with -Mode Export for the updated app source.');
+  ui.say('Read the device checklist in STAGES.md in the printed source folder. Press Enter to pause here and use -Mode Verify later.');
   ui.say('Verify two devices, offline duplicate handling, stale alarms, revocation, encrypted restore and a cold start.');
   await ui.confirm('After the phone tests pass, record the result. Enter stops here. Resume later with Verify.','DEVICES PASS','PENDING');
   mark(7);

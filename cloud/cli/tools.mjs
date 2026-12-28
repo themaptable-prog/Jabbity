@@ -21,7 +21,7 @@ function stopChild(child){
   child.stdout?.destroy();child.stderr?.destroy();child.unref();
 }
 function run(command,args,cwd,code,{secret,auth,inherit=false,timeout=300000}={}){
-  const env={...cleanEnv(),WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',WRANGLER_LOG:'error',WRANGLER_LOG_SANITIZE:'true',CI:'true',NO_COLOR:'1'};
+  const env={...cleanEnv(),WRANGLER_WRITE_LOGS:'false',WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',WRANGLER_LOG:'error',WRANGLER_LOG_SANITIZE:'true',CI:'true',NO_COLOR:'1'};
   let child;
   if(auth){env.CLOUDFLARE_ACCOUNT_ID=auth.account;env.CLOUDFLARE_API_TOKEN=auth.token;}
   if(code==='TEST')env.JABBITY_CLI_TESTS='1';
@@ -35,7 +35,12 @@ function run(command,args,cwd,code,{secret,auth,inherit=false,timeout=300000}={}
     child.on('close',exit=>{
       if(exit===0){resolve();return;}
       const numeric=tail.match(/\[code:\s*(\d+)\]/i)?.[1];
-      reject(new Halt(code,undefined,Number(numeric)));
+      const failure=new Halt(code,undefined,Number(numeric));
+      if(code==='TEST'){
+        const test=tail.match(/FAILED \[([0-9]{1,3}\/[0-9]{1,3})\] tests\/([a-z0-9-]+\.cjs) after/);
+        if(test&&fs.readdirSync(join(root,'tests')).includes(test[2]))failure.failedSuite=test[1]+' '+test[2];
+      }
+      reject(failure);
     });
     if(secret){child.stdin.on('error',()=>{});child.stdin.end(secret+'\n');}
   });
@@ -80,16 +85,17 @@ export async function appChecks(ui){
   await dependencies(ui,true);
   ui.say('Building the web and mobile assets and checking the offline cache.');
   const before=read('sw.js');
-  await run(process.execPath,['tools/build.mjs'],root,'BUILD',{inherit:true});
+  await run(process.execPath,['tools/build.mjs'],root,'BUILD',{inherit:!ui.quiet});
   ensure(before===read('sw.js'),'BUILD');
   const {chromium,webkit}=await import('playwright');
   ui.say('Checking Chromium and WebKit browser installations...');
   if(!fs.existsSync(process.env.CHROMIUM_PATH||chromium.executablePath())||!fs.existsSync(webkit.executablePath())){
+    if(ui.quiet)throw new Halt('ENGINE');
     await ui.confirm('Download missing Chromium and WebKit engines for the app tests? Allow disk space and network access.','INSTALL');
     await run(process.execPath,['node_modules/playwright/cli.js','install','chromium','webkit'],root,'BROWSERS',{timeout:600000,inherit:true});
   }
   ui.say('Running the app test suite. Browser tests can take several minutes.');
-  await run(process.execPath,['tools/tests.mjs'],root,'TEST',{timeout:1800000,inherit:true});
+  await run(process.execPath,['tools/tests.mjs'],root,'TEST',{timeout:1800000,inherit:!ui.quiet});
 }
 export function workspace(t,id){
   const folder=fs.mkdtempSync(join(tmpdir(),'jabbity-cf-'));
@@ -160,4 +166,64 @@ export async function rehearse(t,ui){
     ui.say('PASS  Local D1, Worker dry run, permissions, message delivery, backup and cleanup.');
   }catch(e){throw e instanceof Halt?e:new Halt('LOCAL');}
   finally{try{if(runtime)await executeWithTimeout(()=>runtime.dispose(),10000,()=>{});}finally{work.close();}}
+}
+
+// A dedicated profile keeps this browser session separate from other apps.
+// Token JSON is captured in memory and is never copied to the console or report.
+const profile='jabbity-themaptable';
+export function parseLogin(raw){
+  let response;
+  try{response=JSON.parse(raw);}catch{throw new Halt('LOGIN');}
+  ensure(response.type==='oauth'&&typeof response.token==='string'&&/^[!-~]{20,4096}$/.test(response.token),'LOGIN');
+  return response.token;
+}
+export function loginUrl(text){
+  const match=text.match(/https:\/\/dash\.cloudflare\.com\/oauth2\/auth\?[^\s\x1b]+/);
+  if(!match)return null;
+  try{
+    const u=new URL(match[0]);
+    if(u.searchParams.get('response_type')==='code'&&u.searchParams.has('state')&&
+      u.searchParams.get('redirect_uri')==='http://localhost:8976/oauth/callback'&&
+      u.searchParams.has('code_challenge')&&!u.searchParams.has('access_token'))return u.href;
+  }catch{}
+  return null;
+}
+export async function browserCredential(ui,refresh=false){
+  const tmp=fs.mkdtempSync(join(tmpdir(),'jabbity-oauth-'));
+  const exec=login=>{
+    let child,raw='',shown=false;
+    const args=login?['auth','create',profile,'--browser','--scopes','account:read','zone:read','workers_scripts:write','workers_routes:write','d1:write']:
+      ['auth','token','--profile',profile,'--json'];
+    return activity(login?'LOGIN':'PROFILE',login?165000:35000,()=>new Promise((resolve,reject)=>{
+      const env={...cleanEnv(),NO_COLOR:'1',WRANGLER_WRITE_LOGS:'false',WRANGLER_SEND_METRICS:'false',WRANGLER_HIDE_BANNER:'true',WRANGLER_LOG_SANITIZE:'true'};
+      delete env.CI;
+      child=spawn(process.execPath,[wrangler,...args],{cwd:tmp,env,windowsHide:true,detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']});
+      child.on('error',()=>reject(new Halt('LOGIN')));
+      child.stderr.resume();
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data',chunk=>{
+        raw=(raw+chunk).slice(-32768);
+        if(login&&!shown&&raw.includes('\n')){
+          const link=loginUrl(raw.slice(0,raw.lastIndexOf('\n')));
+          if(link){shown=true;ui.say('If your browser did not open, copy this one-time address into your own browser on this computer. Keep it private.');ui.say(link);}
+        }
+      });
+      child.on('close',code=>{
+        if(code!==0){resolve(null);return;}
+        if(login){resolve(true);return;}
+        try{resolve(parseLogin(raw));}catch(e){reject(e);}
+      });
+    }),{onTimeout:()=>stopChild(child)});
+  };
+  try{
+    ui.say('Using the dedicated Wrangler profile '+profile+'. Your other profiles stay separate.');
+    if(!refresh){
+      const token=await exec(false);
+      if(token){ui.say('Found a saved Cloudflare sign-in. Checking the zone next.');return token;}
+    }
+    ui.say('Sign in in the browser with the Cloudflare account that owns themaptable.com. Complete any security challenge and approve the requested access.');
+    ui.say('Wrangler saves this profile on this computer. Use a trusted computer. Never paste your password or verification code here.');
+    ensure(await exec(true),'LOGIN');
+    const token=await exec(false);ensure(token,'LOGIN');return token;
+  }finally{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3});}
 }

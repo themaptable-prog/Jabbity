@@ -12,7 +12,9 @@ param(
     [ValidateSet('Menu','Status','Local','Inspect','Update','Verify','Rollback','Report','Test')]
     [string]$Mode = 'Menu',
     [ValidateSet('Stage','Production')]
-    [string]$Target = 'Stage'
+    [string]$Target = 'Stage',
+    [ValidateSet('Browser','Refresh','Token')]
+    [string]$Auth = 'Browser'
 )
 $ErrorActionPreference = 'Stop'
 $code = 1
@@ -102,7 +104,7 @@ try {
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $node.Source
     $info.WorkingDirectory = $PSScriptRoot
-    $info.Arguments = 'cloud/cli/launch.mjs ' + $Mode.ToLowerInvariant() + ' ' + $Target.ToLowerInvariant()
+    $info.Arguments = 'cloud/cli/launch.mjs ' + $Mode.ToLowerInvariant() + ' ' + $Target.ToLowerInvariant() + ' ' + $Auth.ToLowerInvariant()
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardInput = $true

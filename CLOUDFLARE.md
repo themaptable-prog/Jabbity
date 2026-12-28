@@ -14,7 +14,31 @@ Use the Cloudflare login that owns the **themaptable.com** zone. The login is on
 
 The native clients use their bundled origin. The two web origins are choices for isolated deployments. The script does not create a frontend or change GitHub Pages. The Android pilot can run before a web hostname exists. Keep any existing Pages site and its installed app data intact. A different hostname gets separate storage. Move data with a verified export. Do not allow a shared hosting origin used by unrelated apps.
 
-## Start here on Windows
+## Automatic installer for Windows
+
+The v2026.12.28.6 installer includes the v2026.12.28.3 application. Its default run configures both environments on themaptable.com. Run it under your usual Windows user account. A single invocation can make live changes after its checks pass.
+
+~~~powershell
+.\Jabbity-Setup-v2026.12.28.6.ps1
+~~~
+
+1. The installer checks the embedded package, Node.js 24 or later and the pinned Cloudflare tools. Every run tests the relay, rehearses both D1 migrations and runs each Worker locally before signing in. The default installer and -Local do not install the app packages, Playwright or its test browsers. Browser-based app tests remain in tools/check-mobile.sh for the Android release. Cloudflare may open your existing browser for account authorization.
+2. It reuses the dedicated jabbity-themaptable Wrangler session. Approve the browser prompt if Cloudflare needs authentication. Use -RefreshLogin to sign in again. If DNS inspection is denied, the masked prompt takes a token limited to DNS Read on themaptable.com. The installer saves it encrypted for reuse. Do not enter a password or global API key.
+3. It checks ownership, migrations, bindings and DNS conflicts in both environments. Unknown existing resources require manual investigation. It creates separate random pilot keys when needed. Windows protects these and any DNS token under the current user. Only encrypted credential files are stored in the local Jabbity configuration folder. Never share that folder.
+4. It takes database recovery bookmarks and records Worker versions before updates. It deploys staging and tests authenticated delivery, separation, receipt retries, backup and removal with disposable data. Production is attempted only after fresh automated staging verification. The installer checks production independently and leaves working keys intact on reruns. Stopping after a partially successful run never rolls back the database automatically.
+5. Successful installation is a service check. Physical device testing, independent security review and dashboard policy checks including rate limits remain unconfirmed. Keep separate reminders during testing and use sample data. Check STAGES.md for the device tests. This script does not publish a GitHub release or update a phone.
+
+To access the production pilot key on the original Windows profile, run the following privately. Add -Stage for the staging key. Keep the secret in a password manager and use it only as the pilot key in Jabbity. Individual account encryption keys stay separate.
+
+~~~powershell
+.\Jabbity-Setup-v2026.12.28.6.ps1 -ShowPilotKey
+~~~
+
+Use -Report for the most recent failure, -Test for the simulated deployment checks only and -Export for a clean source folder. The -Offline switch starts the separate browser app. No automatic chat or email reports are sent. The menu and command descriptions below apply only to the manual manager in the exported source.
+
+## Running from the exported project on Windows
+
+The following menu numbers apply to Jabbity-Cloudflare.ps1 inside the exported project.
 
 For the first installation and each update, extract the **entire folder**. Open PowerShell in the Jabbity directory containing package.json. Launch the menu with this command.
 
@@ -64,7 +88,7 @@ Check the UTC timestamp and task. A snapshot can remain after a crash. If necess
 ### What to type and what to save
 
 - **INSTALL** confirms a named local dependency installation. The launcher checks package versions and installs locked dependencies when needed. Allow time for two browser engines and the app tests. A successful full local check is reused for the same revision. Each deployment repeats the Worker rehearsal.
-- **Cloudflare API token** authorises this run. Open https://dash.cloudflare.com/profile/api-tokens using the account that owns the zone. Create a custom token for the intended account and zone. Use Workers Scripts Edit, D1 Edit and Account Settings Read on the account, plus Zone Read, DNS Read and Workers Routes Edit on the zone. Choose a short expiry. Copy the token alone into the hidden prompt. It is never saved by the launcher. Save it in your password manager if reusing it. Do not enter a password, login email or global API key.
+- **Cloudflare API token** is an alternative to browser login when using -Auth Token. Open https://dash.cloudflare.com/profile/api-tokens using the account that owns the zone. Create a custom token for the intended account and zone. Use Workers Scripts Edit, D1 Edit and Account Settings Read on the account, plus Zone Read, DNS Read and Workers Routes Edit on the zone. Choose a short expiry. Copy the token alone into the hidden prompt. It is never saved by the launcher. Save it in your password manager if reusing it. Do not enter a password, login email or global API key.
 - **Account and database** are discovered automatically. Compare the last six characters shown locally with your Cloudflare dashboard. A matching existing database on a new computer requires the explicit adoption phrase. Stop if you cannot confirm ownership.
 - **Pilot key** is shared between the dedicated Worker and the pilot devices. On first setup you can supply your own securely generated 43-character base64url key or request a new one. Generation displays the secret once in the terminal. Use a private terminal with no transcripts or screen sharing. Save the key in your password manager under the environment name. The launcher requires you to paste it again before deployment. Existing keys are checked and preserved. Use different keys for staging and production. Keep personal encryption keys separate. A lost deployed key cannot be retrieved by this tool.
 - **DEPLOY stage** is the exact staging confirmation. Production has a separate confirmation and requires completed staging checks for the same revision and account, plus operator confirmation of independent review. Press Enter at confirmation prompts to pause. No first-time production override exists.

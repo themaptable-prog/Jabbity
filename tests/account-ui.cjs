@@ -16,7 +16,9 @@ async function run(engine){
     else await p.locator('#set-chips button').filter({hasText:'Data'}).tap();
     await p.locator('#people-data').tap();
     const root=p.locator('#people-panel'),tap=label=>root.getByRole('button',{name:label,exact:true}).tap();
-    await tap('Create private account');
+    assert.equal(await root.locator('button.primary').first().textContent(),'Create connected account');
+    await tap('Create connected account');
+    await tap('Use offline instead');
     await root.getByLabel('Your display name').fill('Test Local Operator');
     await tap('Copy this local log · Off');
     await tap('Prepare private key');
@@ -42,8 +44,32 @@ async function run(engine){
     assert.deepEqual(await p.evaluate(([k,t])=>{
       const r=Vault.restore(k,t);return [r.data.people.length,r.data.families.length,Object.keys(r.logs).length];
     },[other,text]),[1,0,1]);
+    await tap('Back');
+    await Promise.all([p.waitForEvent('load'),tap('Lock and return to original log')]);
+    await p.locator('#tab-settings').tap();
+    if(await p.locator('#set-category').isVisible())await p.locator('#set-category').selectOption('Data');
+    else await p.locator('#set-chips button').filter({hasText:'Data'}).tap();
+    await p.locator('#people-data').tap();
+    await tap('Create connected account');
+    await root.getByLabel('Your display name').fill('Sample Connected');
+    await root.getByLabel('Pilot access key').fill('bad');
+    await tap('Prepare private key');
+    assert.match(await root.getByRole('alert').innerText(),/pilot key/);
+    await root.getByLabel('Pilot access key').fill('x'.repeat(43));
+    await p.evaluate(()=>{window.calls=[];window.mockOk=false;Exchange.call=async(path,data,cfg)=>{
+      window.calls.push([path,Object.keys(data),cfg.environment]);if(!window.mockOk)throw Error('denied');return {packets:[]};
+    };});
+    await tap('Prepare private key');
+    assert.match(await root.getByRole('alert').innerText(),/No account was created/);
+    await p.evaluate(()=>window.mockOk=true);
+    await tap('Prepare private key');
+    assert.deepEqual(await p.evaluate(()=>window.calls),Array(2).fill(['pull',['secret'],'stage']));
+    const onlineKey=await root.getByLabel('New private key').inputValue();
+    await root.getByLabel('Paste the saved key').fill(onlineKey);
+    await Promise.all([p.waitForEvent('load'),tap('Continue')]);
+    assert.equal(await p.evaluate(()=>Vault.db.online&&Vault.db.environment==='stage'&&Vault.db.pilot==='x'.repeat(43)),true);
     assert.deepEqual(errors,[]);
-    console.log('PASS',engine.name(),'local-only account creation, original copy, family controls and independent encrypted export');
+    console.log('PASS',engine.name(),'connected and offline account creation, original copy, family controls and independent encrypted export');
   }finally{await browser.close();}
 }
 (async()=>{for(const e of [chromium,webkit])await run(e);})().catch(e=>{console.error(e);process.exitCode=1;});
