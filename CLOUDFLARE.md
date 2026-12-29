@@ -14,25 +14,16 @@ Use the Cloudflare login that owns the **themaptable.com** zone. The login is on
 
 The native clients use their bundled origin. The two web origins are choices for isolated deployments. The script does not create a frontend or change GitHub Pages. The Android pilot can run before a web hostname exists. Keep any existing Pages site and its installed app data intact. A different hostname gets separate storage. Move data with a verified export. Do not allow a shared hosting origin used by unrelated apps.
 
-## Automatic installer for Windows
+## Windows release checklist
 
-The v2026.12.28.6 installer includes the v2026.12.28.3 application. Its default run configures both environments on themaptable.com. Run it under your usual Windows user account. A single invocation can make live changes after its checks pass.
+The separately distributed Jabbity-Release-v2026.12.29.1.ps1 targets the upstream Jabbity project. For your own deployment, configure your own repository and domains and use the manual manager below.
 
-~~~powershell
-.\Jabbity-Setup-v2026.12.28.6.ps1
-~~~
-
-1. The installer checks the embedded package, Node.js 24 or later and the pinned Cloudflare tools. Every run tests the relay, rehearses both D1 migrations and runs each Worker locally before signing in. The default installer and -Local do not install the app packages, Playwright or its test browsers. Browser-based app tests remain in tools/check-mobile.sh for the Android release. Cloudflare may open your existing browser for account authorization.
-2. It reuses the dedicated jabbity-themaptable Wrangler session. Approve the browser prompt if Cloudflare needs authentication. Use -RefreshLogin to sign in again. If DNS inspection is denied, the masked prompt takes a token limited to DNS Read on themaptable.com. The installer saves it encrypted for reuse. Do not enter a password or global API key.
-3. It checks ownership, migrations, bindings and DNS conflicts in both environments. Unknown existing resources require manual investigation. It creates separate random pilot keys when needed. Windows protects these and any DNS token under the current user. Only encrypted credential files are stored in the local Jabbity configuration folder. Never share that folder.
-4. It takes database recovery bookmarks and records Worker versions before updates. It deploys staging and tests authenticated delivery, separation, receipt retries, backup and removal with disposable data. Production is attempted only after fresh automated staging verification. The installer checks production independently and leaves working keys intact on reruns. Stopping after a partially successful run never rolls back the database automatically.
-5. Successful installation is a service check. Physical device testing, independent security review and dashboard policy checks including rate limits remain unconfirmed. Keep separate reminders during testing and use sample data. Check STAGES.md for the device tests. This script does not publish a GitHub release or update a phone.
-
-To access the production pilot key on the original Windows profile, run the following privately. Add -Stage for the staging key. Keep the secret in a password manager and use it only as the pilot key in Jabbity. Individual account encryption keys stay separate.
-
-~~~powershell
-.\Jabbity-Setup-v2026.12.28.6.ps1 -ShowPilotKey
-~~~
+1. Use the Windows profile with the previous deployment records, Node.js 24 or newer and GitHub CLI. Keep the original local operator records and encrypted credentials. Run the release file with no arguments. Approve GitHub or Cloudflare login if requested. Use only a scoped DNS read token if the existing account needs that permission.
+2. The package checks its contents, repository, branch and Actions workflow, tests the manager, rehearses migrations locally, checks ownership, bookmarks the database and updates staging. It preserves existing access and verifies disposable encrypted delivery, replay rejection, withdrawal, version history and removal. The second migration adds relay_access and snapshot_history. No existing table is dropped.
+3. After successful staging verification the script commits the expected files to main and dispatches mobile.yml. The workflow runs browser checks and builds, signs and publishes the Android APK. The script checks the public tag and checksum and saves the APK alongside the script. This publication is public even though the production Worker is unchanged.
+4. On a failure copy only the generated review block. Inspect live state before retrying. A later failure does not reverse previous steps. An unchanged successful release is reused. No email or automatic report is sent.
+5. Follow STAGES.md using sample data. Keep an independent reminder method and external encrypted backup. After device checks, independent security review and explicit production approval, the operator may run the same file with -IncludeProduction. This requires the matching published release and runs staging verification before updating and verifying production. The script cannot establish physical sign-off.
+6. Use -Test for offline manager and package checks, -Local for local rehearsal, -Export to extract source, -ShowPilotKey -Stage for private operator access, or -RefreshLogin for a fresh Cloudflare login during deployment. Do not give the operator key to invitees.
 
 Use -Report for the most recent failure, -Test for the simulated deployment checks only and -Export for a clean source folder. The -Offline switch starts the separate browser app. No automatic chat or email reports are sent. The menu and command descriptions below apply only to the manual manager in the exported source.
 

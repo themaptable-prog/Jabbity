@@ -25,8 +25,10 @@ if (platform === 'android') {
   for (const f of readdirSync('mobile/widgets/android').filter(f=>f.endsWith('.java')))
     copyFileSync('mobile/widgets/android/'+f,java+f);
   cpSync('mobile/widgets/android/res',res,{recursive:true});
+  for(const f of readdirSync('mobile/session').filter(f=>f.endsWith('.java')))
+    copyFileSync('mobile/session/'+f,java+f);
   let xml=read(manifest).replace('android:allowBackup="true"','android:allowBackup="false"');
-  for (const permission of ['INTERNET','SCHEDULE_EXACT_ALARM','REQUEST_INSTALL_PACKAGES']) {
+  for (const permission of ['INTERNET','SCHEDULE_EXACT_ALARM','REQUEST_INSTALL_PACKAGES','RECEIVE_BOOT_COMPLETED','CAMERA']) {
     const name='android.permission.'+permission;
     if (!xml.includes('"'+name+'"')) xml=xml.replace('</manifest>','    <uses-permission android:name="'+name+'" />\n</manifest>');
   }
@@ -36,6 +38,7 @@ if (platform === 'android') {
   }
   if (!xml.includes('<queries>')) xml=xml.replace('</manifest>','    <queries><package android:name="com.themaptable.jabbity" /></queries>\n</manifest>');
   if (!xml.includes('android:usesCleartextTraffic')) xml=xml.replace('<application','<application android:usesCleartextTraffic="false"');
+  if(!xml.includes('.JabbityJob')) xml=xml.replace('</application>','<service android:name=".JabbityJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" /></application>').replace('</manifest>','<uses-feature android:name="android.hardware.camera" android:required="false" /></manifest>');
   writeFileSync(manifest,xml);
   // Compatibility data travels inside the signed APK. Read it before updating.
   const base=read('app/base.js');

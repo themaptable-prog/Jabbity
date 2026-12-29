@@ -75,9 +75,13 @@ export class Cloud {
   }
   async schema(id){
     const tables=(await this.query(id,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'")).map(x=>x.name);
-    ensure(tables.every(n=>['d1_migrations','packets','snapshots'].includes(n)),'DATABASE');
+    ensure(tables.every(n=>['d1_migrations','packets','snapshots','relay_access','snapshot_history'].includes(n)),'DATABASE');
     const applied=tables.includes('d1_migrations')?(await this.query(id,'SELECT name FROM d1_migrations ORDER BY id')).map(r=>r.name):[];
     ensure(applied.every((n,i)=>n===files[i]),'DATABASE');
+    for(const [table,names] of [['relay_access','handle,invitation,expires,credential'],['snapshot_history','slot,written,body']]){
+      ensure(tables.includes(table)===(applied.length>=2),'DATABASE');
+      if(tables.includes(table))ensure((await this.query(id,'PRAGMA table_info('+table+')')).map(c=>c.name).join(',')===names,'DATABASE');
+    }
     if(!applied.length)ensure(!tables.includes('packets')&&!tables.includes('snapshots'),'DATABASE');
     else for(const [table,names] of [['packets','box,id,body,expires'],['snapshots','slot,body,written']]){
       ensure(tables.includes(table),'DATABASE');

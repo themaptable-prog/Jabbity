@@ -119,8 +119,8 @@ test('provider sees only approved zone and checks remote bindings, chronology an
     else if(path.endsWith('/database'))r=[{name:stage.db,uuid:id}];
     else if(path.endsWith('/query')){
       const q=JSON.parse(opts.body).sql;
-      const results=q.includes('sqlite_master')?['packets','snapshots','d1_migrations']:q.includes('ORDER BY id')?files:
-        q.includes('packets')?['box','id','body','expires']:['slot','body','written'];
+      const results=q.includes('sqlite_master')?['packets','snapshots','d1_migrations','snapshot_history','relay_access']:q.includes('ORDER BY id')?files:
+        q.includes('relay_access')?['handle','invitation','expires','credential']:q.includes('snapshot_history')?['slot','written','body']:q.includes('packets')?['box','id','body','expires']:['slot','body','written'];
       r=[{success:true,results:results.map(name=>({name}))}];
     }else if(path.endsWith('/settings'))r={bindings:[{name:'DB',type:'d1',id},{name:'ENVIRONMENT',type:'plain_text',text:'stage'},
       {name:'WEB_ORIGIN',type:'plain_text',text:stage.origin},{name:'PILOT_KEY',type:'secret_text'}]};
@@ -267,6 +267,7 @@ function sandboxRelay(t){
  const db=new DatabaseSync(':memory:');
  for(const file of files)db.exec(read('cloud/migrations/'+file));
  const env={ENVIRONMENT:t.env,WEB_ORIGIN:t.origin,PILOT_KEY:random(),DB:{
+  batch:async rows=>rows.map(row=>row.run()),
   prepare(sql){const q=db.prepare(sql);return {bind(...a){return {
     first:()=>q.get(...a),run:()=>({meta:q.run(...a)}),all:()=>({results:q.all(...a)})
   };}};}

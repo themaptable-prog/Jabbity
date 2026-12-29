@@ -19,3 +19,9 @@
 html[data-space=private] .plain-only{display:none!important}
 .app-locked #people-warn{display:none!important}
 #active-profile{min-height:36px;border:0;border-radius:0;background:var(--bg2);color:var(--accent);text-align:left;padding:6px 14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.app-locked #active-profile{display:none!important}
+.pair-code,#people-panel video{display:block;width:min(100%,20rem);height:auto;margin:.4rem auto;border-radius:8px}
+#people-panel [hidden]{display:none!important}
+#people-panel .pair-actions,#people-panel section.people-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.55rem}
+#people-panel .people-grid :is(h3,p){grid-column:1/-1}
+#people-panel .btn{overflow-wrap:anywhere}
+#people-panel .pair-code{image-rendering:pixelated}

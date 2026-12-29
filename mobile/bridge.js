@@ -123,8 +123,14 @@ async function start() {
     if (platform==='android') window.JabbityNative.updates=registerPlugin('JabbityUpdate');
     window.jabbityShareFiles=shareFiles;
     window.jabbityShareFile=(blob,name)=>shareFiles([{blob,name}]);
+    if(platform==='android'&&Capacitor.isPluginAvailable('JabbitySession')){
+      const session=registerPlugin('JabbitySession');
+      window.JabbityNative.session=session;
+      try{window.JabbityResume=await session.read();}
+      catch{window.JabbityResume={failed:true};}
+    }
     await cleanExports();
-    try { await recover(); }
+    try { if(!window.JabbityResume?.key)await recover(); }
     catch (err) {
       problem();
       // Do not run the normal empty-install boot if recovery is uncertain.

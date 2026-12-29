@@ -7,6 +7,7 @@ import {Cloud} from './provider.mjs';
 import {operate,owned,verifyState} from './operations.mjs';
 import {dependencies,rehearse,browserCredential,safetyTests} from './tools.mjs';
 
+const environments=process.argv.includes('stage-only')?['stage']:['stage','production'];
 const channel=process.env.JB_AUTO_CHANNEL;
 delete process.env.JB_AUTO_CHANNEL;
 const dir=privateDir(),lock=join(dir,'operation.lock');
@@ -99,7 +100,7 @@ async function main(){
  // The install target is the relay. The signed app workflow owns the UI suite.
  // Never install the app dependency tree or contact a Playwright download server here.
  await dependencies(ui,false);
- for(const e of ['stage','production']){
+ for(const e of environments){
   env=e;phase='Local '+e;await rehearse(target(e),ui);
  }
  if(local)return;
@@ -107,7 +108,7 @@ async function main(){
  const {cloud,info}=await session();
  const keys={};
  // Read and validate both resource sets and their local ownership before the first write.
- for(const e of ['stage','production']){
+ for(const e of environments){
   env=e;phase='Inspect '+e;step=3;
   const cf=cloud[e],db=state[e].data,other=state[e==='stage'?'production':'stage'].data;
   const actual=await cf.connect();
@@ -122,7 +123,7 @@ async function main(){
  }
  ensure(keys.stage!==keys.production,'KEY');
  let staging;
- for(const e of ['stage','production']){
+ for(const e of environments){
   env=e;phase='Install '+e;step=3;
   if(e==='production'){
    const currentStage=await cloud.stage.inventory();
@@ -138,10 +139,10 @@ async function main(){
 }
 main().then(()=>{
  if(!testing&&!local)try{fs.rmSync(reportFile,{force:true});}catch{}
- emit('done',testing?'Installer checks passed.':local?'Local checks passed. No deployment requested.':'Staging and production are deployed and verified.');
+ emit('done',testing?'Installer checks passed.':local?'Local checks passed. No deployment requested.':environments.length===1?'Staging verified. Production unchanged.':'Staging and production are deployed and verified.');
 }).catch(err=>{
  const failure=err instanceof Halt?err:new Halt('UNEXPECTED');
- const msg=['Installer 2026.12.28.6',safeReport(env,testing?'test':local?'local':'update',step,'REVIEW',failure,[])
+ const msg=['Installer 2026.12.29.1',safeReport(env,testing?'test':local?'local':'update',step,'REVIEW',failure,[])
  .replace('retry with -Auth Refresh or use -Auth Token','run the installer with -RefreshLogin')
  .replace('then retry with -Auth Refresh or use -Auth Token','then run the installer with -RefreshLogin')
  .replace('Choose option 8','Use -Test')

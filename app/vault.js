@@ -47,6 +47,9 @@ const Vault=(()=>{
   // A one-use same-tab handoff during a reload. The wrapping key and the
   // sealed handoff live in separate browser stores and are consumed at boot.
   const tag='jabbity.switch.v1';
+  const session=window.JabbityNative?.session;
+  let resume=window.JabbityResume,remembered=false,background=false;
+  delete window.JabbityResume;
   if(window.name.startsWith(tag)){
     const ticket=window.name.slice(tag.length);window.name='';
     try{
@@ -60,9 +63,37 @@ const Vault=(()=>{
       document.documentElement.dataset.space='private';
     }catch{failed=true;}
   }
-  function enter(k,id){
+  else if(resume?.key){
+    try{
+      const {value,raw}=read(resume.key);
+      const p=value.people.find(x=>x.id===resume.id);
+      if(!p)throw Error();
+      key=resume.key;account=accountId(key);db=value;baseline=raw;who=p;
+      document.documentElement.dataset.space='private';
+    }catch{failed=true;}
+  }else if(resume?.failed)failed=true;
+  remembered=!!db&&key===resume?.key&&who.id===resume.id;
+  background=remembered&&resume.background===true;
+  resume=null;
+  if(window.JabbityNative?.job&&!remembered)throw Error('No trusted profile');
+  async function trust(enable,bg=false){
+    if(!db||!session)throw Error('Device storage unavailable');
+    current();
+    if(enable)await session.save({key,id:who.id,background:!!bg&&db.online});
+    else await session.clear();
+    remembered=enable;background=enable&&!!bg&&db.online;
+  }
+  async function lock(){
+    if(session)await session.clear();
+    location.reload();
+  }
+  async function enter(k,id){
     const {value}=read(k);
     if(typeof storeRefused==='function'&&(storageWarned||storeRefused()||!storeCurrent()))throw Error('Check local saving before switching accounts.');
+    if(session&&remembered){
+      if(key===k)await session.save({key:k,id:id||value.owner,background});
+      else await session.clear();
+    }else if(session&&failed)await session.clear();
     const once=random();
     sessionStorage.setItem(tag,once);
     window.name=tag+seal(once,tag,{key:k,id:id||value.owner,at:Date.now()});
@@ -148,6 +179,6 @@ const Vault=(()=>{
     return {data,logs:a.logs,date:a.date};
   }
   return {db,who,storage,random,b64,un,bytes,dec,person,fresh,create,commit,restore,archive,failed,fingerprint,
-    current,enter,switchTo:id=>enter(key,id),lock:()=>location.reload(),
+    current,enter,switchTo:id=>enter(key,id),lock,trust,remembered:()=>remembered,background:()=>background,
     storeKey:db?path(key,who.id,'jabbity.v1'):'jabbity.v1'};
 })();

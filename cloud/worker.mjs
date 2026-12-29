@@ -20,6 +20,7 @@ async function receive(request,max) {
 }
 export default {
   async scheduled(_,env) {
+    await env.DB.prepare('DELETE FROM relay_access WHERE expires<=?').bind(Date.now()).run();
     await env.DB.prepare('DELETE FROM packets WHERE expires<=?').bind(Date.now()).run();
   },
   async fetch(request,env) {
@@ -36,13 +37,41 @@ export default {
     const path=new URL(request.url).pathname;
     if(path==='/v1/health' && request.method==='GET') return respond({protocol:1,environment:env.ENVIRONMENT});
     const supplied=request.headers.get('Authorization')||'';
-    if (!env.PILOT_KEY || env.PILOT_KEY.length<32 || supplied.length>180 ||
-        await digest(supplied)!==await digest('Bearer '+env.PILOT_KEY)) return respond({},401);
-    if (request.method!=='POST') return respond({},405);
+    if (!env.PILOT_KEY || env.PILOT_KEY.length<32 || supplied.length>180) return respond({},401);
+    const admin=await digest(supplied)===await digest('Bearer '+env.PILOT_KEY);
+    const db=env.DB, now=Date.now();
     try {
+      const redeem=path==='/v1/invite/redeem';
+      if(!admin&&!redeem){
+        if(!/^Bearer JD1\.[a-zA-Z0-9_-]{43}$/.test(supplied))return respond({},401);
+        const auth=await digest('device:'+supplied.slice(7));
+        if(!await db.prepare('SELECT 1 FROM relay_access WHERE credential=?').bind(auth).first())return respond({},401);
+      }
+      if(request.method!=='POST') return respond({},405);
       const b=await receive(request,path==='/v1/backup'?1500200:200300);
       if(!b || typeof b!=='object') return respond({},400);
-      const db=env.DB,now=Date.now();
+      if(redeem){
+        if(typeof b.credential!=='string'||!/^Bearer [a-zA-Z0-9_-]{43}$/.test(supplied)||!/^JD1\.[a-zA-Z0-9_-]{43}$/.test(b.credential))return respond({},400);
+        const invitation=await digest('invitation:'+supplied.slice(7)),cred=await digest('device:'+b.credential);
+        const used=await db.prepare('UPDATE relay_access SET credential=?, invitation=NULL, expires=NULL WHERE invitation=? AND expires>? AND credential IS NULL')
+          .bind(cred,invitation,now).run();
+        return used.meta.changes===1 ? respond({connected:true}):respond({},401);
+      }
+      if(path.startsWith('/v1/invite/')){
+        if(!admin)return respond({},403);
+        if(!valid(b.handle))return respond({},400);
+        const handle=await digest('handle:'+b.handle);
+        if(path==='/v1/invite/revoke'){
+          await db.prepare('DELETE FROM relay_access WHERE handle=?').bind(handle).run();
+          return respond({removed:true});
+        }
+        if(path==='/v1/invite/create'&&valid(b.code)){
+          const expires=now+600000;
+          await db.prepare('INSERT INTO relay_access(handle,invitation,expires) VALUES(?,?,?)').bind(handle,await digest('invitation:'+b.code),expires).run();
+          return respond({expires});
+        }
+        return respond({},400);
+      }
       if(path==='/v1/send' && valid(b.box) && valid(b.id,24) && opaque(b.body,200000)){
         const res=await db.prepare('INSERT OR IGNORE INTO packets(box,id,body,expires) VALUES(?,?,?,?)')
           .bind(b.box,b.id,b.body,now+7*86400000).run();
@@ -63,15 +92,29 @@ export default {
         return respond();
       }
       if(path==='/v1/backup' && opaque(b.body,1500000)) {
-        await db.prepare('INSERT INTO snapshots(slot,body,written) VALUES(?,?,?) ON CONFLICT(slot) DO UPDATE SET body=excluded.body,written=excluded.written').bind(slot,b.body,now).run();
-        return respond({written:now});
+        const keep=b.keep??1;
+        if(!Number.isInteger(keep)||keep<1||keep>5)return respond({},400);
+        const latest=db.prepare('INSERT INTO snapshots(slot,body,written) VALUES(?,?,?) ON CONFLICT(slot) DO UPDATE SET body=excluded.body,written=MAX(snapshots.written+1,excluded.written)').bind(slot,b.body,now);
+        const changes=[
+          db.prepare('INSERT OR IGNORE INTO snapshot_history(slot,body,written) SELECT slot,body,written FROM snapshots WHERE slot=?').bind(slot),
+          latest,
+          db.prepare('DELETE FROM snapshot_history WHERE slot=? AND written NOT IN (SELECT written FROM snapshot_history WHERE slot=? ORDER BY written DESC LIMIT ?)').bind(slot,slot,keep-1)
+        ];
+        await db.batch(changes);
+        return respond(await db.prepare('SELECT written FROM snapshots WHERE slot=?').bind(slot).first());
+      }
+      if(path==='/v1/backup/list'){
+        const {results}=await db.prepare('SELECT written FROM snapshots WHERE slot=? UNION ALL SELECT written FROM snapshot_history WHERE slot=? ORDER BY written DESC LIMIT 5').bind(slot,slot).all();
+        return respond({versions:results.map(x=>x.written)});
       }
       if(path==='/v1/backup/get') {
-        const found=await db.prepare('SELECT body,written FROM snapshots WHERE slot=?').bind(slot).first();
+        const found=Number.isSafeInteger(b.written)
+          ? await db.prepare('SELECT body,written FROM snapshots WHERE slot=? AND written=? UNION ALL SELECT body,written FROM snapshot_history WHERE slot=? AND written=? LIMIT 1').bind(slot,b.written,slot,b.written).first()
+          : await db.prepare('SELECT body,written FROM snapshots WHERE slot=?').bind(slot).first();
         return found?respond(found):respond({},404);
       }
       if(path==='/v1/backup/delete') {
-        await db.prepare('DELETE FROM snapshots WHERE slot=?').bind(slot).run();
+        await db.batch(['snapshots','snapshot_history'].map(t=>db.prepare('DELETE FROM '+t+' WHERE slot=?').bind(slot)));
         return respond();
       }
       return respond({},400);

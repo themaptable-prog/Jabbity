@@ -421,6 +421,20 @@
     delete n.schedule;n.extra.shared=true;
     try{await api.schedule({notifications:[n]});}catch{toast('Could not show the update alert.');}
   };
+  // A background pass can only retract alerts whose exact saved token is
+  // no longer actionable. The next normal reconciliation fills new slots.
+  window.jabbityObsoleteAlerts=rows=>{
+    if(!Vault.db||appLocked||storageWarned||storeRefused())return [];
+    const saved=savedReplies();
+    return rows.filter(({id,token,when,shared})=>{
+      if(!token||id===testId)return false;
+      if(shared)return !sharedIsLive(token);
+      const entry=saved.find(r=>r.id===id&&r.token===token&&r.when===when);
+      if(!entry)return false;
+      const address=phoneOccurrenceSource(savedKey(entry));
+      return !address||!phoneOccurrenceRow(address.g,address.at,new Date(when).toISOString());
+    });
+  };
   function sharedIsLive(token){
     return sharedAlerts(new Map()).some(n=>n.extra.token===token);
   }

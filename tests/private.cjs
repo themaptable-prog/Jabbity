@@ -7,8 +7,9 @@ const password='test-only-'.repeat(4);
 function setup(){
   const db=new DatabaseSync(':memory:');
   db.exec(readFileSync('cloud/migrations/0001_relay.sql','utf8'));
+  db.exec(readFileSync('cloud/migrations/0002_access_and_history.sql','utf8'));
   return {db,env:{PILOT_KEY:password,ENVIRONMENT:'stage',WEB_ORIGIN:new URL(process.env.TEST_URL).origin,
-    DB:{prepare(sql){const stmt=db.prepare(sql);return {bind(...args){return {
+    DB:{batch:async rows=>rows.map(r=>r.run()),prepare(sql){const stmt=db.prepare(sql);return {bind(...args){return {
       first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})
     };}};}}}};
 }
@@ -23,6 +24,12 @@ async function run(engine,worker){
         const q=route.request();
         const r=await worker.fetch(new Request(q.url(),{method:q.method(),headers:{...q.headers(),origin:env.WEB_ORIGIN},body:q.postData()||undefined}),env);
         await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
+      });
+      // A fake native ticket held by this isolated test page only.
+      await p.addInitScript(()=>{
+        window.JabbityResume=JSON.parse(sessionStorage.fakeTicket||'null');
+        window.JabbityNative={session:{save:async data=>{sessionStorage.fakeTicket=JSON.stringify(data);},
+          clear:async()=>{delete sessionStorage.fakeTicket;}}};
       });
       await p.goto(process.env.TEST_URL);
       await p.locator('#wt-skip').click();
@@ -64,7 +71,14 @@ async function run(engine,worker){
       const view=await device.p.evaluate(()=>Vault.db.inbox[0].view);
       assert.equal(view.name,'Allowed alias');assert.equal(view.turns.length,1);
       assert.doesNotMatch(JSON.stringify(view),/Hidden group|Never disclose|TestParent/);
-      await device.p.evaluate(()=>{Vault.commit(d=>{d.online=false;});const item=Vault.db.inbox[0];Exchange.report(item,item.view.turns[0],'given');});
+      assert.deepEqual(await device.p.evaluate(()=>{
+        Vault.commit(d=>{d.online=false;d.sharedAlerts=true;});
+        const item=Vault.db.inbox[0],turn=item.view.turns[0];
+        const alert={id:71,when:Date.parse(turn.when),shared:true,token:'shared-'+Vault.fingerprint(item.from+item.grant+turn.stamp)};
+        const rows=[alert,{id:72,token:'unrelated'}],before=jabbityObsoleteAlerts(rows);
+        Exchange.report(item,turn,'given');
+        return [before.length,jabbityObsoleteAlerts(rows).map(x=>x.id)];
+      }),[0,[71]]);
     }
     await sync(a);await sync(b);await sync(owner);
     assert.deepEqual(await owner.p.evaluate(()=>[state.events.length,state.responses.length,Vault.db.reports.length,Vault.db.review[0]?.count]),[1,1,2,2]);
@@ -107,6 +121,46 @@ async function run(engine,worker){
     },owner.key);
     assert.deepEqual(test,[1,0,true,true,1,0,false,false,'',0]);
     const p=owner.p;
+    const extra=await p.evaluate(async key=>{
+      const code=(await Continuity.issue('test')).code,card=await Exchange.card();
+      const scans=[code,card].map(s=>PairCodes.decode(PairCodes.paint(s))===s);
+      const cfg=await Continuity.redeem(code);
+      const fails=async action=>{try{await action();return false;}catch{return true;}};
+      const replay=await fails(()=>Continuity.redeem(code));
+      const probe=()=>Exchange.call('pull',{secret:Vault.random()},cfg);
+      await probe();
+      await Continuity.revoke(Vault.db.invitations.at(-1));
+      const withdrawn=await fails(probe);
+      Vault.commit(d=>{d.retention=2;d.backupHours=6;});
+      await Continuity.upload();
+      await Continuity.upload();
+      const latest=Vault.db.lastBackup;
+      await Continuity.due();
+      const secret=Vault.db.backup;
+      const {versions}=await Exchange.call('backup/list',{secret});
+      const prior=Vault.restore(key,(await Exchange.call('backup/get',{secret,written:versions[1]})).body);
+      const onTime=latest===Vault.db.lastBackup;
+      await Continuity.remove();
+      return [...scans,replay,withdrawn,onTime,versions.length,prior.data.people.length,Vault.db.backupHours];
+    },owner.key);
+    assert.deepEqual(extra,[true,true,true,true,true,2,1,0]);
+    await p.evaluate(()=>Vault.trust(true,true));
+    await p.reload();
+    assert.deepEqual(await p.evaluate(()=>[Vault.remembered(),Vault.background(),Vault.who.name,window.JabbityResume===undefined]),[true,true,'TestOwner',true]);
+    await p.waitForFunction(()=>!Exchange.info().running);
+    assert.equal((await p.evaluate(()=>Continuity.background())).ok,true);
+    // Match the closed-app job, loading the packaged application without
+    // the Capacitor bridge. Never load the test ticket from application data.
+    await p.route('**/dist/device.js',r=>r.fulfill({contentType:'application/javascript',body:
+      "window.JabbityNative={job:true,platform:'android'};let s=document.createElement('script');s.src='jabbity.js';document.body.append(s)"}));
+    await p.goto(process.env.TEST_URL+'dist/');
+    await p.waitForFunction(()=>typeof window.jabbityObsoleteAlerts==='function');
+    assert.deepEqual(await p.evaluate(async()=>[(await Continuity.background()).ok,Vault.db.lastJob?.success,Vault.who.name]),[true,true,'TestOwner']);
+    await p.goto(process.env.TEST_URL);
+    assert.equal(await p.evaluate(()=>Vault.db.lastJob.success),true);
+    await p.evaluate(()=>Vault.trust(false));
+    console.log('PASS',engine.name(),'QR pairing, invitation use and withdrawal, retention, recovery, remembered session and sync');
+
     await p.evaluate(()=>Vault.commit(d=>{d.people.push(Vault.person('Protected',true));}));
     await Promise.all([p.waitForEvent('load'),p.evaluate(()=>Vault.switchTo(Vault.db.people[1].id))]);
     assert.deepEqual(await p.evaluate(()=>[Vault.who.child,state.events.length,state.groups.some(g=>g.name==='Hidden group')]),[true,0,false]);

@@ -110,7 +110,13 @@ export async function smoke(request,t,key){
   const secret=random(),other=random(),box=createHash('sha256').update('mail:'+secret).digest('base64url');
   const packet={id:gen(18),box,body:gen(100)};
   async function call(path,body,expected=200,k=key,origin=t.origin){
-    const r=await request(path,body,k,origin);
+    let r;
+    for(let attempt=0;attempt<3;attempt++){
+      try{r=await request(path,body,k,origin);}catch{r=null;}
+      if(r&&![408,429,500,502,503,504,520,522,524].includes(r.status))break;
+      if(attempt<2)await new Promise(done=>setTimeout(done,1500*(attempt+1)));
+    }
+    ensure(r,'SMOKE');
     if(r.status!==expected)throw new Halt(r.status===401&&expected===200?'KEY':'SMOKE',r.status);
     if(expected===200)ensure(r.headers.get('access-control-allow-origin')===origin,'SMOKE');
     return r.json();
@@ -131,8 +137,21 @@ export async function smoke(request,t,key){
     await call('backup',{secret:other,body:packet.body});
     ensure((await call('backup/get',{secret:other})).body===packet.body,'SMOKE');
     await call('backup/get',{secret},404);
+    await call('backup',{secret:other,body:gen(105),keep:2});
+    const versions=(await call('backup/list',{secret:other})).versions;
+    ensure(versions.length===2&&(await call('backup/get',{secret:other,written:versions[1]})).body===packet.body,'SMOKE');
   }finally{await call('backup/delete',{secret:other});}
   await call('backup/get',{secret:other},404);
+  ensure(!(await call('backup/list',{secret:other})).versions.length,'SMOKE');
+  const code=random(),handle=random(),credential='JD1.'+random();
+  try{
+    await call('invite/create',{code,handle});
+    await call('invite/redeem',{credential},200,code);
+    await call('invite/redeem',{credential:'JD1.'+random()},401,code);
+    await call('pull',{secret},200,credential);
+    await call('invite/create',{code,handle},403,credential);
+  }finally{await call('invite/revoke',{handle});}
+  await call('pull',{secret},401,credential);
 }
 export const requestFor=(base,send=fetch)=>(path,body,key,origin)=>send(base+'/v1/'+path,{
   method:body?'POST':'GET',headers:{Origin:origin,...(body?{'Content-Type':'application/json',Authorization:'Bearer '+key}:{})},

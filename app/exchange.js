@@ -213,7 +213,7 @@ const Exchange=(()=>{
   const changed=()=>window.dispatchEvent(new Event('jabbity:exchange'));
   let running=false,lastError='',lastSync=null,again=false;
   async function sync(manual=false){
-    if(appLocked)return;
+    if(appLocked||window.JabbityNative?.job&&!V.background())return;
     if(running){again=true;return;}
     running=true;
     try{
@@ -253,12 +253,12 @@ const Exchange=(()=>{
     finally{running=false;changed();if(again){again=false;schedule();}}
   }
   let timer;
-  const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>sync(),650);};
+  const schedule=()=>{if(window.JabbityNative?.job)return;clearTimeout(timer);timer=setTimeout(()=>sync(),650);};
   addEventListener('jabbity:saved',schedule);
   addEventListener('online',schedule);
   addEventListener('jabbity:unlocked',schedule);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
-  setInterval(()=>{if(db.online&&!document.hidden)sync();},60000);
+  setInterval(()=>{if(!window.JabbityNative?.job&&db.online&&!document.hidden)sync();},60000);
   schedule();
   return {call,card,add,grant,project,report,revoke,sync,refresh,peer,me,reconcile,
     request:p=>commit(()=>queue(p,{kind:'request'})),info:()=>({running,lastSync,lastError})};
