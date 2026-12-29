@@ -83,7 +83,7 @@ function renderSchedBanner(nowIso) {
   const previous=host.contains(document.activeElement) && document.activeElement.dataset.scheduleKey;
   clearTimeout(schedRefreshTimer);
   host.replaceChildren();
-  // A reminder due right now has priority. Old missed items stay in Due
+  // A reminder due right now has priority. Old missed items stay in Missed
   // and do not displace a future time. An ordered turn must be resolved
   // before the next one can have its own site.
   let current=null, future=null, missed=null;
@@ -103,8 +103,19 @@ function renderSchedBanner(nowIso) {
     if (slot && slot.when===next && !slot.blocked) future={g,slot};
   }
   const selected=current || future || missed;
-  host.hidden=!selected;
-  document.body.classList.toggle('sched-on',!!selected);
+  const pending=state.events.filter(e=>e.pendingLocation).length;
+  host.hidden=!selected&&!pending;
+  document.body.classList.toggle('sched-on',!host.hidden);
+  if(pending){
+    const place=document.createElement('button');
+    place.type='button'; place.className='sched-place'; place.dataset.scheduleKey='placement';
+    const label='Place markers · '+pending;
+    place.setAttribute('aria-label',label);place.title=label;
+    place.textContent=selected?String(pending):label;
+    place.onclick=()=>openReminders({mode:'placement'});
+    host.append(place);
+    if(previous==='placement')place.focus({preventScroll:true});
+  }
   if (!document.hidden && rows.length) schedRefreshTimer=setTimeout(refreshScheduleStrip,Math.max(50,delay));
   if (!selected) return;
   const {g,slot}=selected;
@@ -130,6 +141,6 @@ function renderSchedBanner(nowIso) {
   part('sched-clock',time);
   button.setAttribute('aria-label',[status,name,g.rid && g.name!==name && g.name,fmtFull(slot.when),'Review reminder'].filter(Boolean).join(' · '));
   button.onclick=()=>manageAgendaSlot(g,slot);
-  host.append(button);
+  host.prepend(button);
   if (button.dataset.scheduleKey===previous) button.focus({preventScroll:true});
 }

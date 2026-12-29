@@ -1,4 +1,4 @@
-# Jabbity v2026.12.29.1 · Combined pilot
+# Jabbity v2026.12.30.1 · Combined pilot
 
 **Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. People & sharing offers connected accounts first. Offline accounts remain available. Existing logs stay local until you deliberately copy or share data. This is a development build for synthetic-data testing.
 
@@ -6,7 +6,14 @@
 
 **Remaining** — Live service deployment, signing with the repository's existing key, physical Android and iPhone tests, independent privacy and security review, resolution of the limits below and production approval. No live cloud, DNS, mail or GitHub changes were made in preparing this source.
 
-## Android continuity checks for this release
+## Agenda and Body device checks for v2026.12.30.1
+
+1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged.
+2. Filter to a group and tap Upcoming or Due. Repeat with the pin filled. Restart and verify that the pinned group stays selected. Open an alert from another group and check the exact time first, then return to the pinned group.
+3. Complete a sample Series reminder through a notification. Use the location icon on Body to place the marker. Verify the original timestamp and only one record under Recent and History.
+4. Tap a hidden group name on Body. It should become visible and selected. Toggle another group's visibility and check that the selected group stays the same.
+
+## Android continuity checks from v2026.12.29.1
 
 1. Upgrade the existing signed APK in place and keep an independent backup. Check the original log first. Test only with disposable data on Staging.
 2. Under People & sharing, select **This phone** in a connected test account. Both Remember and Background sync start off. Enable them, restart and check the selected person. Check that **Lock and return to original log** forgets the session across another restart.

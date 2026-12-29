@@ -109,7 +109,7 @@ async function check(engine) {
       }}));
       save();openReminders({gid:g.gid});
     });
-    assert.equal(await page.locator('[data-agenda=due]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-agenda=missed]').getAttribute('aria-pressed'),'true');
     await change('.snooze');
     await agenda('upcoming');
     assert.equal(await list.count(),1);
@@ -127,7 +127,7 @@ async function check(engine) {
     const jump=await page.evaluate(()=>toLocalInput(new Date(Date.now()+90*86400000).toISOString()).slice(0,10));
     await page.fill('.agenda-filters input',jump);
     assert.equal(await list.first().locator('time').evaluate(el=>toLocalInput(el.dateTime).slice(0,10)),jump);
-    await tap('.agenda-filters button');
+    await tap('.jump-today');
     await manage();
     await page.setViewportSize({width:320,height:720});
     await page.evaluate(()=>{state.settings.uiScale=150;applyUiScale()});

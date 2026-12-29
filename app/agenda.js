@@ -4,7 +4,7 @@
 (() => {
   const root=$('agenda'), alerts=$('alert-options'), add=$('reminder-add');
   const pageSize=20;
-  let filter={}, mode='upcoming', limit=pageSize, from='', editor=null, timer;
+  let filter={}, mode='auto', limit=pageSize, from='', editor=null, timer;
   const el=(tag,cls,text)=>{
     const e=document.createElement(tag);
     if (cls) e.className=cls;
@@ -16,6 +16,55 @@
     b.type='button';
     b.addEventListener('click',fn);
     return b;
+  }
+  // Only deliberate pins persist. Route-specific times and action IDs
+  // must never override an alert from a different group.
+  const pinKey='jabbity.agenda-pins.v1';
+  let pins={};
+  try {
+    const saved=JSON.parse(Vault.storage.getItem(pinKey)||'{}');
+    if(typeof saved?.gid==='string')pins.gid=saved.gid;
+    if(typeof saved?.date==='string')pins.date=saved.date;
+  } catch {}
+  function storePins(next) {
+    try {
+      if (next.gid || next.date) Vault.storage.setItem(pinKey,JSON.stringify(next));
+      else Vault.storage.removeItem(pinKey);
+      pins=next;
+    } catch {toast('Could not save reminder filters. Check local storage.');}
+  }
+  function checkPins(){
+    if (pins.gid && !groupById(pins.gid)) storePins({date:pins.date});
+    if (pins.date && (!/^\d{4}-\d{2}-\d{2}$/.test(pins.date) || pins.date<dateKey(nowISO()))) storePins({gid:pins.gid});
+  }
+  function usePins(target) {
+    checkPins();
+    filter={gid:pins.gid||''};reset();
+    if (target==='upcoming') from=pins.date||'';
+  }
+  function pinControl(key,value,label){
+    const filled=!!value && pins[key]===value;
+    const b=button('',()=>{
+      storePins({...pins,[key]:filled?null:value});
+      refresh();
+      root.querySelector('.pin-'+key)?.focus({preventScroll:true});
+    },'agenda-pin pin-'+key);
+    b.disabled=!value;
+    b.title=(filled?'Unpin ':'Pin ')+label;
+    b.setAttribute('aria-label',b.title);
+    b.setAttribute('aria-pressed',String(filled));
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d','M6 3h12l-2 3v5l3 3v2H5v-2l3-3V6L6 3ZM12 16v6');
+    svg.append(path);b.append(svg);
+    return b;
+  }
+  const agendaModes=['due','missed','upcoming','recent'];
+  function isMissed(row,now) {
+    // The map's hide-missed preference never removes unanswered items here.
+    // A rolling schedule keeps only its current actionable turn.
+    return !row.blocked && row.g.schedule.anchor!=='rolling' && row.expiry<Date.parse(now);
   }
   const note=text=>el('p','agenda-note',text);
   const dateKey=iso=>toLocalInput(iso).slice(0,10);
@@ -309,9 +358,10 @@
     const stamp=el('time','agenda-time',fmtTime(row.when));
     stamp.dateTime=row.when;
     manage.append(stamp);
-    if (mode==='upcoming' && !singleReminder(g.schedule)) {
-      manage.append(el('span','slot-relative','in '+spanText(Date.parse(row.when)-Date.parse(now))));
-    }
+    const delta=Date.parse(row.when)-Date.parse(now);
+    const relative=delta>0?'in '+reminderElapsedText(delta):delta>-60000?'Due now':reminderElapsedText(-delta)+' ago';
+    manage.append(el('span','slot-relative',relative));
+    if (isMissed(row,now)) card.classList.add('slot-missed');
     const names=el('div','slot-names');
     const group=button(owner.name,()=>visit({gid:g.gid}),'slot-group');
     group.setAttribute('aria-label','Open group · '+owner.name);
@@ -420,15 +470,18 @@
       const count=exact?1+g.schedule.changes.filter(c=>c.to && Date.parse(c.to)===filter.when).length:1;
       const times=collectReminderTimes(g,now,1,Math.max(Jab.limits.MAX_MISSED_SHOWN,limit+1));
       if (times.upcoming.length) next=Math.min(next,Date.parse(times.upcoming[0].when));
-      const later=mode==='upcoming' && start!==now?collectReminderTimes(g,start,count,0).upcoming:times.upcoming;
+      const later=(mode==='upcoming'||mode==='auto') && start!==now?collectReminderTimes(g,start,count,0).upcoming:times.upcoming;
       if (!from && !filter.when && orderedReminder(g)) {
         const turn=agendaSummary(g,now);
         if (turn && Date.parse(turn.when)>Date.parse(now)) upcoming.push({...turn,g});
       } else for (const r of later) {
         if (!exact || Date.parse(r.when)===filter.when) upcoming.push({...r,g});
       }
-      for (const r of times.due) if (!r.blocked || filter.when) due.push({...r,g});
-      if (mode==='due' && filter.when && filter.when<=Date.parse(now) && !times.due.some(r=>Date.parse(r.when)===filter.when && (!filter.manageAt || r.at===filter.manageAt))) {
+      for (const r of times.due) if (!r.blocked || filter.when) {
+        due.push({...r,g});
+        if(g.schedule.anchor!=='rolling' && r.expiry>=Date.parse(now)) next=Math.min(next,r.expiry+1);
+      }
+      if ((mode==='due'||mode==='missed') && filter.when && filter.when<=Date.parse(now) && !times.due.some(r=>Date.parse(r.when)===filter.when && (!filter.manageAt || r.at===filter.manageAt))) {
         // A delivered alert can be older than the first page of a busy
         // fixed schedule. Locate its still-open slot by the alert time.
         if (filter.manageAt) {
@@ -445,36 +498,64 @@
     return {upcoming,due,next};
   }
   function changeMode(to) {
-    mode=to;reset();refresh();$('app-main').scrollTop=0;
+    mode=to;
+    if (agendaModes.includes(to)||to==='auto') usePins(to);
+    else reset();
+    refresh();$('app-main').scrollTop=0;
     root.querySelector('[data-agenda="'+mode+'"]')?.focus({preventScroll:true});
   }
   function refresh() {
     clearTimeout(timer);
     if (views.reminders.hidden || editor) return;
-    if (filter.gid && !groupById(filter.gid)) filter={};
+    checkPins();
+    if (filter.gid && !groupById(filter.gid)) usePins(mode);
+    if (from && from<dateKey(nowISO())) from='';
     const now=nowISO();
     const sources=reminderSources().filter(matches);
     if (mode==='schedules') {
       const order=new Map(state.groups.map((g,i)=>[g.gid,i]));
       sources.sort((a,b)=>order.get(a.gid)-order.get(b.gid));
     }
-    const {upcoming,due,next}=loadRows(now,sources);
+    let {upcoming,due,next}=loadRows(now,sources);
+    if(mode==='auto' && !due.length && pins.date && (!filter.gid||pins.gid===filter.gid)) {
+      from=pins.date;
+      upcoming=loadRows(now,sources).upcoming;
+    }
+    const missed=[],current=[];
+    for(const row of due)(isMissed(row,now)?missed:current).push(row);
+    if(mode==='auto') mode=current.length?'due':missed.length?'missed':'upcoming';
+    if (filter.when && (mode==='due'||mode==='missed')) {
+      const target=due.find(row=>Date.parse(row.when)===filter.when && (!filter.manageAt||filter.manageAt===row.at));
+      if(target) mode=isMissed(target,now)?'missed':'due';
+    }
     const tabs=el('div','agenda-tabs');
     tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Reminder lists');
-    const count=due.length>=Jab.limits.MAX_MISSED_SHOWN ? Jab.limits.MAX_MISSED_SHOWN+'+' : due.length;
     const review=reviewItems(filter,due);
-    const agenda=mode==='upcoming'||mode==='due';
+    const agenda=agendaModes.includes(mode);
+    const waiting=state.events.filter(e=>e.pendingLocation);
+    const count=rows=>rows.length?' '+(rows.length>=Jab.limits.MAX_MISSED_SHOWN?Jab.limits.MAX_MISSED_SHOWN+'+':rows.length):'';
     for (const [key,text] of [['agenda','Agenda'],['review','For review'+(review.count?' · '+review.count:'')],['schedules','Schedules'],['history','History']]) {
-      const b=button(text,()=>changeMode(key==='agenda'?'upcoming':key));
+      const b=button(text,()=>changeMode(key==='agenda'?'auto':key));
       b.dataset.agenda=key;
-      b.setAttribute('aria-pressed',String(key==='agenda'?agenda:mode===key));
+      b.setAttribute('aria-pressed',String(key==='agenda'?agenda:key==='review'?(mode==='review'||mode==='placement'):mode===key));
       tabs.append(b);
     }
     const sub=el('div','agenda-sub');
-    if (agenda) for (const [k,text] of [['upcoming','Upcoming'],['due','Due'+(count?' · '+count:'')]]) {
+    sub.setAttribute('role','group');sub.setAttribute('aria-label','Reminder status');
+    if (agenda) for (const [k,text] of [['due','Due'+count(current)],['missed','Missed'+count(missed)],['upcoming','Upcoming'],['recent','Recent']]) {
       const b=button(text,()=>changeMode(k));
       b.setAttribute('aria-pressed',String(k===mode));
       b.dataset.agenda=k;sub.append(b);
+    }
+    if (mode==='placement') {
+      const queue=el('div','agenda-list placement-queue');
+      const back=button('Back to agenda',()=>changeMode('auto'));
+      root.replaceChildren(tabs,back,queue);
+      queue.append(el('h3','','Place markers · '+waiting.length),
+        note('All groups · Add a site to an existing record.'));
+      if(waiting.length)renderReviewItems(queue,{events:waiting,skips:[],decisions:[],problems:[],count:waiting.length},{},edit);
+      else queue.append(note('All markers placed.'));
+      return;
     }
     const filters=el('div','agenda-filters');
     const group=el('select');
@@ -482,19 +563,37 @@
     group.add(new Option('All groups',''));
     for (const g of state.groups) group.add(new Option(g.name,g.gid));
     group.value=filter.gid || '';
-    group.onchange=()=>{filter={gid:group.value};reset();refresh();};
-    filters.append(group);
+    group.onchange=()=>{
+      const since=from;
+      if(!group.value&&pins.gid)storePins({date:pins.date});
+      filter={gid:group.value};reset();from=since;refresh();
+    };
+    const field=el('div','agenda-filter-pair');
+    field.append(group,pinControl('gid',filter.gid,'group filter'));
+    filters.append(field);
     if (mode==='upcoming') {
       const date=el('input');
       date.type='date';date.value=from || dateKey(now);date.min=dateKey(now);
       date.setAttribute('aria-label','Show reminders from this date');
-      date.onchange=()=>{reset();from=date.value;refresh();};
-      filters.append(date);
-      if (from) filters.append(button('Today',()=>{from='';refresh();}));
+      date.onchange=()=>{
+        if (!date.validity.valid) {date.value=from||dateKey(nowISO());return;}
+        reset();from=date.value>dateKey(nowISO())?date.value:'';
+        if(!from&&pins.date)storePins({gid:pins.gid});
+        refresh();
+      };
+      const jump=el('div','agenda-filter-pair');
+      jump.append(date,pinControl('date',from,'upcoming date'));
+      filters.append(jump);
+      if (from) filters.append(button('Today',()=>{storePins({gid:pins.gid});from='';refresh();},'jump-today'));
     }
     const list=el('div','agenda-list');
     root.replaceChildren(tabs,...(agenda?[sub]:[]),filters,list);
-    if (filter.sourceId || filter.responseId) filters.append(button('Clear selection',()=>changeMode(mode)));
+    if (!filter.when && (filter.sourceId || filter.responseId)) filters.append(button('Clear selection',()=>changeMode(mode)));
+    if (waiting.length && (agenda||mode==='review')) {
+      const cta=button('',()=>changeMode('placement'),'placement-call');
+      cta.append(el('strong','','Place markers · '+waiting.length),el('span','','Completed · All groups'));
+      filters.before(cta);
+    }
     if (mode==='review') {
       renderReviewItems(list,review,filter,edit);
       if (Number.isFinite(next)) {
@@ -517,8 +616,30 @@
       scope.append(note('Filtered to this '+sourceLabel(filter)),button('Show whole group',()=>{filter={gid:filter.gid};reset();refresh();}));
       filters.after(scope);
     }
-    let rows=mode==='upcoming'?upcoming:mode==='due'?due:mode==='schedules'?sources:history(sources);
-    if (filter.when && ['due','upcoming'].includes(mode)) {
+    let rows;
+    switch(mode){
+      case 'upcoming': rows=upcoming;break;
+      case 'due': rows=filter.when?due:current;break;
+      case 'missed': rows=filter.when?due:missed;break;
+      case 'schedules': rows=sources;break;
+      default: rows=history(sources);
+    }
+    if(mode==='recent'){
+      const end=Date.parse(now);
+      rows=rows.filter(r=>['actioned','ignored','snoozed'].includes(r.kind) && Date.parse(r.when)<=end && Date.parse(r.when)>end-86400000);
+      list.append(note('Last 24 hours · Completed, skipped or snoozed'));
+    }
+    if(mode==='missed')list.append(note('Past the grace period · No response recorded'));
+    if(mode==='upcoming'&&current.length&&!filter.when)
+      list.append(button('Due now · '+current.length,()=>changeMode('due'),'next-quick'));
+    let nextButton;
+    if((mode==='due'||mode==='missed')&&!filter.when&&upcoming.length) {
+      const first=upcoming[0];
+      const jump=button('Next · '+groupById(first.g.gid).name+' · in '+reminderElapsedText(Date.parse(first.when)-Date.parse(now)),()=>manageAgendaSlot(first.g,first),'next-quick');
+      if(rows.length>3)list.append(jump);
+      else nextButton=jump;
+    }
+    if (filter.when && ['due','upcoming','missed'].includes(mode)) {
       const matches=rows.filter(r=>Date.parse(r.when)===filter.when);
       if (matches.length) {
         rows=matches;
@@ -529,7 +650,8 @@
       } else {
         list.append(note('That alert is no longer pending. Showing all '+mode+' reminders.'));
         delete filter.manageAt;delete filter.when;
-        rows=loadRows(now,sources)[mode];
+        const live=loadRows(now,sources);
+        rows=mode==='upcoming'?live.upcoming:live.due.filter(r=>isMissed(r,now)===(mode==='missed'));
       }
     }
     if (mode==='schedules') {
@@ -544,9 +666,9 @@
     }
     if (!rows.length) {
       const empty=el('div','agenda-empty');
-      empty.append(el('h3',null,({upcoming:'No upcoming reminders',due:'Nothing due',schedules:'No schedules yet',history:'No answers yet'})[mode]));
-      empty.append(note(({upcoming:due.length?'Check Due for unanswered times.':'Use + Reminder to set a date and time.',
-        due:'Upcoming shows the next times.',schedules:'Add a reminder for a group, marker or record.',history:'Your responses appear here by time of action.'})[mode]));
+      empty.append(el('h3',null,({upcoming:'No upcoming reminders',due:'Nothing due now',missed:'Nothing missed',recent:'No recent responses',schedules:'No schedules yet',history:'No answers yet'})[mode]));
+      empty.append(note(({upcoming:due.length?'Check Due and Missed for unanswered times.':'Use + Reminder to set a date and time.',
+        due:missed.length?'Check Missed for unanswered reminders.':'Upcoming shows the next times.',missed:'No unanswered times outside the grace period.',recent:'Open History for earlier answers.',schedules:'Add a reminder for a group, marker or record.',history:'Your responses appear here by time of action.'})[mode]));
       list.append(empty);
     }
     let day='';
@@ -561,8 +683,9 @@
         const caption=new Date(row.when).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
         list.append(el('h3','agenda-date',day===dateKey(now)?'Today · '+caption:caption));
       }
-      list.append(mode==='history'?historyCard(row):slotCard(row,now));
+      list.append(mode==='history'||mode==='recent'?historyCard(row):slotCard(row,now));
     }
+    if(nextButton)list.append(nextButton);
     if (filter.manageAt) {
       const card=[...list.children].find(c=>c.dataset.at===filter.manageAt);
       delete filter.manageAt;
@@ -594,11 +717,12 @@
     if (when) filter.when=when;
     if (options.manageAt) filter.manageAt=options.manageAt;
     filter.responseId=options.responseId;filter.sourceId=options.sourceId;
-    mode=options.mode || 'upcoming';
+    mode=options.mode || 'auto';
+    if (!gid && !when && !mid && !eid && !options.responseId && !options.sourceId) usePins(mode);
     if (!options.mode && gid) {
       const now=nowISO(), sources=reminderSources().filter(matches);
       const rows=loadRows(now,sources);
-      if (rows.due.length) mode='due';
+      if (rows.due.length) mode=rows.due.some(r=>!isMissed(r,now))?'due':'missed';
       else if (!rows.upcoming.length && sources.length) mode='schedules';
     }
     editor=null;
@@ -635,6 +759,7 @@
   };
   window.reminderBack=()=>{
     if (editor) {showList();return true;}
+    if(mode==='placement'){changeMode('auto');return true;}
     const expanded=root.querySelector('.manage-reminder[aria-expanded=true]');
     if (expanded) {expanded.click();expanded.focus();return true;}
     return false;
@@ -646,10 +771,11 @@
       clearTimeout(timer);
       if (editor) queueMicrotask(()=>window.dispatchEvent(new Event('jabbity:editor-closed')));
       editor=null;add.hidden=alerts.hidden=false;alerts.open=false;
-      filter={};mode='upcoming';reset();
+      mode='auto';usePins(mode);
     }
   });
-  window.addEventListener('jabbity:cleared',()=>{editor=null;filter={};mode='upcoming';reset();root.replaceChildren();});
+  window.addEventListener('jabbity:cleared',()=>{editor=null;filter={};mode='auto';pins={};storePins({});reset();root.replaceChildren();});
+  usePins('auto');
   root.addEventListener('keydown',e=>{
     if (e.key==='Escape' && $('confirm-overlay').hidden && window.reminderBack()) e.stopPropagation();
   });

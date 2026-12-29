@@ -137,7 +137,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
   const rows = [];
   const names = node('div','bg-cols');
   names.setAttribute('aria-hidden','true');
-  for (const label of ['Details','Show','Active']) names.append(node('span','',label));
+  for (const label of ['Group','Show','Info']) names.append(node('span','',label));
   let current;
   for (const g of state.groups) {
     const active = g.gid === state.settings.activeGid;
@@ -148,19 +148,22 @@ function openBodyGroupPicker(anchor = $('body-group')) {
       showGroupDetails(g.gid);
     });
     details.setAttribute('aria-label', g.name + ' · Group details');
+    details.title='Group details';
+    details.append(node('span','bg-info','i'));
+
     const dot = node('span', 'bg-dot');
     dot.style.backgroundColor = groupTint(g);
     const label = node('span','bg-name',g.name);
     const kind = g.type[0].toUpperCase() + g.type.slice(1);
     label.append(node('span','bg-kind',kind + (g.defaultActive ? ' · Startup' : '')));
-    details.append(dot, label);
+
     const show = statusButton('',groupShown(g.gid),{
       ariaLabel:'Show ' + g.name + ' on the map and Ladder', className:'bg-show', compact:true
     });
     show.addEventListener('change',()=>{
       setShown(gid => gid === g.gid ? show.checked : groupShown(gid));
     });
-    const use = groupControl(active ? 'Active' : 'Use','btn bg-use',()=>{
+    const use = groupControl('','bg-use',()=>{
       if (appLocked || !groupById(g.gid)) return;
       closeChooser();
       const layout = placingActiveGroup();
@@ -168,10 +171,11 @@ function openBodyGroupPicker(anchor = $('body-group')) {
       if (movingId && byId(movingId)?.gid !== g.gid) cancelMove(false);
       setActiveGroup(g.gid);
     });
+    use.append(dot,label);
     use.setAttribute('aria-pressed', String(active));
     use.setAttribute('aria-label', 'Use ' + g.name + ' as the active group');
     if (active) current = row;
-    row.append(details, show, use);
+    row.append(use, show, details);
     rows.push({gid:g.gid, show});
     list.append(row);
   }
@@ -180,7 +184,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
     const shown = shownGids();
     const visible = groupShown(state.settings.activeGid);
     status.textContent = shown.length + ' of ' + rows.length + ' shown on Body and Ladder. ' +
-      (visible ? 'Use selects a group and shows it.' : 'The active group is off. Show it or choose another to add markers.');
+      (visible ? 'Tap a name to select it.' : 'The active group is off. Show it or choose another to add markers.');
     all.disabled = shown.length === rows.length;
     none.disabled = !shown.length;
     solo.disabled = shown.length === 1 && visible;

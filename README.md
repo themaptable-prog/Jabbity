@@ -1,6 +1,10 @@
-# Jabbity v2026.12.29.1
+# Jabbity v2026.12.30.1
 
-**Android pilot update.** Run the separate Jabbity-Release-v2026.12.29.1.ps1 on the original Windows setup computer. By default it checks GitHub, verifies the staging relay, publishes to main and requests the public signed Android release. It leaves the production Worker unchanged. See [the operator checklist](CLOUDFLARE.md) and [the device checks](STAGES.md).
+**Agenda and Body update.** The Windows package Jabbity-Release-v2026.12.30.1.ps1 checks the upstream GitHub revision, publishes the source changes to main, starts the existing signed Android workflow and downloads the public APK after checksum verification. Use -Test for offline package checks or -Export to extract the project. No Cloudflare update is required for these interface changes.
+
+**Reminders** opens with the current due list, then unanswered missed times if nothing is due, then Upcoming. Recent shows responses in the past 24 hours. A filled pin keeps the selected group or upcoming date on this device for the current profile. Returning to All groups or Today clears the corresponding pin. A notification can temporarily open another group.
+
+**Place markers** lists completions that still need a site across all groups for the active person. The location icon on Body opens the same list. Adding the site preserves the recorded time. In the Body group picker, tap the name to select and show a group. The tick marks the selected group. Use the visibility control independently or the information icon for group details.
 
 **Cloudflare setup and updates from exported source** — Extract the entire source folder. On Windows, open Jabbity-Cloudflare.cmd or run `./Jabbity-Cloudflare.ps1` in PowerShell. Choose option 8 to test the launcher without credentials. Choose option 2 and staging for the first deployment. [Read the prompts and recovery guide](CLOUDFLARE.md). The launcher is separate from the signed Android release workflow.
 
@@ -16,7 +20,7 @@ Jabbity records timestamped body-map markers, repeated events, tallies, circuits
 
 ## Install this update
 
-This ZIP contains the full GitHub source. The GitHub workflow builds and publishes a signed Android release only. iPhone source remains available for a local Xcode build. No privately signed APK is included.
+The exported project contains the full GitHub source. The GitHub workflow builds and publishes a signed Android release only. iPhone source remains available for a local Xcode build. No privately signed APK is included.
 
 1. Back up the existing app through **Settings → Data → Back up to a file**.
 2. Copy the complete source into the GitHub repository and push it to main, including the hidden .github folder. Manually run the release workflow at https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml.

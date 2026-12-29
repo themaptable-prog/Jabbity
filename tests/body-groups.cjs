@@ -51,11 +51,14 @@ async function run(engine) {
     await p.touchscreen.tap(map.x+map.width/2,map.y+map.height/2);
     assert.equal(await p.locator('#body-groups').isVisible(),true);
     assert.deepEqual(await stateOf(),[false,false,'Site',0,false,2]);
-    await uses.nth(1).tap();
+    assert.equal(await p.locator('.bg-choice button').getByText(/^(Use|Active)$/).count(),0);
+    await p.locator('.bg-name').nth(1).tap();
     assert.deepEqual(await stateOf(),[false,true,'Evening',1,true,2]);
     assert.equal(await p.locator('#body-groups').count(),0);
     assert.equal(await trigger.textContent(),'Evening');
     await trigger.press('Enter');
+    assert.equal(await p.locator('.bg-choice.is-active .bg-name').first().evaluate(e=>e.firstChild.textContent),'Evening');
+    assert.equal(await uses.nth(1).getAttribute('aria-pressed'),'true');
     await p.locator('.bg-bulk').getByText('All on').press('Space');
     await p.locator('.bg-bulk').getByText('Active only').press('Enter');
     assert.deepEqual(await stateOf(),[false,true,'Evening',1,true,2]);

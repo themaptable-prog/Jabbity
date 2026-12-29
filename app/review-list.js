@@ -153,7 +153,7 @@ function renderReviewItems(list,data,filter,edit) {
     list.append(empty);
     return;
   }
-  section('Location needed',data.events.length);
+  if(!list.classList.contains('placement-queue'))section('Location needed',data.events.length);
   for (const e of data.events.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))) {
     const g=groupById(e.gid), card=reminderEl('article','agenda-item review-item');
     const at=state.responses.find(r=>r.eid===e.eid && r.kind==='actioned');
