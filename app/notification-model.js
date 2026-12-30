@@ -51,7 +51,9 @@ function phoneAlertDescription(g,row) {
       if (marker) label=markerName(marker);
       if (type==='circuit' && target.pos) label=[label,'Site '+target.pos+' · Lap '+target.lap].filter(Boolean).join(' · ');
       if (type==='countdown') label='Step '+target.step+' of '+owner.start+' · Location to place';
-      if (type==='series') label='Location to place';
+      if (type==='series'&&owner.trackSite!==false) label='Location to place';
+      if(owner.trackSite===false&&type==='countdown')label='Step '+target.step+' of '+owner.start;
+      if(owner.use)action=({dose:'Take dose',apply:'Apply',observe:'Record observation',task:'Complete'})[owner.use];
       if (type==='tally') amount=g.schedule.amountMode==='ask' ? 'Enter amount in '+tallyUnit(owner) :
         target.amount==null ? 'Confirm amount in '+tallyUnit(owner) : String(target.amount)+' '+target.unit;
       else if (owner.quantity) {
@@ -66,8 +68,9 @@ function phoneAlertDescription(g,row) {
   const title=clean(owner?.name || g.name || 'Jabbity');
   const lines=[action,'Label · '+(labels.join(' · ') || 'Whole group'),'Amount · '+amount,'Due · '+fmtFull(row.when)];
   if (row.at!==row.when) lines.push('Originally · '+fmtFull(row.at));
+  if (owner?.use)lines[1]='Label · '+(labels.join(' · ')||title);
   if (problem) lines.push(problem);
-  return {title,body:lines.join('\n'),kind:activity?type:'review'};
+  return {title,body:lines.join('\n'),kind:activity?(owner.use||type):'review'};
 }
 // Keep tap and action PendingIntent request codes distinct as well as the
 // notification IDs. The plugin adds Java action-ID hashes to the ID. For

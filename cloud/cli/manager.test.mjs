@@ -304,3 +304,10 @@ test('automatic relay setup never schedules the application browser suite',()=>{
  assert.match(src,/await dependencies\(ui,false\)/);
  assert.match(src,/await rehearse\(target\(e\),ui\)/);
 });
+test('email key goes only to chosen Worker and is preserved across updates',async()=>{
+  const x=fixture(),secret='re_'+random();let asked=0;
+  x.ui.mail=async()=>{asked++;return secret;};
+  x.cf.mailKey=async(id,k)=>{assert.equal(id,x.state.db);assert.equal(k,secret);x.state.mail=true;x.state.version=randomUUID();};
+  await x.run('update');await x.run('update');
+  assert.equal(asked,1);assert.ok(!JSON.stringify([x.record,x.writes,x.questions]).includes(secret));
+});

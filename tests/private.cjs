@@ -153,7 +153,7 @@ async function run(engine,worker){
     // the Capacitor bridge. Never load the test ticket from application data.
     await p.route('**/dist/device.js',r=>r.fulfill({contentType:'application/javascript',body:
       "window.JabbityNative={job:true,platform:'android'};let s=document.createElement('script');s.src='jabbity.js';document.body.append(s)"}));
-    await p.goto(process.env.TEST_URL+'dist/');
+    await p.goto(new URL('dist/?layout=classic',process.env.TEST_URL).href);
     await p.waitForFunction(()=>typeof window.jabbityObsoleteAlerts==='function');
     assert.deepEqual(await p.evaluate(async()=>[(await Continuity.background()).ok,Vault.db.lastJob?.success,Vault.who.name]),[true,true,'TestOwner']);
     await p.goto(process.env.TEST_URL);

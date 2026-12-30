@@ -211,6 +211,8 @@
           countdown:'Complete uses one step. Skip keeps the remaining count.',
           tally:'Log one amount. Skip adds nothing to the total.'})[owner.type];
       }
+      if(activity&&owner.use&&owner.type!=='tally')label=({dose:'Take dose',apply:'Applied',observe:'Record',task:'Complete'})[owner.use];
+      if(activity&&owner.type==='series'&&owner.trackSite===false)effect='Records the time without a site. You can change the amount for this record.';
       box.append(note(effect));
       let amount;
       const problem=reminderProblems(g);
@@ -247,7 +249,7 @@
       const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
       skip.disabled=!!problem && owner.type==='circuit';
       direct.append(done,skip);
-      if (activity && ['series','countdown'].includes(owner.type)) {
+      if (activity && owner.trackSite!==false && ['series','countdown'].includes(owner.type)) {
         const place=button('Complete & place marker',()=>complete(true),'complete-place');
         place.disabled=!!problem;
         direct.append(place);
@@ -340,7 +342,7 @@
     const linkedRecord=g.eid && recordOf(g);
     const marker=markerReminderTarget(g,row);
     const label=marker && markerName(marker);
-    const couldPlace=!row.blocked && !reminderProblems(g) && isActivityReminder(g) && ['series','countdown'].includes(owner.type);
+    const couldPlace=owner.trackSite!==false && !row.blocked && !reminderProblems(g) && isActivityReminder(g) && ['series','countdown'].includes(owner.type);
     const head=el('div','slot-head');
     const manage=button('',()=>{
       const active=card.querySelector('.agenda-controls');

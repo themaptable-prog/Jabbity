@@ -27,7 +27,7 @@ try {
     console.log('Running '+tag+' (limit 180s)');
     const pulse=setInterval(()=>console.log('Testing '+tag+'  '+elapsed()+'s elapsed'),10000);
     const exit=await new Promise(done=>{
-      const child=spawn(process.execPath,[file],{env,stdio:['inherit','inherit','inherit','ipc'],timeout:180000});
+      const child=spawn(process.execPath,[file],{env:file.includes('care-')?env:{...env,TEST_URL:env.TEST_URL+'?layout=classic'},stdio:['inherit','inherit','inherit','ipc'],timeout:180000});
       child.on('message',request=>{
         offline=request.offline===true;
         child.send({offline});

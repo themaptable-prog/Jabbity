@@ -135,6 +135,18 @@ const Vault=(()=>{
       read(k);
     }catch(e){for(const n of touched)localStorage.removeItem(n);throw e;}
   }
+  function copyAlertSettings(k,id){
+    const pref='jabbity.alerts.v1',value=localStorage.getItem(pref);
+    if(!value)return;
+    const dest=path(k,id,pref);
+    localStorage.setItem(dest,seal(k,dest,value));
+  }
+  function writeProfile(id,name,value){
+    current();
+    if(!db.people.some(p=>p.id===id))throw Error('Unknown person');
+    const dest=path(key,id,name);
+    localStorage.setItem(dest,seal(key,dest,value));
+  }
   function stored(id,name){
     const n=path(key,id,name),text=localStorage.getItem(n);
     return text===null?null:open(key,n,text);
@@ -178,7 +190,7 @@ const Vault=(()=>{
     }
     return {data,logs:a.logs,date:a.date};
   }
-  return {db,who,storage,random,b64,un,bytes,dec,person,fresh,create,commit,restore,archive,failed,fingerprint,
+  return {db,who,storage,stored,writeProfile,copyAlertSettings,random,b64,un,bytes,dec,person,fresh,create,commit,restore,archive,failed,fingerprint,
     current,enter,switchTo:id=>enter(key,id),lock,trust,remembered:()=>remembered,background:()=>background,
     storeKey:db?path(key,who.id,'jabbity.v1'):'jabbity.v1'};
 })();

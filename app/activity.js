@@ -152,7 +152,7 @@ function applyActivity(source, kind, options = {}) {
       // reverse the sequence of completed activities.
       state.settings.placeSeq = (state.settings.placeSeq || 0) + 1;
       const ev = { eid:mintId(), gid:g.gid, mid:NO_MARKER_ID, amount:1, at:actual, created:now,
-        pendingLocation:true, placeSeq:state.settings.placeSeq };
+        ...(g.trackSite===false ? {withoutSite:true} : {pendingLocation:true}), placeSeq:state.settings.placeSeq };
       if (quantity) ev.quantity=quantity;
       if (g.type === 'countdown' && !options.extraRecord) g.courseProgress = ev.courseStep = t.step;
       state.events.push(ev);

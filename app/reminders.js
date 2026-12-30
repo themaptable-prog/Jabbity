@@ -13,6 +13,7 @@
     review:['Mark reviewed','Snooze','Skip'], amount:['Enter amount','Snooze','Skip'],
     open:['Open reminder']
   };
+  Object.assign(actionTypes,{dose:['Take dose','Snooze','Skip'],apply:['Applied','Snooze','Skip'],observe:['Record','Snooze','Skip'],task:['Complete','Snooze','Skip']});
   const typeId=kind=>'jabbity.reply.v2.'+kind;
   const replies = new Map([['complete','actioned'],['snooze','snoozed'],['skip','ignored']]);
   const routes = [];
@@ -59,9 +60,10 @@
     return {identity,ask:activity && (needsQuantityPrompt(owner,marker) || (owner.type==='tally' && sc.amountMode==='ask')),
       options:{when:row.when,mid:t.mid,step:t.step,amount:t.amount,quantityRule}};
   }
-  function savedReplies() {
+  let planningFor=null;
+  function savedReplies(person=planningFor) {
     try {
-      const rows=JSON.parse(Vault.storage.getItem(replyKey));
+      const rows=JSON.parse(person?Vault.stored(person.id,replyKey):Vault.storage.getItem(replyKey));
       if (Array.isArray(rows)) return rows.filter(r=>r && /^[0-9a-f]{32}$/.test(r.token) && Number.isSafeInteger(r.when));
     } catch (_) { /* Without a verified link, open the agenda. */ }
     return [];
@@ -84,22 +86,24 @@
   }
   function usedIds(old) {
     const used=new Map();
-    for (const r of old) if (Number.isInteger(r.id) && r.id>0 && savedKey(r)) used.set(r.id,savedKey(r));
+    for (const r of old) if (Number.isInteger(r.id) && r.id>0 && savedKey(r)) used.set(r.id,(Vault.who?Vault.who.id+"|":"")+savedKey(r));
     return used;
   }
   function makeOccurrenceAlert(g,row,old,used,canReply,immediate=false) {
     const key=phoneOccurrenceKey(g,row), when=Date.parse(row.when);
     const target=replyTarget(g,row), description=phoneAlertDescription(g,row);
     const signature=localSignature(g,row,target,description);
-    const id=old.find(r=>savedKey(r)===key && Number.isInteger(r.id) && r.id>0 && r.id%32===0 && used.get(r.id)===key)?.id || phoneNotificationId(key,used);
-    used.set(id,key);
+    const person=planningFor||Vault.who;
+    const unique=person ? person.id+'|'+key : key;
+    const id=old.find(r=>savedKey(r)===key && Number.isInteger(r.id) && r.id>0 && r.id%32===0 && used.get(r.id)===unique)?.id || phoneNotificationId(unique,used);
+    used.set(id,unique);
     const kept=old.find(r=>savedKey(r)===key && r.when===when && r.signature===signature);
     const token=kept?.token || Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
-    const kind=!target?'open':!detailed?'series':target.ask?'amount':description.kind;
+    const kind=!target||(!detailed&&Vault.db?.people.length>1)?'open':!detailed?'series':target.ask?'amount':description.kind;
     const body=detailed ? description.body : 'A scheduled reminder is due. Open Jabbity to review it.';
     const alert=notification(id,row.when,body);
     if (immediate) delete alert.schedule; // a redelivery is not a new scheduled occurrence
-    if (detailed) alert.title=description.title;
+    if (detailed) alert.title=(person&&Vault.db.people.length>1?person.name+' · ':'')+description.title;
     if (android) {
       alert.largeBody=body;
       alert.group='jabbity.occurrence.'+id;
@@ -117,7 +121,9 @@
     const now=Date.now();
     const future=rows.filter(r=>r.when>now);
     const past=rows.filter(r=>r.when<=now).sort((a,b)=>(b.issuedAt??b.when)-(a.issuedAt??a.when)).slice(0,size*4);
-    Vault.storage.setItem(replyKey,JSON.stringify([...future,...past]));
+    const text=JSON.stringify([...future,...past]);
+    if(planningFor)Vault.writeProfile(planningFor.id,replyKey,text);
+    else Vault.storage.setItem(replyKey,text);
   }
   function withNewReplies(old,items,keepFuture=false) {
     const entries=items.map(item=>item.entry);
@@ -172,6 +178,12 @@
       if (!views.reminders.hidden && $('agenda').querySelector(
           ':is(.agenda-controls,.agenda-correct[open]) :is(.reply-quantity,.reply-amount)[data-editing]')) return;
       const route=routes.shift(), {when}=route;
+      const other=route.token&&Profiles.watching().find(p=>savedReplies(p).some(r=>r.token===route.token&&r.id===route.id&&r.when===route.when));
+      if(other){
+        sessionStorage.setItem('jabbity.reply.transfer',JSON.stringify({...route,until:Date.now()+30000}));
+        Vault.switchTo(other.id).catch(()=>{sessionStorage.removeItem('jabbity.reply.transfer');toast('Save your changes before switching people.');});
+        return;
+      }
       window.openReminders(replyRoute(route) || {when, mode:when && when<=Date.now()?'due':'upcoming'});
     }
   }
@@ -214,7 +226,7 @@
   });
   const retry = button('Check again',()=>request(true));
   const prompt = button('Request permission',()=>toggleAlerts(true));
-  const detailToggle=statusButton('Show group, label and amount in phone alerts',detailed,{id:'alert-details',className:'alert-detail-toggle'});
+  const detailToggle=statusButton('Show medication, label and amount in phone alerts',detailed,{id:'alert-details',className:'alert-detail-toggle'});
   detailToggle.addEventListener('change',()=>remember(enabled,muted,detailToggle.checked));
   const detailNote=elem('p','Detailed alerts may be visible on your lock screen. Hide details for private reminders. Notes are never included.','hint');
   const result = elem('p',null,'alert-result');
@@ -394,11 +406,25 @@
   }
   async function plan() {
     const canReply=await registerReplies(), old=savedReplies(), used=usedIds(old);
-    const items=alertOccurrences(new Date().toISOString(),size).map(({g,row})=>makeOccurrenceAlert(g,row,old,used,canReply));
+    const now=new Date().toISOString(),items=enabled?alertOccurrences(now,size).map(({g,row})=>makeOccurrenceAlert(g,row,old,used,canReply)):[];
+    const others=[];
+    for(const p of Profiles.watching()) {
+      const ownMuted=muted, ownDetails=detailed;
+      try {
+        const prefs=JSON.parse(Vault.stored(p.id,key));
+        planningFor=p;muted=new Set(prefs.muted||[]);detailed=prefs.details===true;
+        const previous=savedReplies();
+        for(const r of previous)if(!used.has(r.id))used.set(r.id,p.id+'|'+savedKey(r));
+        const next=Profiles.read(p,()=>alertOccurrences(now,size).map(({g,row})=>makeOccurrenceAlert(g,row,previous,used,canReply)));
+        writeReplies(withNewReplies(previous,next));others.push(...next);
+      }finally{planningFor=null;muted=ownMuted;detailed=ownDetails;}
+    }
     // If the token map cannot be saved, don't queue unactionable or misleading
     // notifications. The existing alarms are kept until the next successful check.
-    writeReplies(withNewReplies(old,items));
-    return items.map(item=>item.alert).concat(sharedAlerts(used).filter(a=>a.extra.when>Date.now())).sort((a,b)=>a.extra.when-b.extra.when).slice(0,size);
+    if(enabled)writeReplies(withNewReplies(old,items));
+    const all=[...items,...others].map(item=>item.alert).concat((enabled?sharedAlerts(used):[]).filter(a=>a.extra.when>Date.now())).sort((a,b)=>a.extra.when-b.extra.when);
+    boundaryShared=all.length>size&&all[size-1].extra.when===all[size].extra.when;
+    return all.slice(0,size);
   }
   function sharedAlerts(used){
     const d=Vault.db;
@@ -486,7 +512,8 @@
     if (enabled && (storeRefused() || storageWarned)) throw Error('Save blocked');
     await phonePermission();
     exact=android && (await api.checkExactNotificationSetting()).exact_alarm==='granted';
-    const active=enabled && permission==='granted';
+    const any=enabled||Profiles.watching().length>0;
+    const active=any && permission==='granted';
     const wanted=active ? await plan() : [];
     if (!active) boundaryShared=false;
     if (again) return;
@@ -495,7 +522,7 @@
     const keep=new Set(wanted.map(n=>n.id));
     const cancel=previous.filter(n=>!keep.has(n.id) && (!active || n.id!==testId)).map(({id})=>({id}));
     if (cancel.length) await api.cancel({notifications:cancel});
-    if (!enabled) {
+    if (!any) {
       try { Vault.storage.removeItem(replyKey); } catch (_) { /* Still cancel alerts. */ }
       await api.removeAllDeliveredNotifications();
       pending=[]; error=''; return;
@@ -513,7 +540,18 @@
           continue;
         }
         const entry=saved.find(r=>r.token===n.extra.token && r.when===Number(n.extra.when));
-        const address=entry && phoneOccurrenceSource(savedKey(entry));
+        if(!entry&&active&&Profiles.watching().some(p=>{
+          const r=savedReplies(p).find(r=>r.token===n.extra.token&&r.when===Number(n.extra.when));
+          if(!r)return false;
+          const prefs=JSON.parse(Vault.stored(p.id,key));
+          return Profiles.read(p,()=>{
+            const a=phoneOccurrenceSource(savedKey(r));
+            const row=a&&phoneOccurrenceRow(a.g,a.at,new Date(r.when).toISOString());
+            return row&&!(prefs.muted||[]).includes(a.g.gid)&&(!n.extra.detail||prefs.details===true)&&
+              r.signature===localSignature(a.g,row,replyTarget(a.g,row),phoneAlertDescription(a.g,row));
+          });
+        }))continue;
+        const address=enabled && entry && phoneOccurrenceSource(savedKey(entry));
         const row=address && phoneOccurrenceRow(address.g,address.at,new Date(entry.when).toISOString());
         if (!active || !row || muted.has(address.g.gid) ||
             (n.extra.detail===true && !detailed) ||
@@ -568,7 +606,7 @@
       const owner=reminderOwner(g), target=activityTarget(g), record=g.eid && state.events.find(e=>e.eid===g.eid),
         mid=target.mid || g.mid || record?.mid, marker=mid && byId(mid);
       return [g.gid,g.rid,g.mid,g.eid,g.name,owner?.name,g.schedule,scheduleStopped(g),g.schedule.anchor==='rolling'?lastActionAt(g):null,
-        target,owner?.start,owner?.snooze,owner?.reviewSkips,owner?.quantity,marker?.quantity,marker?.side,marker?.x,marker?.y,
+        target,owner?.start,owner?.use,owner?.trackSite,owner?.snooze,owner?.reviewSkips,owner?.quantity,marker?.quantity,marker?.side,marker?.x,marker?.y,
         marker?.gid,marker?.archived,marker && markerName(marker),reminderProblems(g),record?.mid,record?.quantity,record?.amount,record?.unit];
     }),state.occurrences,state.responses,state.settings.snooze,state.settings.reviewSkips,
       state.events.filter(e=>e.pendingLocation).map(e=>e.eid)]);
@@ -592,7 +630,7 @@
     request(true);
     timer=setInterval(()=>{
       if (document.hidden) return;
-      if (api && enabled && pending.length && Date.parse(pending[0])<=Date.now()) request();
+      if (api && (enabled||Profiles.watching().length) && pending.length && Date.parse(pending[0])<=Date.now()) request();
       else if (!panel.closest('[hidden]')) draw();
       else if (!hint.hidden) drawHint();
     },30000);
@@ -601,6 +639,13 @@
   $('device-recovered').addEventListener('click',()=>{ $('device-recovered').hidden=true; });
   if (api) {
     api.addListener('localNotificationReceived',()=>{refreshScheduleStrip();window.refreshReminders?.(true);request();});
+    try{
+      const transfer=JSON.parse(sessionStorage.getItem('jabbity.reply.transfer'));
+      sessionStorage.removeItem('jabbity.reply.transfer');
+      if(transfer?.until>Date.now()&&savedReplies().some(r=>r.token===transfer.token)){
+        routes.push(transfer);setTimeout(routeWhenReady,0);
+      }
+    }catch{}
     api.addListener('localNotificationActionPerformed',event=>{
       if (event?.actionId==='dismiss') return;
       const n=event?.notification;
@@ -625,6 +670,7 @@
         if ($('set-search').value) { $('set-search').value='';filterSettings();return; }
         for (const id of ['rl','sty','grp']) if (!$(id+'-detail').closest('[hidden]')) { $(id+'-back').click();return; }
       }
+      if(window.careBack?.())return;
       if (views.body.hidden) {showView('body');return;}
       const zoom=document.querySelector('[aria-controls="zoom-panel"]');
       if (zoom?.getAttribute('aria-expanded')==='true') {zoom.click();return;}

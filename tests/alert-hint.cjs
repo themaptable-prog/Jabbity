@@ -27,7 +27,7 @@ async function run(platform) {
       if (url.origin!=='https://localhost' || !f.startsWith(dist+path.sep) || !fs.existsSync(f)) return route.abort();
       return route.fulfill({path:f});
     });
-    await p.goto('https://localhost/');
+    await p.goto('https://localhost/?layout=classic');
     await p.waitForFunction(()=>typeof openReminders==='function');
     const hint=p.locator('#alert-hint');
     const summary=p.locator('#alert-options summary');

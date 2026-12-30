@@ -30,10 +30,9 @@ async function run(engine){
     await p.locator('#active-profile').tap();
     assert.equal(await p.evaluate(()=>state.events.length),count);
     await tap('People & families');
-    await root.getByLabel('Display name').fill('Test dependent');await tap('Managed child · Off');await tap('Add person');
-    await root.getByLabel('New family name').fill('Test household');await tap('Create family');
-    await root.getByLabel('Test dependent').selectOption('Member');await tap('Save roles');
-    assert.equal(await p.evaluate(()=>Vault.db.families[0].roles[Vault.db.people[1].id]),'Member');
+    assert.equal(await root.getByText('Managed child · Off').count(),0);
+    await root.getByLabel('Display name').fill('Test dependent');await tap('Add person');
+    assert.equal(await p.evaluate(()=>Vault.db.families.length===0&&Vault.db.people.length===2&&!Vault.db.people[1].child),true);
     assert.equal(await root.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
     await tap('Back');await tap('Encrypted backups');await tap('Export only Test Local Operator');
     const other=await root.getByLabel('New private key').inputValue();assert.notEqual(key,other);
@@ -69,6 +68,13 @@ async function run(engine){
     await Promise.all([p.waitForEvent('load'),tap('Continue')]);
     assert.equal(await p.evaluate(()=>Vault.db.online&&Vault.db.environment==='stage'&&Vault.db.pilot==='x'.repeat(43)),true);
     assert.deepEqual(errors,[]);
+    await p.locator("#wt-skip").tap();
+    await p.locator('#active-profile').tap();
+    await tap('People & families');
+    await root.getByLabel('New family name').fill('Test household');await tap('Create family');
+    await root.getByLabel('Display name').fill('Test dependent');await tap('Managed child · Off');await tap('Add person');
+    await root.getByLabel('Test dependent').selectOption('Member');await tap('Save roles');
+    assert.equal(await p.evaluate(()=>Vault.db.people[1].child&&Vault.db.families[0].roles[Vault.db.people[1].id]),'Member');
     console.log('PASS',engine.name(),'connected and offline account creation, original copy, family controls and independent encrypted export');
   }finally{await browser.close();}
 }

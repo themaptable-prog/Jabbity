@@ -22,7 +22,7 @@
     }).catch(()=>{lastContent='';status.textContent='Widget snapshot unavailable. Open Jabbity to try again.';});
     return writing;
   }
-  function clear() {clearTimeout(timer);lastContent='';return enqueue({schema:1,enabled:false},++generation);}
+  function clear() {camera=null;try{Vault.storage.removeItem(cameraKey);}catch{}clearTimeout(timer);lastContent='';return enqueue({schema:1,enabled:false},++generation);}
   // All text and marker symbols are painted as text nodes, never interpreted HTML.
   function bodySvg(which,rows,ix,{base=true,dark=false,shared=false,now=new Date().toISOString()}={}) {
     const svg=svgEl('svg',{xmlns:SVG_NS,viewBox:'0 0 200 476'});
@@ -70,7 +70,7 @@
     return svg;
   }
   function raster(svg,width=480,compact=false) {
-    const height=Math.round(width*476/200);
+    const height=Math.max(1,Math.round(width*Number(svg.dataset.aspect||476/200)));
     svg.setAttribute('width',String(width));svg.setAttribute('height',String(height));
     const xml=new XMLSerializer().serializeToString(svg);
     return new Promise((resolve,reject)=>{
@@ -155,6 +155,40 @@
       return count<10;
     });
   }
+  // Keep camera geometry in the profile. Render only marker information, never
+  // the surrounding screen, dialogs, private notifications or navigation.
+  const cameraKey='widget.camera.1';
+  let camera;
+  try {camera=JSON.parse(Vault.storage.getItem(cameraKey));}catch{}
+  function captureView(){
+    if(!ready||!enabled||appLocked||views.body.hidden)return;
+    const {x,y,width,height}=stage.viewBox.baseVal;
+    if(!width||!height)return;
+    camera={side,box:[x,y,width,height],transform:scene.getAttribute('transform'),hidden:[...bodyHidden]};
+    try{Vault.storage.setItem(cameraKey,JSON.stringify(camera));}catch{}
+  }
+  new MutationObserver(()=>{
+    if(!enabled||views.body.hidden)return;
+    request();
+  }).observe(scene,{attributes:true,attributeFilter:['transform']});
+  window.addEventListener('jabbity:view',e=>{
+    if(e.detail.from==='body')captureView();
+    if(e.detail.to==='body'||e.detail.from==='body')request();
+  });
+  async function lastView(ix,now) {
+    captureView();
+    const cam=camera||{side:'front',box:[0,0,200,476],transform:'',hidden:[]};
+    const cap=mapCapDropped,rows=mapEntries(ix,{allGroups:true,uncapped:true}).filter(r=>!cam.hidden.includes(r.e.gid)).slice(0,Jab.limits.MAP_SHOWN);
+    mapCapDropped=cap;
+    const dark=getComputedStyle(document.documentElement).colorScheme==='dark';
+    const svg=bodySvg(cam.side,rows,ix,{now,dark});
+    const layer=svgEl('g',{transform:cam.transform||''});
+    layer.append(...svg.childNodes);svg.append(layer);
+    svg.setAttribute('viewBox',cam.box.join(' '));
+    const ratio=cam.box[3]/cam.box[2];svg.dataset.aspect=String(ratio);
+    const width=Math.max(1,Math.round(Math.min(560,900/ratio)));
+    return {viewSide:cam.side,capture:await raster(svg,width)};
+  }
   async function publish() {
     if (!ready || !enabled) return;
     const version=++generation;
@@ -163,13 +197,10 @@
       const ix=eventIndex();
       const now=new Date().toISOString();
       const agenda=widgetAgenda(now);
-      let data={schema:1,enabled:true,agenda};
-      if(window.JabbityNative.platform==='android') {
-        Object.assign(data,await androidMaps(ix,agenda,()=>version===generation && enabled,now));
-      } else {
-        const cap=mapCapDropped,rows=mapEntries(ix);mapCapDropped=cap;
-        const [front,back]=await Promise.all(['front','back'].map(side=>raster(bodySvg(side,rows,ix,{now}))));
-        Object.assign(data,{front,back});
+      let data={schema:1,enabled:true,agenda,...await lastView(ix,now)};
+      if(window.JabbityNative.platform==='android'){
+        if(classicLayout)Object.assign(data,await androidMaps(ix,agenda,()=>version===generation && enabled,now));
+        else data.groups=state.groups.map(({gid,name})=>({gid,name}));
       }
       if (version!==generation || !enabled) return;
       const content=JSON.stringify(data);
@@ -196,7 +227,7 @@
     if (!ready || !route || appLocked || window.reminderEditing?.() || recordTiming.open() || window.quantityPromptOpen?.() ||
         window.bodyGroupPickerOpen?.() || !$('confirm-overlay').hidden || !$('modal-overlay').hidden || !$('wt-overlay').hidden) return;
     const next=route;route=null;
-    if (next==='body'||next==='body:back') {showView('body');setSide(next==='body:back'?'back':'front');return;}
+    if (next==='body'||next==='body:back') {if(camera)bodyHidden=new Set(camera.hidden);showView('body');setSide(next==='body:back'?'back':'front');return;}
     if (next!=='agenda') {
       try {
         const [key,when]=JSON.parse(next), address=phoneOccurrenceSource(key);

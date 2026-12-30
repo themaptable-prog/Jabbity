@@ -41,6 +41,44 @@ export default {
     const admin=await digest(supplied)===await digest('Bearer '+env.PILOT_KEY);
     const db=env.DB, now=Date.now();
     try {
+      // The verification email contains only a random single-use capability.
+      // Keep no directory or delivery history. Existing expiry jobs clear the
+      // short-lived counters and unredeemed codes. Disabled until configured.
+      if(path==='/v1/email/start'){
+        if(!env.RESEND_API_KEY||request.method!=='POST')return respond({},503);
+        const payload=await receive(request,512);
+        const email=typeof payload?.email==='string'?payload.email.trim():'';
+        if(!/^[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(email)||email.length>254)return respond({},400);
+        const ip=request.headers.get('CF-Connecting-IP')||'local';
+        const key=await crypto.subtle.importKey('raw',encoder.encode(env.PILOT_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+        const bucket=async (name,ms,limit)=>{
+          const period=Math.floor(now/ms);
+          const mac=await crypto.subtle.sign('HMAC',key,encoder.encode('mail:'+period+':'+name));
+          const address=btoa(String.fromCharCode(...new Uint8Array(mac)));
+          for(let i=0;i<limit;i++){
+            const r=await db.prepare('INSERT OR IGNORE INTO relay_access(handle,expires) VALUES(?,?)')
+              .bind('limit:'+address+':'+i,(period+1)*ms).run();
+            if(r.meta.changes===1)return true;
+          }
+          return false;
+        };
+        if(!await bucket('ip:'+ip,600000,5)||!await bucket('to:'+email.toLowerCase(),120000,1)||
+           !await bucket('day',86400000,Number(env.EMAIL_DAILY_LIMIT)||50))return respond({},429);
+        const random=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+          .replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+        const token=random(),handle=random(),expires=now+600000;
+        await db.prepare('INSERT INTO relay_access(handle,invitation,expires) VALUES(?,?,?)')
+          .bind(handle,await digest('invitation:'+token),expires).run();
+        const mail=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'error',
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.RESEND_API_KEY},
+          body:JSON.stringify({from:env.EMAIL_FROM||'Jabbity <jabbity@themaptable.com>',to:[email],
+            subject:'Your Jabbity verification code',text:'Paste this code in Jabbity within ten minutes. Do not share it. If you did not request it, ignore this email.\n\nJ2.'+env.ENVIRONMENT+'.'+token})});
+        if(!mail.ok){
+          await db.prepare('DELETE FROM relay_access WHERE handle=?').bind(handle).run();
+          return respond({},503);
+        }
+        return respond({sent:true});
+      }
       const redeem=path==='/v1/invite/redeem';
       if(!admin&&!redeem){
         if(!/^Bearer JD1\.[a-zA-Z0-9_-]{43}$/.test(supplied))return respond({},401);

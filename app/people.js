@@ -143,7 +143,129 @@
         handKey('Create account',async k=>{V.create(k,data,logs);await V.enter(k);},again);
       },'primary'));
   }
+  // The primary screens use everyday tasks. Existing key holders and the
+  // operator still have their original recovery and service tools.
+  function overview(){
+    start('People and sharing',overview,null);
+    if(!db){
+      const profile=section('My profile');
+      const name=input(profile,'Name (optional)','text',V.storage.getItem('care.name')||'');
+      profile.append(btn('Save name',()=>{V.storage.setItem('care.name',name.value.trim());panel.close();window.refreshCare?.();}));
+      section('Family',btn('Create a family',()=>enrol('family'),'primary'),btn('Join a family',()=>enrol('join')));
+      section('Backups',btn('Save or restore a file',filePage),btn('Keep an online copy',()=>enrol('backup')));
+      const unlock=section('Returning to Jabbity');
+      if(V.failed)unlock.append(note('Your saved details could not be opened. Use your key or restore a file.','caution'));
+      unlock.append(btn('Unlock with a saved key',unlockPage),btn('Advanced setup',advanced));
+      return;
+    }
+    section('Viewing '+who.name,btn('Choose person',choose),btn('People and families',()=>db.online?people():enrol('family')));
+    const sharing=section('Sharing');
+    if(db.online){
+      sharing.append(btn('Join a family',joinFamily),btn('Share with a device',devices),btn('Shared with me',shared),btn('Activity and review',activity));
+      if(!db.pilot?.startsWith('JD1.'))sharing.append(btn('Invite a device',invitations));
+    }else sharing.append(btn('Set up sharing',()=>enrol('family')));
+    section('This device',btn('Sync and delivery',syncPage),btn('Backups and recovery',filePage),
+      ...(window.JabbityNative?.session?[btn('Remember this device',sessionPage)]:[]),
+      btn('Connection settings',connection),btn('Lock and return to original log',V.lock));
+  }
+  function choose(){
+    if(!db)return overview();
+    start('Choose person',choose);
+    const s=section('Profiles',note('Switching views does not turn off another person’s phone alerts. Save any open edits first.'));
+    for(const p of db.people){
+      const b=btn(p.name+(p.child?' · Managed child':'')+(Profiles.alerts(p)?' · Alerts on':''),()=>V.switchTo(p.id),p.id===who.id?'primary':'');
+      b.disabled=p.id===who.id;s.append(b);
+    }
+    s.append(btn('Manage people',()=>db.online?people():enrol('family')));
+  }
+  function advanced(){
+    start('Advanced setup',advanced);
+    section('Key protection',btn('Create a separate encrypted profile',()=>createAccount(false)));
+    if(!offlinePreview)section('Service administrator',btn('Configure service access',()=>createAccount(true)),btn('Use a device invitation',join));
+  }
+  function unlockPage(){
+    start('Unlock saved records',unlockPage);
+    const s=section('On this device',note('Use the key you saved when you set up sharing or protected your records.'));
+    const key=input(s,'Saved key','password');
+    s.append(btn('Unlock',()=>V.enter(required(key)),'primary'),btn('Restore a file',restore));
+  }
+  function filePage(){
+    if(db&&db.online)return backups();
+    start('Backups and recovery',filePage);
+    const a=section('Save a copy',note('Keep your file somewhere private and separate from this phone.'));
+    if(!db)a.append(btn('Save backup file',()=>{panel.close();$('btn-export').click();}),btn('Import backup file',()=>{panel.close();$('btn-import').click();}));
+    else a.append(btn('Save encrypted file',window.vaultDownload),btn('Export this person',backups));
+    a.append(btn('Restore encrypted file',restore),btn('Keep an online copy',()=>enrol('backup'),'primary'));
+  }
+  async function joinFamily(){
+    if(!db?.online)return enrol('join');
+    start('Join a family',joinFamily);
+    const s=section('Connect with the organiser',note('Ask the organiser for their public device code. Exchange codes both ways and compare fingerprints before sharing any records.'));
+    const name=input(s,'Family label (optional)'),label=input(s,'Organiser label (optional)'),fieldCode=input(s,'Their public device code','area');
+    PairCodes.attach(s,fieldCode,'J1',btn,message);
+    code(s,'My public device code',await X.card());
+    s.append(btn('Check invitation',()=>{
+      const value=required(fieldCode),sign=value.split('.')[1];
+      if(db.families.some(f=>f.organiser===sign))throw Error('This organiser has already been added.');
+      const peer=X.peer(sign);
+      if(peer&&value!==['J1',peer.sign,peer.pub,peer.address].join('.'))throw Error('Check the organiser’s code.');
+      const familyName=name.value.trim()||'Family';
+      confirmStep('Join '+familyName,'Compare this fingerprint with the organiser on their own device. '+V.fingerprint(value)+' · Joining does not grant access to records.',async()=>{
+        if(!peer)X.add(label.value.trim()||'Organiser',value);
+        commit(d=>{X.peer(sign).verified=true;d.families.push({id:V.random(18),name:familyName,organiser:sign,roles:{[who.id]:'Member'}});});
+        window.refreshCare?.();await devices();
+      },joinFamily);
+    },'primary'));
+  }
+  function enrol(goal){
+    if(db?.online)return goal==='backup'?backups():goal==='join'?joinFamily():people();
+    if(db?.pilot)return connection();
+    const again=()=>enrol(goal);
+    start(goal==='backup'?'Keep an online copy':goal==='join'?'Join a family':'Create a family',again);
+    const a=section('Create your account',note('Verify an email for online access. Jabbity does not keep a directory of email addresses. The mail provider processes the address. Email cannot recover encrypted records.'));
+    const email=input(a,'Email address','email');
+    a.append(btn('Email a code',async()=>{
+      if(!email.value.trim()||!email.checkValidity())throw Error('Enter a valid email address.');
+      try{
+        const res=await X.call('email/start',{email:email.value.trim()},{environment:'production',pilot:'email'});
+        if(!res.sent)throw Error();message('Check your email. The code expires in ten minutes.');
+      }catch(e){throw Error(e.message?.includes('429')?'Please wait before requesting another code.':'Email verification is unavailable. Check your connection or ask the service owner to enable email. Your data is unchanged.');}
+    }));
+    const verify=input(a,'Code from email','password');
+    const name=!db&&input(a,'Name (optional)','text',V.storage.getItem('care.name')||'');
+    const remember=!db&&window.JabbityNative?.session&&toggle(a,'Remember on this phone');
+    if(remember)a.append(note('Anyone who unlocks this phone can access the saved profiles. With this off, restarting opens the original log until you unlock your records again.'));
+    if(!db)a.append(note('Your current log will be copied into protected storage. The original remains on this device and changes separately. Save the new key. A backup also needs the file or online locator.','caution'));
+    a.append(btn('Continue',async()=>{
+      const text=required(verify);
+      if(!/^J2\.production\.[A-Za-z0-9_-]{43}$/.test(text))throw Error('Paste the complete code from your email.');
+      if(db){
+        if(db.pilot)return connection();
+        const cfg=await Continuity.redeem(text);
+        commit(d=>Object.assign(d,cfg));return enrol(goal);
+      }
+      const data=V.fresh(name.value.trim()||'Me');
+      handKey('Save your recovery key',async k=>{
+        if(storeRefused()||storageWarned||!storeCurrent())throw Error('Check your saved records first.');
+        const log=JSON.parse(JSON.stringify(state));
+        log.settings=portableSettings(log.settings);log.settings.autoBackupOn=false;
+        checkUpgradeRecords(log,decodeStore(log));
+        Object.assign(data,await Continuity.redeem(text));
+        V.create(k,data,{[data.owner]:JSON.stringify(log)});
+        V.copyAlertSettings(k,data.owner);
+        if(remember&&remember())await window.JabbityNative.session.save({key:k,id:data.owner,background:false});
+        sessionStorage.setItem('care.setup',goal);
+        await V.enter(k);
+      },again);
+    },'primary'));
+  }
+  window.carePeople=(which,sign)=>({shared:()=>shared(sign),backup:filePage,family:()=>db?.online?people():enrol('family'),switch:choose}[which]||overview)();
+  if(db?.online){
+    const next=sessionStorage.getItem('care.setup');sessionStorage.removeItem('care.setup');
+    if(next)setTimeout(()=>{if(!appLocked)enrol(next);},0);
+  }
   function home(){
+    if(!classicLayout)return overview();
     start(db?who.name:'People & sharing',home,null);
     if(!db){
       if(!offlinePreview)section('Connected account',note('Use the Jabbity Cloudflare service for encrypted sharing. Your original log stays here. Reminders run on this device.'),btn('Create connected account',()=>createAccount(true),'primary'),btn('Join with invitation',join));
@@ -186,7 +308,7 @@
       btn('Save phone settings',async()=>{await V.trust(remember(),bg()&&remember());home();},'primary'));
   }
   function people(family=''){
-    start('People & families',people);
+    start('People & families',people);if(!classicLayout&&db.online)section('Family connections',btn('Invite with my public code',devices),btn('Join a family',joinFamily));
     const s=section('Switch the active log',note('Changing people reloads Jabbity. Save open edits first. Managed children cannot be removed from this account.'));
     const f=select(s,'Family',[['','All people'],...db.families.map(x=>[x.id,x.name])]);f.value=family;f.onchange=()=>people(f.value);
     for(const p of db.people){
@@ -196,13 +318,26 @@
       b.disabled=p.id===who.id;s.append(b);
     }
     const a=section('Manage people',note('The account owner manages these profiles. Give a child their own separate account and a limited grant. Never share the owner key.'));
-    const name=input(a,'Display name'),child=toggle(a,'Managed child');
-    a.append(btn('Add person',()=>{commit(d=>d.people.push(V.person(required(name),child())));people();}),
+    const name=input(a,'Display name'),child=db.online?toggle(a,'Managed child'):()=>false;
+    if(db.online)a.append(note('A managed child requires a family connection. Their reminders keep working when disconnected.'));
+
+    a.append(btn('Add person',()=>{commit(d=>{
+      const p=V.person(name.value.trim()||('Person '+(db.people.length+1)),child());
+      const home=d.families.find(x=>x.roles[who.id]==='Admin'&&(!family||x.id===family));
+      if(p.child&&!home)throw Error('Create or select a family you manage first.');
+      d.people.push(p);if(home)home.roles[p.id]='Member';
+    });people();}),
       btn('Rename current person',()=>{const label=required(name);commit(()=>{who.name=label;});$('active-profile').textContent='Viewing '+label+' · People & sharing';people();}));
+    if(!db.online){a.append(btn('Enable family management',()=>enrol('family')));return;}
     const b=section('Family roles',note('Roles organise local profiles. To share data with someone, verify their device and choose exactly what they can access.'));
     const label=input(b,'New family name');
     b.append(btn('Create family',()=>{commit(d=>d.families.push({id:V.random(18),name:required(label),roles:{[db.owner]:'Admin'}}));people();}));
     for(const family of db.families){
+      if(family.organiser){
+        section(family.name,note('Connected to '+(X.peer(family.organiser)?.label||'organiser')),btn('Shared records',shared));
+        continue;
+      }
+      if(!classicLayout&&family.roles[who.id]!=='Admin')continue;
       const c=section(family.name),controls=[];
       for(const p of db.people){
         const choices=['Admin','Member','Viewer'];if(!p.child||!family.roles[p.id])choices.push('Outside family');
@@ -224,8 +359,9 @@
   function connection(){
     start('Connection settings',connection);
     const s=section('Optional Cloudflare relay',note('Use only with your dedicated Worker. The relay sees routing identifiers, sizes and timing. No email or password reset. The app checks while open and during optional Android background sync. Reminders stay on devices.'));
-    const cfg=environment(s);
-    if(db.pilot)s.append(note('Leave blank to keep current access.'));
+    const tech=node('details');tech.append(node('summary','Advanced service settings'));s.append(tech);
+    const cfg=environment(tech);
+    if(db.pilot)tech.append(note('Leave blank to keep current access.'));
     const alerts=toggle(s,'In-app sync notices',db.alerts);
     const phone=toggle(s,'Local alerts for shared turns',db.sharedAlerts);
     const notify=toggle(s,'Notify on incoming updates',db.changeNotice);
@@ -236,7 +372,7 @@
       if(next.environment!==db.environment&&(db.peers.length||db.pilot))throw Error('Use a separate account for a different environment.');
       await X.call('pull',{secret:db.read},next);
       commit(d=>Object.assign(d,next,{alerts:alerts(),sharedAlerts:phone(),changeNotice:notify(),online:true}));syncPage();await X.sync(true);
-    },'primary'),btn('Switch offline',async()=>{if(V.background())await V.trust(true,false);commit(d=>{d.online=false;});home();}));
+    },'primary'),btn('Disconnect service',async()=>{if(db.people.some(p=>p.child))throw Error('Managed child profiles require a connection.');if(V.background())await V.trust(true,false);commit(d=>{d.online=false;});home();}));
   }
   async function devices(){
     start('Devices & access',devices);
@@ -282,10 +418,11 @@
       confirmStep('Grant access',p.label+' will see “'+cfg.alias+'” · '+view.records.length+' matching records · '+cfg.fields.join(', ')+(cfg.event?' · only this record':' · includes future matches')+(cfg.respond?' · may complete, skip or snooze':' · read only')+'.',()=>{X.grant(cfg);X.sync();return devices();},()=>share(p));
     },'primary'));
   }
-  function shared(){
+  function shared(onlyPeer=''){
     start('Shared with me',shared);lastView=JSON.stringify(db.inbox);
     const s=section('Private views',note('These views belong to this account. They never get merged into a local person’s log. A received update does not confirm whether an activity happened.'));
     const peers=select(s,'Filter by sender',[['','All senders'],...db.peers.map(p=>[p.sign,p.label])]);
+    if(onlyPeer)peers.value=onlyPeer;
     const paint=()=>{
       while(s.nextSibling)s.nextSibling.remove();
       for(const item of db.inbox.filter(i=>!i.view.closed&&(!peers.value||peers.value===i.from))){
@@ -385,13 +522,21 @@
     const s=section('Restore without replacing data',note('Recovery builds a new local account and a new device identity. Existing accounts are kept.'));
     const key=input(s,'Key for this backup','password'),file=input(s,'Encrypted file','file');
     function read(body){
-      const {data,logs,date}=V.restore(required(key),body);
+      const {data,logs,date}=V.restore(required(key),body);if(verified)Object.assign(data,verified);
       confirmStep('Restore copy',fmt(date)+' · '+data.people.length+' people · '+Object.values(logs).reduce((n,x)=>n+JSON.parse(x).events.length,0)+' records.',()=>handKey('Save a new key',k=>{
         V.create(k,data,logs);return V.enter(k);
       },restore),restore);
     }
     s.append(btn('Validate file',async()=>{if(!file.files.length)throw Error('Choose an encrypted file.');read((await file.files[0].text()).trim());}));
-    const cloud=section('Or recover from Cloudflare'),cfg=environment(cloud),slot=input(cloud,'Secret snapshot locator','password');
+    const cloud=section('Recover an online copy'),slot=input(cloud,'Secret snapshot locator','password');
+    const advanced=node('details');advanced.append(node('summary','Existing service credentials'));cloud.append(advanced);
+    const settings=environment(advanced);let verified;
+    if(!db?.online){
+      const addr=input(cloud,'Email address','email'),token=input(cloud,'Verification code','password');
+      cloud.append(btn('Email a code',async()=>{await X.call('email/start',{email:required(addr)},{environment:'production',pilot:'email'});message('Paste the code from your email. You still need the original key and locator.');}),
+        btn('Verify code',async()=>{verified=await Continuity.redeem(required(token));message('Verified. Now fetch and validate your backup.');}));
+    }
+    const cfg=()=>verified||settings();
     const versions=select(cloud,'Version',[['','Latest verified upload']]);
     slot.oninput=()=>versions.replaceChildren(new Option('Latest upload',''));
     cloud.append(btn('List versions',async()=>{
@@ -400,6 +545,7 @@
       message(r.versions.length+' versions available');
     }),btn('Fetch and validate',async()=>read((await X.call('backup/get',{secret:required(slot),...(versions.value?{written:+versions.value}:{})},cfg())).body)));
   }
+  panel.addEventListener('close',()=>window.refreshCare?.());
   $('people-open').onclick=home;
   $('people-data').onclick=home;
   if(db){

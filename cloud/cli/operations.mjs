@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import {join} from 'node:path';
 import {config,ensure,files,Halt,read,release,revision,root,sql,utc,zone,digest} from './core.mjs';
 const complete=s=>s.worker&&s.hasKey&&s.configured&&s.routed&&s.applied.length===files.length;
-const identity=s=>JSON.stringify([s.db,s.worker,s.version,s.hasKey,s.routed,s.configured,s.applied,s.baseline]);
+const identity=s=>JSON.stringify([s.db,s.worker,s.version,s.hasKey,s.mail,s.routed,s.configured,s.applied,s.baseline]);
 export function verifyState(t,s,db,other,configRoot=root){
   ensure(!db.id||db.id===s.db,'DATABASE');
   ensure(!s.db||s.db!==other.id,'DATABASE');
@@ -45,7 +45,8 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   if(mode==='inspect'){ui.say('Read-only inspection complete. No Cloudflare resources changed.');return;}
   step(4);
   const caughtUp=db.active===s.version&&db.release===revision&&complete(s);
-  const change=mode==='update'&&!caughtUp;
+  const mail=mode==='update'&&!s.mail&&ui.mail?await ui.mail(t):'';
+  const change=mode==='update'&&(!caughtUp||!!mail);
   if(mode==='verify')ensure(complete(s),'WORKER');
   if(change&&!s.worker&&db.keyHash)ui.say('Resume setup using the original saved pilot key if one was already generated.');
   const checkpoint=[...db.checkpoints].reverse().find(c=>c.after===s.version&&c.version&&c.version!==s.version&&c.db===s.db);
@@ -119,6 +120,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
     step(8);
     await action('deploy Worker',()=>cf.deploy(s.db));
     if(!s.hasKey)await action('set pilot key',()=>cf.key(s.db,key));
+    if(mail)await action('enable email verification',()=>cf.mailKey(s.db,mail));
   }
   if(mode==='rollback'){
     step(12);
@@ -127,7 +129,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   step(9);
   const live=await scan();
   ensure(initial===live.baseline,'CONCURRENT');
-  ensure(complete(live),'DEPLOY');
+  ensure(complete(live)&&(!(mail||s.mail)||live.mail||mode==='rollback'),'DEPLOY');
   if(mode==='rollback')ensure(live.version===checkpoint.version,'ROLLBACK');
   if(!point)ensure(live.version===s.version,'CONCURRENT');
   if(point){point.after=live.version;point.pending=false;}

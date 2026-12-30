@@ -252,7 +252,7 @@ function cleanEvents(raw, entries, groups) {
        sentinel here, and hand the resolved value in. */
     const rawMid = typeof x.mid === 'string' && x.mid ? x.mid : null;
     const mid = rawMid && known.has(rawMid) ? rawMid : (rawMid ? NO_MARKER_ID : null);
-    const dead = x.pendingLocation ? null : (x.deadCopy && typeof x.deadCopy === 'object') ? x.deadCopy
+    const dead = x.pendingLocation || x.withoutSite ? null : (x.deadCopy && typeof x.deadCopy === 'object') ? x.deadCopy
                : (mid === NO_MARKER_ID && rawMid ? { id: rawMid } : undefined);
 
     const ev = Jab.clean('event', Object.assign({}, x, {

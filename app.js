@@ -1307,7 +1307,8 @@ $('side-front').addEventListener('click', () => setSide('front'));
 $('side-back').addEventListener('click', () => setSide('back'));
 
 /* ---------- tabs ---------- */
-const views = { body: $('view-body'), history: $('view-history'), reminders: $('view-reminders'), reports: $('view-reports'), settings: $('view-settings') };
+const classicLayout = (()=>{try{return Vault.storage.getItem('layout')==='classic'||new URLSearchParams(location.search).get('layout')==='classic';}catch{return false;}})();
+const views = { care:$('view-care'), body: $('view-body'), history: $('view-history'), reminders: $('view-reminders'), reports: $('view-reports'), settings: $('view-settings') };
 function showView(name) {
   if (!views[name].hidden) return;
   const from = Object.keys(views).find(key => !views[key].hidden);
@@ -2048,6 +2049,7 @@ function groupsChanged() {
 }
 
 function renderAll() {
+  window.refreshCare?.();
   renderGroupBar();
   window.requestWidgetSnapshot?.();
   /* the strip sits above the group row and answers to the same repaint - it is body-page
@@ -2124,7 +2126,7 @@ mountInfoIcons();   // every static (i). MUST be here, at boot - see the harness
 document.body.classList.add('on-body');   // body is the boot view; showView returns early for it
 showSetPage(state.settings.setPage || SET_CATS[0][1], false);
 if (state.settings.lock) showLock(); // IDEA-62: opening the app asks for the code
-else if (!state.settings.walkthroughSeen && state.entries.length === 0) openWalkthrough('basic'); // IDEA-60
+else if (classicLayout && !state.settings.walkthroughSeen && state.entries.length === 0) openWalkthrough('basic'); // IDEA-60
 recordHistory();                       // the opening state is the first undo baseline
 /* the ladder decides its own opening state, in app/ladder.js - which loads BEFORE this file,
    so it has already closed itself by the time this line is reached */

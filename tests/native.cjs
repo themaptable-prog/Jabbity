@@ -150,7 +150,7 @@ async function run(platform) {
       assert.ok(await button('Test in 15 seconds').isHidden());
     };
 
-    await page.goto('https://localhost/');
+    await page.goto('https://localhost/?layout=classic');
     await loaded();
     await page.evaluate(() => {
       closeWalkthrough();

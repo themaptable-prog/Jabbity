@@ -46,7 +46,7 @@ const dist=path.resolve(__dirname,'../dist');
     const about=()=>page.evaluate(()=>{
       closeWalkthrough();showView('settings');showSetPage('About');
     });
-    await page.goto('https://localhost/');
+    await page.goto('https://localhost/?layout=classic');
     await page.waitForFunction(()=>typeof openReminders==='function');
     await about();
     await page.evaluate(()=>{

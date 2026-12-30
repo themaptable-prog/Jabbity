@@ -1,8 +1,10 @@
 # Jabbity Cloudflare checklist
 
+Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
+
 Use this for first setup and every later update. Run one environment at a time. Start with **stage** and fabricated data. The original log, timing, Android releases, local accounts and encrypted files work without this service.
 
-Use the Cloudflare login that owns the **themaptable.com** zone. The login is only for the operator. Jabbity uses device codes. It has no registration form, email integration, email binding or recipient directory. Do not add Gmail credentials. Leave the other Workers, email sender bindings, Email Routing, nameservers, apex, wildcard routes, MX, TXT, SPF, DKIM and DMARC records alone. No new sender is required.
+Use the Cloudflare login that owns the zone. Operator access is separate from the optional verification emails sent by the application.
 
 | Resource | Staging | Production after approval |
 | --- | --- | --- |

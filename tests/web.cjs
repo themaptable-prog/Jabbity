@@ -69,7 +69,7 @@ async function run(engine) {
     assert.equal(await page.evaluate(()=>state.events.length),1);
     assert.equal(await page.evaluate(()=>state.groups[0].schedule.dayClock),'local');
     await serverOffline(false);
-    await page.goto(url+'dist/');
+    await page.goto(new URL('dist/?layout=classic',url).href);
     await page.waitForFunction(()=>typeof openReminders==='function');
     assert.equal(await page.evaluate(()=>state.events.length),1);
     assert.deepEqual(errors,[]);

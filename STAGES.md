@@ -1,4 +1,6 @@
-# Jabbity v2026.12.30.1 · Combined pilot
+# Jabbity v2026.12.30.2 · Combined pilot
+
+Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
 **Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. People & sharing offers connected accounts first. Offline accounts remain available. Existing logs stay local until you deliberately copy or share data. This is a development build for synthetic-data testing.
 
@@ -6,7 +8,7 @@
 
 **Remaining** — Live service deployment, signing with the repository's existing key, physical Android and iPhone tests, independent privacy and security review, resolution of the limits below and production approval. No live cloud, DNS, mail or GitHub changes were made in preparing this source.
 
-## Agenda and Body device checks for v2026.12.30.1
+## Agenda and Body device checks for v2026.12.30.2
 
 1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged.
 2. Filter to a group and tap Upcoming or Due. Repeat with the pin filled. Restart and verify that the pinned group stays selected. Open an alert from another group and check the exact time first, then return to the pinned group.
@@ -28,10 +30,10 @@
 | --- | --- | --- |
 | 1 · Timing | Early and late choices, linked history, preview and validation in schema 16 | Check an upgrade from the installed signed version without installing Stage 1 separately. |
 | 2 · People | Key-based local accounts, an owner, multiple profiles and families, different roles in each family, protected child profiles | Test independent child export. The owner has all local profiles. Family roles organise people, while verified device grants control remote access. |
-| 3 · Navigation | An active person button, family filter, separate Body, history, agenda, reports, undo, settings and widget preferences | Test switching with a delivered alarm. Multiple simultaneous local notification queues are outside this pilot. |
+| 3 · Navigation | Today and family views, person-specific records and one merged local notification horizon | Test simultaneous alerts across profiles on real devices. |
 | 4 · Encryption | Authenticated encrypted local logs and account metadata, key confirmation, fresh device secrets on recovery | Review key handling, WebView lifecycle and secure storage. No independent cryptographic assessment has been completed. |
 | 5 · Access | Per-device grants for one group or one record, event time, amount, marker label, date range and optional limited responses | Verify aliases and selected fields. Each recipient receives their own snapshot. Withdrawal stops new disclosures. Recipients may retain previous ones. |
-| 6 · Connection | Separate Worker and D1, paired public codes with manual fingerprint verification, no registration email | Configure staging with a dedicated secret. A public sign-up system, QR scanning and a directory are absent. |
+| 6 · Connection | Worker, D1, opt-in email verification, QR pairing and manual fingerprint checks | Verify real mail delivery, pairing and access withdrawal. |
 | 7 · Sync | Signed, encrypted updates, device receipts, local retries, retries of requested views and revision checks | Test loss and reconnection. This is owner-mediated sharing. Other devices need the owner's unlocked app to process replies and redistribute the result. |
 | 8 · Recovery | Validated encrypted file, independent profile file, optional versioned encrypted cloud copies and restore into a new account | Test loss of a device and re-pair after restore. Check scheduled uploads and retention. Keep an external copy. |
 | 9 · Coordination | Local alerts, optional device update notices, shared responses, stale-device warning, separate reports and multiple-administration review | Test simultaneous activity, real notification delivery and cross-platform resumption. No silent background sync guarantee. |
@@ -39,7 +41,7 @@
 
 ## How to test without changing the original log
 
-1. Use a separate browser profile or spare device first. Select **Settings → Data → People & sharing**. On smaller screens Settings uses a category dropdown. **Create offline account** with **Copy this local log** off. Save the 43-character key separately, confirm it, then create an example group. The original local log stays readable in its previous location even if you choose to copy it.
+1. On a spare device, use the person button → Create a family. Use disposable test data, confirm the email code and save the recovery key. The original log stays available.
 2. Use the active person's name to reach **People & families**. Create a protected child, add family memberships and switch. Check marker, history and reminder counts and the widget. An owner-controlled profile is a way to organise data. For a child using their own device, create a separate account and grant access only to their records. Never give out the owner's key.
 3. In **Encrypted backups** save an account file. Use **Export only [name]** for an independent, single-person file and a fresh key. The file omits other profiles, account contacts, family membership and shared views. Check names in the person's own notes before forwarding. Free text is copied as written. Store the key separately. Test **Restore encrypted copy** into a new account with a new key. Verify original counts, schedules and pending placements. A wrong key or modified file must fail. Keep backups outside the repository.
 4. Once the PowerShell launcher confirms synthetic verification, open **Connection settings** in each test account. Choose Staging, use the operator key only on the operator device and invite the others with individual codes. Use different account keys on each device. Confirm the default is quiet. For cloud recovery also save the secret locator from **Encrypted backups**. Recovery requires that locator, the pilot key, correct environment and original account key.

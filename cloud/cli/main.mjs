@@ -79,7 +79,13 @@ async function pilot(t,fresh){
   const value=await ask('Paste the current pilot key, 32 to 160 visible characters (hidden)',true);
   ensure(value,'STOP');ensure(/^[!-~]{32,160}$/.test(value),'KEY');return value;
 }
-const ui={say,confirm,pilot};
+const ui={say,confirm,pilot,mail:async t=>{
+  say('Optional Jabbity email verification for '+t.env+'. Only enable after verifying the sender jabbity@themaptable.com with Resend. No mail is sent during setup.');
+  say('Use a dedicated sending-only key. Keep the original in your password manager. Leave blank to defer email.');
+  const value=await ask('Resend sending key starting with re_ (hidden), or Enter to skip',true);
+  if(value)ensure(/^re_[A-Za-z0-9_-]{12,152}$/.test(value),'KEY');
+  return value;
+}};
 async function tokenPrompt(){
   say('Sign in to the Cloudflare account that owns '+zone+'. Open the token page in your browser.');
   say('https://dash.cloudflare.com/profile/api-tokens');

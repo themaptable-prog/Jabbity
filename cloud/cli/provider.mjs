@@ -102,10 +102,11 @@ export class Cloud {
     if(s.worker){
       const settings=(await this.api(this.script+'/settings',null,'WORKER')).result;
       const b=settings.bindings;
-      ensure(Array.isArray(b)&&b.every(x=>['DB','PILOT_KEY','WEB_ORIGIN','ENVIRONMENT'].includes(x.name)),'WORKER');
+      ensure(Array.isArray(b)&&b.every(x=>(['DB','PILOT_KEY','WEB_ORIGIN','ENVIRONMENT'].includes(x.name)||(x.name==='RESEND_API_KEY'&&x.type==='secret_text'))),'WORKER');
       const db=b.find(x=>x.name==='DB');
       ensure(db?.type==='d1'&&(db.id||db.database_id)===s.db,'DATABASE');
       for(const [k,v] of [['WEB_ORIGIN',t.origin],['ENVIRONMENT',t.env]])ensure(b.some(x=>x.name===k&&x.type==='plain_text'&&x.text===v),'WORKER');
+      s.mail=b.some(x=>x.name==='RESEND_API_KEY'&&x.type==='secret_text');
       s.hasKey=b.some(x=>x.name==='PILOT_KEY'&&x.type==='secret_text');
       const dep=(await this.api(this.script+'/deployments',null,'WORKER')).result.deployments[0];
       ensure(dep?.versions?.length===1&&dep.versions[0].percentage===100&&uuid(dep.versions[0].version_id),'WORKER');
@@ -134,6 +135,7 @@ export class Cloud {
   }
   migrate(id){return this.wr(id,['d1','migrations','apply','DB','--remote','--force'],'MIGRATE');}
   deploy(id){return this.wr(id,['deploy','--keep-vars'],'DEPLOY');}
+  mailKey(id,value){return this.wr(id,['secret','put','RESEND_API_KEY'],'SECRET',value);}
   key(id,value){return this.wr(id,['secret','put','PILOT_KEY'],'SECRET',value);}
   rollback(id,version){
     ensure(uuid(version),'ROLLBACK');return this.wr(id,['rollback',version,'--yes','--message','Jabbity operator rollback'],'ROLLBACK');

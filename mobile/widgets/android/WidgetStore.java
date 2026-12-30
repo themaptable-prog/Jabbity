@@ -272,21 +272,12 @@ final class WidgetStore {
         RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.jabbity_widget_body);
         Palette colors=palette(c,id);
         v.setInt(R.id.widget_body_root,"setBackgroundResource",colors.background);
-        SharedPreferences p=camera(c);boolean back=p.getBoolean(id+":side",false);
-        int z=step(p,id),x=pan(p,id,"X"),y=pan(p,id,"Y");
-        String selected=selectedGroup(c,id,data);
-        groupControls(c,v,id,data,true,colors,selected);
-        int[] dp=size(c,m,id,200,280);
-        // Size-specific viewport, independent of the source image aspect.
-        // A bounded bitmap avoids hitting the launcher's RemoteViews limit.
-        boolean pan=z>0;
-        float density=c.getResources().getDisplayMetrics().density;
-        float rawW=Math.max(48,dp[0]-16)*density;
-        float rawH=Math.max(48,dp[1]-16-32-34-15-(pan?32:0))*density;
-        float scale=Math.min(1f,Math.min(1000f/Math.max(rawW,rawH),(float)Math.sqrt(600000f/(rawW*rawH))));
-        int w=Math.max(1,Math.round(rawW*scale)),h=Math.max(1,Math.round(rawH*scale));
-        WidgetViewState.Viewport vp=WidgetViewState.viewport(w,h,z,x,y);
-        Bitmap image=mapImage(data,selected,back,colors,w,h,vp);
+        boolean back="back".equals(data.optString("viewSide"));
+        Bitmap image=null;
+        if(data.optBoolean("enabled")) {
+            try { image=decode(data.optString("capture")); }
+            catch(IllegalArgumentException ignored) {}
+        }
         v.setImageViewBitmap(R.id.widget_body_image,image);
         v.setViewVisibility(R.id.widget_body_image,image==null?View.INVISIBLE:View.VISIBLE);
         v.setViewVisibility(R.id.widget_body_empty,image==null?View.VISIBLE:View.GONE);
@@ -294,15 +285,6 @@ final class WidgetStore {
         text(v,R.id.widget_body_status,image==null?"Open Jabbity":"Updated "+date(data.optLong("updated")),colors.muted);
         v.setOnClickPendingIntent(R.id.widget_body_image,open(c,id,back?"body:back":"body"));
         v.setOnClickPendingIntent(R.id.widget_body_empty,open(c,id,back?"body:back":"body"));
-        btn(c,v,id,R.id.widget_side,back?"Back":"Front","Switch front or back","side",true,colors,image!=null);
-        btn(c,v,id,R.id.widget_zoom_out,"−","Zoom out","out",true,colors,image!=null&&z>0);
-        btn(c,v,id,R.id.widget_zoom_in,"+","Zoom in","in",true,colors,image!=null&&z<WidgetViewState.ZOOMS.length-1);
-        text(v,R.id.widget_zoom_level,WidgetViewState.zoomLabel(z),colors.muted);
-        v.setViewVisibility(R.id.widget_pan_controls,pan&&image!=null?View.VISIBLE:View.GONE);
-        btn(c,v,id,R.id.widget_left,"←","Pan left","left",true,colors,vp.overflowX>1&&x>-100);
-        btn(c,v,id,R.id.widget_right,"→","Pan right","right",true,colors,vp.overflowX>1&&x<100);
-        btn(c,v,id,R.id.widget_up,"↑","Pan up","up",true,colors,vp.overflowY>1&&y>-100);
-        btn(c,v,id,R.id.widget_down,"↓","Pan down","down",true,colors,vp.overflowY>1&&y<100);
         m.updateAppWidget(id,v);
     }
 }

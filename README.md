@@ -1,6 +1,8 @@
-# Jabbity v2026.12.30.1
+# Jabbity v2026.12.30.2
 
-**Agenda and Body update.** The Windows package Jabbity-Release-v2026.12.30.1.ps1 checks the upstream GitHub revision, publishes the source changes to main, starts the existing signed Android workflow and downloads the public APK after checksum verification. Use -Test for offline package checks or -Export to extract the project. No Cloudflare update is required for these interface changes.
+Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
+
+**Today, medications and family views.** Use the new bottom navigation and the Body shortcut at the top. More → Settings opens the full settings. Use More → Classic layout to follow older Body-first instructions. The Android publisher checks the repository, starts the release and verifies its download.
 
 **Reminders** opens with the current due list, then unanswered missed times if nothing is due, then Upcoming. Recent shows responses in the past 24 hours. A filled pin keeps the selected group or upcoming date on this device for the current profile. Returning to All groups or Today clears the corresponding pin. A notification can temporarily open another group.
 
@@ -14,7 +16,7 @@ Jabbity records timestamped body-map markers, repeated events, tallies, circuits
 
 **Android release build reliability.** The release workflow now keeps the Gradle dependency cache across app-only version changes, uses Google Cloud’s documented Maven Central mirror, falls back to canonical Maven Central if necessary and still requires every check and signature verification. The same workflow and permanent signing configuration are preserved.
 
-**Android widget controls and dark mode.** Both home-screen widgets can select individual groups or all groups, and can use system, dark or light themes. Body supports responsive resize, zoom, bounded pan and front/back views.
+**Widgets.** Android and iPhone show the last Body view. Tap the widget to adjust it in Jabbity.
 
 **Calculated reminder fields.** Marker rules can show the effective reminder time, date, precise remaining/overdue duration, or both. Marker details and group reminders use the same calculation, and recorded date suppression is independent. Agenda rows link to the actual site or the complete-and-place flow. Android and iPhone native builds include a read-only reminders widget and a body-map widget.
 
@@ -48,8 +50,8 @@ Calculated timing is independent of recorded dates/times and their group suppres
 In a native build open **Settings → Privacy → Home screen widgets** and turn on **Allow widgets to show my reminders and body map**. Confirm the privacy message. Add either widget using the phone's own widget picker.
 
 - **Jabbity reminders:** a compact chronological snapshot of one upcoming/actionable reminder per schedule. Use ‹ and › to cycle through groups and All groups; tap a selected group name to return to All groups. Tap a row to open that exact occurrence. Resize to display more rows.
-- **Jabbity body:** read-only markers, colours, labels and next/last rings. Use the same group controls, Front/Back, − and + to zoom from 1× to 4×, and the directional arrows (shown when zoomed in). Zooming all the way out fits and recentres the map. Long-press the widget and drag the launcher's resize handles to change the available size. Tap the map to open Body on that side; no widget control records an event or moves a marker.
-- **Theme:** Each Android widget has its own Auto/Dark/Light button. Auto follows the system appearance at the next widget refresh; Dark and Light override it immediately. The background, body silhouette, controls, text and reminder rows all adapt. Group selections and camera positions are independent per widget and independent of the app's temporary group visibility/filter. Permanently hidden markers and style hiding rules still apply. All groups shows the newest 200 drawable markers; a single group can show its newest 200, with a 200+ indicator if more are available.
+- **Jabbity body** shows the last map viewport. To change the view, open Body and adjust the side, visible medications, zoom or position.
+- The Android agenda supports Auto, Dark and Light. The body image follows the app appearance.
 
 Widgets are local to this device and opt-in because their content is visible outside the app, including while Jabbity's passcode screen is locked. Disable sharing to clear snapshots. They show their last update time; reopening Jabbity, recording or responding refreshes the snapshot. The operating system controls background presentation. Configured next-time image annotations show the actual scheduled date/time rather than a stale countdown. Other image annotations are snapshot values, not a live timer. Android widget camera, theme and group settings are per widget. Android launchers do not send free drag or pinch gestures to home-screen widgets, so zoom and pan use the on-widget controls. The iPhone widget source remains on the previous controls and camera settings. iPhone interactive widgets require iOS 17+ and a signed App Group-enabled app and extension. See SETUP.md.
 
