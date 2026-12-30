@@ -77,7 +77,7 @@ const Exchange=(()=>{
       view.turns=[];
       for(const source of reminderSources([group])){
         if(!isActivityReminder(source)||scheduleStopped(source))continue;
-        const times=reminderInstances(source,now(),8);
+        const times=collectReminderTimes(source,now(),8,8);
         const row=[...times.due,...times.upcoming].filter(t=>!t.blocked&&scope(grant,t.at)&&scope(grant,t.when))
           .sort((a,b)=>Date.parse(a.when)-Date.parse(b.when))[0];
         if(!row)continue;
@@ -87,7 +87,9 @@ const Exchange=(()=>{
         const needsInput=group.type==='tally'?(!target.mid||target.amount===null):needsQuantityPrompt(group,target.mid&&byId(target.mid));
         const delay=nextSnooze(source,row.at);
         const token=slot(grant,key),stamp=fingerprint(JSON.stringify([key,row.when,target,amount,needsInput,delay]));
-        view.turns.push({token,stamp,when:row.when,amount,needsInput,delay});
+        const choice=!needsInput && missedMedication({...row,g:source});
+        const onTime=choice && choice.action==='Taken' && scope(grant,choice.at) ? choice.at : null;
+        view.turns.push({token,stamp,when:row.when,amount,needsInput,delay,...(onTime?{onTime}:{})});
       }
       view.decisions=db.review.filter(r=>r.person===who.id&&r.gid===group.gid&&scope(grant,r.at)).map(r=>({token:slot(grant,r.address),status:r.status}));
     }
@@ -116,13 +118,15 @@ const Exchange=(()=>{
   function revoke(g){
     commit(()=>{g.revoked=true;publish(g,true);});
   }
-  function report(item,t,action){
+  function report(item,t,action,onTime=false){
     if(!db.inbox.includes(item)||db.reports.some(r=>r.sentTo===item.from&&r.grant===item.grant&&r.stamp===t.stamp)||!item.view.turns?.includes(t)||!['given','observed','skip','snooze'].includes(action))throw Error('Refresh the shared item.');
     if(t.needsInput&&['given','observed'].includes(action))throw Error('The owner must enter the amount.');
+    if(onTime && (action!=='given'||!scheduleISO(t.onTime)||Date.parse(t.onTime)>Date.now()))throw Error('Review this reminder again.');
     commit(d=>{
-      const body={kind:'answer',grant:item.grant,token:t.token,stamp:t.stamp,action,at:now()};
+      const body={kind:'answer',grant:item.grant,token:t.token,stamp:t.stamp,action,
+        at:onTime?t.onTime:now(),...(onTime?{onTime:true}:{})};
       const key=queue(peer(item.from),body);
-      d.reports.push({...body,from:me,key,person:who.id,sentTo:item.from,when:t.when});
+      d.reports.push({...body,from:me,key,person:who.id,sentTo:item.from,when:t.when,...(onTime?{reportedAt:now()}:{})});
     });
     changed();
   }
@@ -150,7 +154,7 @@ const Exchange=(()=>{
       }else if(b.kind==='answer'){
         const g=db.grants.find(g=>g.id===b.grant&&g.to===x.from&&!g.revoked&&g.respond);
         if(!g||!valid(b.token)||!valid(b.stamp)||!['given','observed','skip','snooze'].includes(b.action)||!scheduleISO(b.at))ok=false;
-        else db.reports.push({key:x.key,from:x.from,person:g.person,grant:g.id,token:b.token,stamp:b.stamp,action:b.action,at:b.at});
+        else db.reports.push({key:x.key,from:x.from,person:g.person,grant:g.id,token:b.token,stamp:b.stamp,action:b.action,at:b.at,...(b.onTime===true?{onTime:true,reportedAt:x.at}:{})});
       }else if(b.kind==='request'){
         for(const g of db.grants)if(g.to===x.from&&!g.revoked)g.stamp=null;
       }else if(b.kind!=='ping')ok=false;
@@ -171,7 +175,7 @@ const Exchange=(()=>{
         commit(()=>{r.address=occurrence(existing,existing.at);r.processed=now();r.issue=existing.kind==='ignored'?'Conflicts with skip':'Already answered';});continue;
       }
       const turn=project(g).turns?.find(t=>t.token===r.token&&t.stamp===r.stamp);
-      if(!turn||Date.parse(r.at)>Date.now()||turn.needsInput&&['given','observed'].includes(r.action)){
+      if(!turn||Date.parse(r.at)>Date.now()||(r.onTime&&(r.action!=='given'||turn.onTime!==r.at))||turn.needsInput&&['given','observed'].includes(r.action)){
         reject('Time, amount or turn changed. Check the original record.');continue;
       }
       const source=reminderSources().filter(s=>s.gid===g.gid).find(src=>{

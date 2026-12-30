@@ -6,6 +6,23 @@ function reminderDate(iso) {
   });
 }
 
+async function confirmOnTime(row,choice,quantity) {
+  const g=row.g, sc=g.schedule, owner=reminderOwner(g);
+  const shared=Vault.db?.grants.some(x=>!x.revoked&&x.respond&&x.person===Vault.who?.id);
+  const what=[owner.name,g.rid&&g.name,quantity&&quantityText(quantity)].filter(Boolean).join(' · ');
+  const person=Vault.who?.name;
+  const text=what+(person?' ('+person+')':'')+' — '+choice.action.toLowerCase()+' at '+reminderDate(choice.at)+'? '+
+    'Only this reminder will be completed. The schedule stays the same.'+
+    (shared?' Check whether someone else has already recorded this dose.':'');
+  if (await confirmBox(text,'Confirm '+choice.action.toLowerCase()+' on time')!=='yes' || appLocked) return false;
+  if (liveReminder(g)?.schedule!==sc || !phoneOccurrenceRow(g,row.at,row.when) ||
+      missedMedication(row)?.at!==choice.at) {
+    toast('Reminder changed. Check again.');
+    return false;
+  }
+  return true;
+}
+
 function reminderRecordName(v) {
   const marker = byId(v.mid);
   const group=groupById(v.gid);

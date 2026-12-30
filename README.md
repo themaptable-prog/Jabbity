@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.2
+# Jabbity v2026.12.30.3
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 

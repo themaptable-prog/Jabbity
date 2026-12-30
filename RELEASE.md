@@ -1,13 +1,21 @@
-# Jabbity v2026.12.30.2
+# Jabbity v2026.12.30.3
 
 This package contains the web app, Android and iPhone project generators, WidgetKit extension, Cloudflare Worker, D1 migrations, deployment manager and tests. No intermediate version is required.
+
+## Recording an earlier dose
+
+Open Today → Priorities → Missed and choose Taken on time if the dose was already taken at the scheduled time. Check the name, amount and time before confirming. Use Review to change an amount, record a different time or skip the occurrence. Topical applications use Applied on time. A site can still be placed later.
+
+Moving a reminder changes its scheduled time. Snoozing only delays the alert. History sorts by the recorded dose time and keeps the later entry time separately. Each confirmation applies to one occurrence. Stock uses the dose time so a late entry from before the latest count does not subtract the dose again.
+
+Shared responders can use Taken on time for an eligible dose after the owner syncs the missed reminder. Both devices should run this version. If the owner must supply the amount, complete it in the owner's profile. No Worker or database change is needed for this fix from v2026.12.30.2.
 
 ## Windows publisher
 
 Save the PS1 in a writable directory. Run the downloaded release script from there with Node.js 24 or later and GitHub CLI. The default operation publishes one source commit to themaptable-prog/Jabbity on main, dispatches the Android release workflow, follows the build and verifies the downloaded APK against the release checksum. Publishing requires access to that repository. It never force-pushes. An unknown source tree stops the release. A download checksum cannot replace checking the signing identity.
 
 - Use `-Test` for a local package integrity check.
-- Use `-Export` to extract the full source tree without publishing. The new directory will be Jabbity-source-2026.12.30.2.
+- Use `-Export` to extract the full source tree without publishing. The new directory will be Jabbity-source-2026.12.30.3.
 - Use `-Cloudflare Stage` or `-Cloudflare Production` for a separate guided service update. These modes do not publish a GitHub release. Read the checklist below first.
 
 ## Using the new layout
@@ -44,4 +52,4 @@ Run `bash tools/check-iphone.sh` on a Mac with Xcode. Open ios/App/App.xcodeproj
 
 ## Release evidence and remaining gates
 
-The 43 automated suites include five new tests of the redesigned experience and its services. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.
+The 44 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.

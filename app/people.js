@@ -430,9 +430,16 @@
         for(const t of v.turns||[]){
           const sent=db.reports.find(r=>r.grant===item.grant&&r.stamp===t.stamp&&r.sentTo===item.from);
           a.append(note(fmt(t.when)+' · '+(t.amount??'Amount unspecified'),'logrow'));
-          if(sent){a.append(note('Reported '+sent.action+' at '+fmt(sent.at)+'. Check delivery status.'));continue;}
+          if(sent){a.append(note((sent.onTime?'Taken at '+fmt(sent.at)+' · Reported at '+fmt(sent.reportedAt):'Reported '+sent.action+' at '+fmt(sent.at))+'. Check delivery status.'));continue;}
           a.append(note('Other devices may be offline. Check with the person before recording.','caution'));
           if(t.needsInput)a.append(note('The owner needs to enter the amount or site.'));
+          if(!t.needsInput&&scheduleISO(t.onTime)&&Date.parse(t.onTime)<=Date.now()){
+            a.append(btn('Taken on time',()=>confirmStep('Confirm taken on time',
+              'Report '+v.name+' · '+(t.amount??'Amount unspecified')+' as taken at '+fmt(t.onTime)+' to '+p.label+'? Check whether someone else recorded it before confirming.',()=>{
+                if(!db.inbox.includes(item)||item.view!==v)throw Error('This view changed. Reopen it.');
+                X.report(item,t,'given',true);X.sync();shared();
+              },shared)));
+          }
           for(const [action,label] of [['given','I gave or took it'],['observed','Confirm someone else did it'],['skip','Skip'],['snooze','Snooze '+t.delay+' min']]){
             if((action==='snooze'&&!t.delay)||(t.needsInput&&['given','observed'].includes(action)))continue;
             a.append(btn(label,()=>confirmStep(label,'Report to '+p.label+' for '+v.name+' · '+fmt(t.when)+'. The owner will check the current turn when this arrives.',()=>{
@@ -472,7 +479,7 @@
     for(const r of db.reports.filter(r=>r.person===who.id).slice().reverse()){
       const remote=X.peer(r.sentTo||r.from)?.label||'Former device';
       const subject=db.grants.find(g=>g.id===r.grant)?.alias||db.inbox.find(g=>g.grant===r.grant&&g.from===r.sentTo)?.view.name||'Prior share';
-      s.append(note((r.sentTo?'To ':'From ')+remote+' · '+subject+' · '+r.action+' · '+fmt(r.at)+' · '+(r.issue|| (r.applied?'Applied':r.sentTo?'See delivery status':'Waiting for review')),'logrow'));
+      s.append(note((r.sentTo?'To ':'From ')+remote+' · '+subject+' · '+r.action+' · '+fmt(r.at)+(r.reportedAt?' · Reported '+fmt(r.reportedAt):'')+' · '+(r.issue|| (r.applied?'Applied':r.sentTo?'See delivery status':'Waiting for review')),'logrow'));
       if(r.issue&&!r.reviewed&&r.issue!=='Already answered')s.append(btn('Mark reviewed',()=>confirmStep('Mark reviewed','Keep the report and clear the warning. This does not apply an activity.',()=>{
         commit(()=>{r.reviewed=new Date().toISOString();});window.dispatchEvent(new Event('jabbity:exchange'));activity();
       },activity)));

@@ -51,6 +51,30 @@ function reminderResponse(g, at, when, kind, to, target = {}, changedAt = new Da
   });
 }
 
+// A snooze changes the alert time only. Follow the chain for this exact
+// occurrence back to its most recent explicit move, or the original slot.
+function missedMedication(row) {
+  const g=row.g, owner=reminderOwner(g);
+  if (!owner || !isActivityReminder(g) || row.blocked || g.schedule.anchor==='rolling' ||
+      !(row.expiry<Date.now()) || (owner.type==='tally' && !owner.use)) return null;
+  const action=({dose:'Taken',apply:'Applied'})[owner.use || 'dose'];
+  if (!action) return null;
+  let at=row.when;
+  if (row.kind==='snoozed') {
+    const trail=state.responses.filter(r=>r.at===row.at && sameReminderSource(g,r))
+      .sort((a,b)=>Date.parse(a.changedAt)-Date.parse(b.changedAt)).reverse();
+    at=row.at;
+    let until=row.when;
+    for (const r of trail) {
+      if (r.to!==until) continue;
+      if (r.kind==='moved') {at=r.to; break;}
+      if (r.kind!=='snoozed') break;
+      at=until=r.when;
+    }
+  }
+  return Date.parse(at)<=Date.now()?{at,action,label:action+' on time'}:null;
+}
+
 function singleReminder(sc) {
   return sc.anchor==='grid' && sc.endsAfter===1;
 }

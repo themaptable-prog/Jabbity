@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.2 · Combined pilot
+# Jabbity v2026.12.30.3 · Combined pilot
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
@@ -8,9 +8,9 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 
 **Remaining** — Live service deployment, signing with the repository's existing key, physical Android and iPhone tests, independent privacy and security review, resolution of the limits below and production approval. No live cloud, DNS, mail or GitHub changes were made in preparing this source.
 
-## Agenda and Body device checks for v2026.12.30.2
+## Agenda and Body device checks for v2026.12.30.3
 
-1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged.
+1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged. Record a later dose, then select Taken on time on the missed dose. Verify both timestamps, the next reminder and the stock estimate. Check a moved and snoozed occurrence and a pending site.
 2. Filter to a group and tap Upcoming or Due. Repeat with the pin filled. Restart and verify that the pinned group stays selected. Open an alert from another group and check the exact time first, then return to the pinned group.
 3. Complete a sample Series reminder through a notification. Use the location icon on Body to place the marker. Verify the original timestamp and only one record under Recent and History.
 4. Tap a hidden group name on Body. It should become visible and selected. Toggle another group's visibility and check that the selected group stays the same.

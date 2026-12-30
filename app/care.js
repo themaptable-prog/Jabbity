@@ -90,7 +90,14 @@
      if(liveReminder(g)?.schedule!==sc||!phoneOccurrenceRow(g,r.at,r.when)){paint();return toast('Reminder changed. Check again.');}
      if(answerReminder(g,r.at,kind,to,options))paint();
    }
-   const actions=rows(btn(type==='missed'?'Review':complex?'Details':activity?titleOf(m):'Reviewed',()=>reply('actioned'),'primary'));
+   const choice=type==='missed'&&missedMedication(r);
+   const actions=rows(btn(type==='missed'?'Review':complex?'Details':activity?titleOf(m):'Reviewed',()=>reply('actioned'),choice?'':'primary'));
+   if(choice)actions.prepend(btn(choice.label,async()=>{
+     if(complex)return openSlot(r);
+     if(!await confirmOnTime(r,choice,q))return;
+     if(liveReminder(g)?.schedule!==sc)return paint();
+     if(answerReminder(g,r.at,'actioned',null,{...options,activityAt:choice.at}))paint();
+   },'primary taken-on-time'));
    if(delay)actions.append(btn('Snooze '+reminderDuration(delay),()=>reply('snoozed')));
    actions.append(btn('Skip',()=>reply('ignored')));card.append(actions);
  }
@@ -116,7 +123,7 @@
  }
  function stock(g){
    if(g.stock==null||!g.quantity)return;
-   const entries=state.events.filter(v=>v.gid===g.gid&&v.created>=g.countedFrom);
+   const entries=state.events.filter(v=>v.gid===g.gid&&v.at>=g.countedFrom);
    const unknown=entries.some(v=>v.quantity?.unit!==g.quantity.unit);
    const left=g.stock-entries.reduce((n,v)=>n+(v.quantity?.unit===g.quantity.unit?v.quantity.value:0),0);
    return {text:unknown?'Check stock · missing or changed units':Number(left.toFixed(5))+' '+g.quantity.unit+' remaining',low:unknown||left<=g.refillAt};
@@ -165,7 +172,7 @@
  function timeline(){
    const list=recent().map(v=>{
      const g=groupById(v.gid),q=recordedQuantity(v,g);
-     return {name:g?.name||'Record',time:v.at,text:[at(v.at),v.pendingLocation?'Recorded · Place site':v.mid&&v.mid!==NO_MARKER_ID&&byId(v.mid)?markerName(byId(v.mid)):'Recorded',q&&quantityText(q)].filter(Boolean).join(' · '),
+     return {name:g?.name||'Record',time:v.at,text:[at(v.at),v.pendingLocation?'Recorded · Place site':v.mid&&v.mid!==NO_MARKER_ID&&byId(v.mid)?markerName(byId(v.mid)):'Recorded',q&&quantityText(q),Date.parse(v.created)-Date.parse(v.at)>=60000?'Logged '+at(v.created):null].filter(Boolean).join(' · '),
       run:()=>v.pendingLocation?placePendingRecord(v.eid):g?showGroupDetails(g.gid):showView('history')};
    });
    for(const r of state.responses)if(!r.eid||r.kind!=='actioned')list.push({name:r.title,time:r.changedAt,text:at(r.changedAt)+' · '+({actioned:'Completed',ignored:'Skipped',snoozed:'Snoozed',moved:'Moved',deleted:'Removed'})[r.kind],run:()=>openReminders({mode:'history',responseId:r.id})});

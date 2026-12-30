@@ -213,6 +213,11 @@
       }
       if(activity&&owner.use&&owner.type!=='tally')label=({dose:'Take dose',apply:'Applied',observe:'Record',task:'Complete'})[owner.use];
       if(activity&&owner.type==='series'&&owner.trackSite===false)effect='Records the time without a site. You can change the amount for this record.';
+      const choice=missedMedication(row);
+      if (choice) {
+        label='Record now';
+        effect=choice.label+' records '+reminderDate(choice.at)+'. Record now uses the current time.';
+      }
       box.append(note(effect));
       let amount;
       const problem=reminderProblems(g);
@@ -235,22 +240,32 @@
         box.append(reminderField('Amount in '+target.unit+' for this time',amount));
       }
       const readQuantity=activity && !logged && reminderQuantityInput(box,owner,target.mid && byId(target.mid));
-      const complete=async(place=false)=>{
+      const complete=async(place=false,onTime=false)=>{
         if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Enter an amount from 1 to '+amount.max);return;}
         const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
         if (!options) return;
+        if (onTime) {
+          const q=amount?{value:options.amount,unit:options.unit}:options.quantity;
+          if (!await confirmOnTime(row,choice,q)) return;
+          options.activityAt=choice.at;
+        }
         if (place && Date.parse(row.when)>Date.now() &&
             !await confirmBox('This reminder is scheduled for '+reminderDate(row.when)+'. Record the activity now and place the marker?', 'Record now')) return;
         return respond('actioned',options,place);
       };
-      const done=button(label,()=>complete(),'primary mark-done');
+      if (choice) {
+        const taken=button(choice.label,()=>complete(false,true),'primary taken-on-time');
+        taken.disabled=!!problem;
+        direct.append(taken);
+      }
+      const done=button(label,()=>complete(),choice?'mark-done':'primary mark-done');
       done.disabled=!!problem;
-      if (amount) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
+      if (amount && !choice) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
       const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
       skip.disabled=!!problem && owner.type==='circuit';
       direct.append(done,skip);
       if (activity && owner.trackSite!==false && ['series','countdown'].includes(owner.type)) {
-        const place=button('Complete & place marker',()=>complete(true),'complete-place');
+        const place=button(choice?'Record now & place marker':'Complete & place marker',()=>complete(true),'complete-place');
         place.disabled=!!problem;
         direct.append(place);
       }
@@ -409,6 +424,7 @@
         const ev=state.events.find(e=>e.eid===r.eid);
         if (ev) {
           info.append(note('Record · '+reminderDate(ev.at)));
+          if (Date.parse(r.changedAt)-Date.parse(ev.at)>=60000) info.append(note('Logged · '+reminderDate(r.changedAt)));
           if (ev.timing) info.append(note(recordTiming.label(ev)));
           if (ev.placedAt) info.append(note('Placed · '+reminderDate(ev.placedAt)));
           if (ev.pendingLocation) actions.append(button('Place marker',()=>placePendingRecord(ev.eid),'place-pending'));

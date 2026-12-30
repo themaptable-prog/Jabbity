@@ -107,6 +107,24 @@ async function run(engine,worker){
     await owner.p.evaluate(()=>{Exchange.revoke(Vault.db.grants[0]);});
     await sync(owner);await sync(a);
     assert.equal(await a.p.evaluate(()=>Vault.db.inbox[0].view.closed),true);
+    const planned=await owner.p.evaluate(()=>{
+      const at=new Date(Date.now()-6*3600000).toISOString();
+      const g=newGroup('series','Private med',{sid:'old',startAt:at,repeats:[{every:1,unit:'days'}],allowance:1});
+      g.use='dose';g.trackSite=false;save();
+      Exchange.grant({gid:g.gid,to:Vault.db.grants[0].to,alias:'Morning',fields:['time','amount'],respond:true});
+      return at;
+    });
+    await sync(owner);await sync(a);
+    assert.equal(await a.p.evaluate(()=>{
+      const item=Vault.db.inbox.find(i=>i.view.name==='Morning'),turn=item.view.turns[0];
+      Exchange.report(item,turn,'given',true);return turn.onTime;
+    }),planned);
+    await sync(a);await sync(owner);
+    assert.deepEqual(await owner.p.evaluate(at=>{
+      const r=Vault.db.reports.find(x=>x.onTime);
+      const event=state.events.find(e=>e.eid===state.responses.find(a=>a.id===r.applied)?.eid);
+      return [event?.at,r.at,r.reportedAt>at,state.events.length];
+    },planned),[planned,planned,true,3]);
     const test=await owner.p.evaluate(async key=>{
       const J=Vault;
       const raw=J.archive(),secret=J.db.backup;
