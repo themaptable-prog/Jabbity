@@ -87,7 +87,7 @@ async function opfsWrite(name, text) {
 async function finishBackupWrite(stream, text) {
   try {
     await stream.write(text);
-    if (!storeCurrent()) throw new Error('Log changed elsewhere');
+    if (!storeCurrent()) throw new Error('Record changed elsewhere');
     await stream.close();
   } catch (err) {
     try { await stream.abort(); } catch (_) {}
@@ -115,7 +115,7 @@ async function writeSafetyCopy(text) {
     } catch (err) { /* fall through to the storage copy */ }
   }
   // Keep the daily list and its newest copy consistent on a quota error.
-  // Prefer a current backup to an extra old copy. Never displace the log.
+  // Prefer a current backup to an extra old copy. Never displace the record history.
   if (overBudget || !storeCurrent()) return null;
   try {
     const day = dayStamp(new Date());
@@ -448,7 +448,7 @@ function maybeRemindBackup() {
                        : 'You have never backed this log up', { label: 'Back up now', fn: exportBackup });
 }
 
-/* IDEA-46: how much room the log is using, and a loud banner when writes are failing */
+/* IDEA-46: how much room the record history is using, and a loud banner when writes are failing */
 function renderStorageHealth() {
   const el2 = $('storage-health');
   const keys = STORAGE_KEYS();
@@ -474,7 +474,7 @@ function renderStorageHealth() {
     if (browserPct !== null) {
       t += ' The browser reports ' + browserPct + '% of its allowance for this site in use.';
       if (browserPct >= 80) {
-        t += ' That is close to the limit. Back up your log to a file now.';
+        t += ' That is close to the limit. Back up your records to a file now.';
         danger = true;
       }
     }
@@ -545,7 +545,7 @@ async function exportBackup() {
   const original = storeTooNew || storeTooOld || storeUnreadable;
   if (original && !storedBaseline) {
     if (updateDataStatus()?.savedAt) return exportUpdateBackup();
-    return toast('Could not read the original log. Keep this installation.');
+    return toast('Could not read the original records. Keep this installation.');
   }
   if (original && !await confirmBox(
     'This copy contains the original unreadable data, which may include private settings. Keep it safe for recovery.',
@@ -809,7 +809,7 @@ function reconcileRestoredTimes(next) {
 }
 
 // Build a candidate separate from the live log. A merge either brings every
-// new record over or fails before touching the log.
+// new record over or fails before touching the record history.
 function mergedStore(incoming) {
   const next = JSON.parse(JSON.stringify(state));
   let renamed = 0;
@@ -821,7 +821,7 @@ function mergedStore(incoming) {
       const name = freeNameIn(next[field], id, x.name);
       if (name !== x.name) renamed++;
       // Add all reminders in one pass, even for new groups, so a follow-up
-      // already attached elsewhere in the local log can never be duplicated.
+      // already attached elsewhere in the local records can never be duplicated.
       next[field].push(field === 'groups' ? { ...x, name, schedule: null, followUps: [] } : { ...x, name });
     }
   }
@@ -921,7 +921,7 @@ async function importPayloadText(text) {
     checkUpgradeRecords(payload,incoming);
     if (!incoming.groups.length) throw new Error('Missing groups');
   } catch (err) {
-    toast('Incomplete or invalid backup. Your log is unchanged.');
+    toast('Incomplete or invalid backup. Your records is unchanged.');
     return;
   }
 
@@ -942,7 +942,7 @@ async function importPayloadText(text) {
     '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
       ' and missing reminders, responses, quantities or locations. Different group notes are appended. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
-    'Replace overwrites the log, reminders and display settings, removing ' +
+    'Replace overwrites the record history, reminders and display settings, removing ' +
       backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(incoming.events, state.events, 'eid'), 'record') + ' and ' +
       backupCount(countNew(incoming.responses, state.responses, 'id'), 'response') +
@@ -962,7 +962,7 @@ async function importPayloadText(text) {
     try { ({ next, renamed } = mergedStore(incoming)); }
     catch (err) {
       toast((err instanceof ReminderMergeConflict ? err.message : 'Merge would exceed a storage or group limit.') +
-        ' Your log is unchanged.');
+        ' Your records is unchanged.');
       return;
     }
   }
@@ -1060,7 +1060,7 @@ async function eraseAll() {
     applyView(); renderAll();
     if (!$('view-settings').hidden) showSetPage('Data', false);
     syncSaveBanner();
-    toast('Log and settings erased.');
+    toast('Record and settings erased.');
     try { await idbDel('autoHandle'); } catch (err) { /* no handle store */ }
     const copies = await listSafetyCopies();
     if (!copies.length) return;

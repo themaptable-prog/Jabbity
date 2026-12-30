@@ -42,6 +42,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   ui.say('Database '+t.db+'  '+(s.db?'found, ending '+s.db.slice(-6):'new')+'  /  '+s.applied.length+' of '+files.length+' migrations present.');
   ui.say('Pilot key '+(s.hasKey?'already configured. It will be preserved.':'missing. Setup will ask for a new key.'));
   if(db.active&&db.active!==s.version)ui.say('The live Worker version differs from the last local record.');
+  ui.say('Email verification for '+t.env+' · '+(s.mail?'key present. Test delivery separately.':'key missing. Supply the verified sender key during Update.'));
   if(mode==='inspect'){ui.say('Read-only inspection complete. No Cloudflare resources changed.');return;}
   step(4);
   const caughtUp=db.active===s.version&&db.release===revision&&complete(s);
@@ -61,7 +62,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
     ui.say('  Pending SQL files: '+(files.slice(s.applied.length).join(', ')||'none'));
     ui.say('  Publish the Worker, custom domain and hourly cleanup trigger. Run disposable delivery and restore tests.');
     ui.say('  The CLI will check the D1 binding and compare unrelated Workers, routes and DNS before and after.');
-    ui.say('  Keep your existing reminder method during testing. This does not update the app or change email settings.');
+    ui.say('  Keep your existing reminder method during testing. This does not install the app. Existing sender credentials are preserved.');
     if(!db.id&&s.db){
       ui.say('This computer has no prior record for the existing database. Check the name and UUID suffix above in the dashboard.');
       await ui.confirm('Confirm the existing resource is dedicated to this Jabbity environment.','ADOPT '+t.env);
@@ -157,7 +158,7 @@ export async function operate({mode,t,ui,cf,record,other,step,writes,configRoot=
   }
   if(db.signoff?.version===live.version&&db.signoff?.revision===revision){ui.say('Device sign-off already recorded for this release.');return;}
   ui.say('API verified at https://'+t.api+'/v1/health');
-  ui.say('In the updated app open Settings > Data > People & sharing > Create connected account. Choose '+t.env+' and enter the pilot key. For an existing account use Connection settings. Use sample data.');
+  ui.say('In the updated app open More > People and sharing > Advanced setup > Configure service access. Choose '+t.env+' and enter the pilot key. For an existing account use Connection settings. Use sample data.');
   ui.say('The API is ready for device tests. This does not install a phone update. Run the standalone installer with -Mode Export for the updated app source.');
   ui.say('Read the device checklist in STAGES.md in the printed source folder. Press Enter to pause here and use -Mode Verify later.');
   ui.say('Verify two devices, offline duplicate handling, stale alarms, revocation, encrypted restore and a cold start.');

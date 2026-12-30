@@ -1,4 +1,4 @@
-// Device permission belongs to this installation. It is never imported with the log.
+// Device permission belongs to this installation. It is never imported with the record history.
 'use strict';
 (() => {
   const device = window.JabbityNative;
@@ -9,7 +9,7 @@
   const actionTypeId = 'jabbity.reply.v1'; // retain actions for older delivered alerts
   const actionTypes = {
     series:['Complete','Snooze','Skip'], circuit:['Complete site','Snooze','Skip site'],
-    countdown:['Complete step','Snooze','Skip'], tally:['Log amount','Snooze','Skip'],
+    countdown:['Complete step','Snooze','Skip'], tally:['Record amount','Snooze','Skip'],
     review:['Mark reviewed','Snooze','Skip'], amount:['Enter amount','Snooze','Skip'],
     open:['Open reminder']
   };
@@ -148,6 +148,16 @@
     if (!target || saved.identity!==target.identity ||
         (saved.signature && saved.signature!==localSignature(g,row,target,phoneAlertDescription(g,row)))) return route;
     if (target.ask && kind==='actioned') return route;
+    if(kind==='actioned'&&isActivityReminder(g)){
+      const pref=Vault.storage.getItem('replyMode');
+      if(pref==='ask')return route;
+      const stamp=pref==='scheduled'?missedMedication({...row,g},true)?.at:null;
+      if(pref==='scheduled'&&!stamp)return route;
+      if(stamp)target.options.activityAt=stamp;
+      const time=stamp?Date.parse(stamp):Date.now();
+      if(!classicLayout && (state.events.some(v=>v.gid===g.gid&&Math.abs(Date.parse(v.at)-time)<900000)||
+        Vault.db?.grants.some(x=>x.respond&&!x.revoked&&x.person===Vault.who.id&&x.gid===g.gid))) return route;
+    }
     let to=null;
     if (kind==='snoozed') {
       const delay=nextSnooze(g,row.at);
@@ -170,7 +180,7 @@
   }
   function routeWhenReady() {
     while (routes.length && !appLocked && !window.reminderEditing?.() &&
-        !recordTiming.open() && !window.quantityPromptOpen?.() && !window.bodyGroupPickerOpen?.() &&
+        !recordTiming.open() && !document.getElementById('record-sheet') && !window.careDirty?.() && !window.quantityPromptOpen?.() && !window.bodyGroupPickerOpen?.() &&
         !window.updateDialogOpen?.() && $('wt-overlay').hidden &&
         $('modal-overlay').hidden && $('confirm-overlay').hidden) {
       // Do not replace an override being typed with a second phone action.
@@ -179,6 +189,7 @@
           ':is(.agenda-controls,.agenda-correct[open]) :is(.reply-quantity,.reply-amount)[data-editing]')) return;
       const route=routes.shift(), {when}=route;
       const other=route.token&&Profiles.watching().find(p=>savedReplies(p).some(r=>r.token===route.token&&r.id===route.id&&r.when===route.when));
+      if(other&&Vault.who?.child){window.carePeople();return;}
       if(other){
         sessionStorage.setItem('jabbity.reply.transfer',JSON.stringify({...route,until:Date.now()+30000}));
         Vault.switchTo(other.id).catch(()=>{sessionStorage.removeItem('jabbity.reply.transfer');toast('Save your changes before switching people.');});
@@ -215,7 +226,14 @@
   });
   const top = elem('div',null,'alert-status');
   const title = elem('h3');
-  const info = elem('p');
+  const info = elem('p'), coverage=elem('div');
+  coverage.id='alert-coverage';
+  let planned=[],confirmed=[];
+  function drawCoverage(){
+    coverage.replaceChildren();
+    if(working||error||permission!=='granted'||Vault.who?.child)return;
+    for(const line of confirmed){const p=elem('p');p.textContent=line;coverage.append(p);}
+  }
   info.setAttribute('role','status');
   const actions = elem('div',null,'alert-actions');
   const toggle = button('',toggleAlerts,'primary');
@@ -234,7 +252,7 @@
   const warning = elem('p',null,'alert-error');
   warning.setAttribute('role','alert');
   actions.append(toggle,prompt,test,timing,retry);
-  top.append(title,info,actions,detailToggle,detailNote,result,warning);
+  top.append(title,info,coverage,actions,detailToggle,detailNote,result,warning);
   const list = elem('div',null,'alert-list');
   const note = elem('p',api
     ? 'Each occurrence has its own notification and reply. Expand it for actions. Changed targets or amounts needing entry open the exact reminder in Jabbity. In Due, open a time and choose Resend notification if you dismissed it. Reopen Jabbity to refresh up to 60 upcoming notifications. Phone settings can delay or silence delivery.'
@@ -289,12 +307,13 @@
         : working ? 'Checking alerts…' : permission !== 'granted' ? 'Notifications blocked' : 'Phone alerts are on';
       info.textContent=!enabled ? 'Enable phone alerts for reminders.'+
           (android && !exact ? ' Then allow precise alarms for more reliable timing.' : '')+
-          ' You can mute individual groups below.'
+          ' You can mute individual medications below.'
         : permission !== 'granted' ? permission.startsWith('prompt') ?
           'Request permission and allow notifications for Jabbity.' :
           'Allow notifications for Jabbity in phone settings, then choose Check again.'
         : (pending.length ? pending.length+' notifications queued. Next at '+dateLabel(pending[0])+'. '+(pending.length===size?'Reopen before '+dateLabel(pending[pending.length-1])+'. ':'') : 'No future alerts confirmed. ')
           + (android ? (exact ? 'Precise alarms allowed.' : 'Android may delay these alerts. Allow precise alarms to improve timing.') : '');
+      drawCoverage();
       toggle.textContent=enabled?'Turn off alerts':'Enable phone alerts';
       test.hidden=!enabled || permission!=='granted';
       timing.hidden=test.hidden || !android || exact;
@@ -406,29 +425,31 @@
   }
   async function plan() {
     const canReply=await registerReplies(), old=savedReplies(), used=usedIds(old);
-    const now=new Date().toISOString(),items=enabled?alertOccurrences(now,size).map(({g,row})=>makeOccurrenceAlert(g,row,old,used,canReply)):[];
-    const others=[];
+    const now=new Date().toISOString(),items=enabled?alertOccurrences(now,size+1).map(({g,row})=>makeOccurrenceAlert(g,row,old,used,canReply)):[];
+    const others=[];planned=enabled?[[Vault.who?.name||'This profile',items.map(i=>i.alert)]]:[];
     for(const p of Profiles.watching()) {
       const ownMuted=muted, ownDetails=detailed;
       try {
         const prefs=JSON.parse(Vault.stored(p.id,key));
-        planningFor=p;muted=new Set(prefs.muted||[]);detailed=prefs.details===true;
+        planningFor=p;muted=new Set(prefs.muted||[]);detailed=!Vault.who?.child&&prefs.details===true;
         const previous=savedReplies();
         for(const r of previous)if(!used.has(r.id))used.set(r.id,p.id+'|'+savedKey(r));
-        const next=Profiles.read(p,()=>alertOccurrences(now,size).map(({g,row})=>makeOccurrenceAlert(g,row,previous,used,canReply)));
-        writeReplies(withNewReplies(previous,next));others.push(...next);
+        const next=Profiles.read(p,()=>alertOccurrences(now,size+1).map(({g,row})=>makeOccurrenceAlert(g,row,previous,used,canReply)));
+        writeReplies(withNewReplies(previous,next));others.push(...next);planned.push([p.name,next.map(i=>i.alert)]);
       }finally{planningFor=null;muted=ownMuted;detailed=ownDetails;}
     }
     // If the token map cannot be saved, don't queue unactionable or misleading
     // notifications. The existing alarms are kept until the next successful check.
     if(enabled)writeReplies(withNewReplies(old,items));
-    const all=[...items,...others].map(item=>item.alert).concat((enabled?sharedAlerts(used):[]).filter(a=>a.extra.when>Date.now())).sort((a,b)=>a.extra.when-b.extra.when);
+    const shared=(enabled?sharedAlerts(used):[]).filter(a=>a.extra.when>Date.now()).sort((a,b)=>a.extra.when-b.extra.when);
+    if(shared.length)planned.push(['Shared',shared]);
+    const all=[...items,...others].map(item=>item.alert).concat(shared).sort((a,b)=>a.extra.when-b.extra.when);
     boundaryShared=all.length>size&&all[size-1].extra.when===all[size].extra.when;
     return all.slice(0,size);
   }
   function sharedAlerts(used){
     const d=Vault.db;
-    if(!d?.sharedAlerts)return [];
+    if(!d?.sharedAlerts||Vault.who?.child)return [];
     const result=[];
     for(const item of d.inbox)for(const t of item.view.turns||[]){
       if(d.reports.some(r=>r.grant===item.grant&&r.stamp===t.stamp&&r.sentTo===item.from))continue;
@@ -515,7 +536,8 @@
     const any=enabled||Profiles.watching().length>0;
     const active=any && permission==='granted';
     const wanted=active ? await plan() : [];
-    if (!active) boundaryShared=false;
+    confirmed=[];
+    if (!active) {boundaryShared=false;planned=[];}
     if (again) return;
     const previous=await scheduled();
     const old=new Map(previous.map(n=>[n.id,n]));
@@ -547,7 +569,7 @@
           return Profiles.read(p,()=>{
             const a=phoneOccurrenceSource(savedKey(r));
             const row=a&&phoneOccurrenceRow(a.g,a.at,new Date(r.when).toISOString());
-            return row&&!(prefs.muted||[]).includes(a.g.gid)&&(!n.extra.detail||prefs.details===true)&&
+            return row&&!(prefs.muted||[]).includes(a.g.gid)&&(!n.extra.detail||(!Vault.who?.child&&prefs.details===true))&&
               r.signature===localSignature(a.g,row,replyTarget(a.g,row),phoneAlertDescription(a.g,row));
           });
         }))continue;
@@ -580,6 +602,12 @@
       if (wanted.every(n=>ids.has(n.id) || n.extra.when<=Date.now())) break;
     }
     pending=wanted.filter(n=>ids.has(n.id)).map(n=>n.schedule.at.toISOString());
+    confirmed=planned.map(([label,all])=>{
+      const queued=all.filter(n=>ids.has(n.id)),last=queued.at(-1),missing=all.find(n=>!ids.has(n.id)&&n.extra.when>Date.now());
+      return label+' · '+(last?queued.length+' queued through '+dateLabel(last.extra.when):'No future alerts queued')+
+        (missing?' · First unqueued time '+dateLabel(missing.extra.when)+'. Reopen before then.':'');
+    });
+    planned=[];
     error=wanted.some(n=>!ids.has(n.id) && n.extra.when>Date.now())?'Some alerts could not be confirmed. Check again.':'';
   }
   async function request(refresh=false) {
@@ -660,6 +688,7 @@
       if (appLocked) {device.app.minimizeApp();return;}
       if ($('people-panel')?.open) { $('people-panel').close(); return; }
       if (!$('info-pop').hidden) {closeInfo();return;}
+      if (document.getElementById('record-sheet')){window.closeRecordSheet();return;}
       if (recordTiming.cancel() || window.cancelQuantityPrompt?.()) return;
       if ($('confirm-overlay').hidden && window.updateDialogOpen?.()) return;
       if (chooserEl || ['confirm-overlay','modal-overlay','wt-overlay','filter-panel','place-pop','tally-value-pop','menu'].some(id=>!$(id).hidden)) {

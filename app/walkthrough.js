@@ -27,7 +27,7 @@ const WALKTHROUGH = {
     ['Find and edit', 'Tap the Ladder handle to open your list, then tap a marker row to locate it. On the map, hold a marker for more actions or tap a series marker to change its time. Use Undo to reverse a recent change.'],
     ['Set a reminder', 'Go to Reminders → + Reminder or tap the bell beside a record. Choose whether completing it should log an activity or just finish a review. Open Phone alerts to enable and test alerts on your phone.'],
     ['Respond and follow up', 'In Reminders → Agenda, tap the time to complete, snooze, skip or move one time. For review lists records that still need a marker and any skips you chose to revisit.'],
-    ['Keep a copy', 'Your log stays on this device. Use Settings → Data → Back up to a file before changing phones, moving from the browser to the app or removing Jabbity. Keep the file private.']
+    ['Keep a copy', 'Your records stays on this device. Use Settings → Data → Back up to a file before changing phones, moving from the browser to the app or removing Jabbity. Keep the file private.']
   ],
   advanced: [
     ['Choose a group type', 'Use a Series to record spots, a Circuit to rotate between sites, or a Countdown to track a set number of uses. In a Tally, tap an empty spot to set up an amount. Tap that marker to count it.'],
@@ -37,7 +37,7 @@ const WALKTHROUGH = {
     ['Set snooze and skip defaults', 'Use Settings → Reminders for app defaults. Open a group to change its snooze sequence or choose which skips appear in For review. Dismissing a skip keeps its history.'],
     ['Change the map', 'Tap the active group to see all groups. Choose Use to switch, or On and Off to change visibility. Hold the active group for details and notes. Hiding a group on the map also hides it in the Ladder. Your saved records stay in History.'],
     ['Find records', 'Search and filters are shared between the Ladder and History. Swipe the Ladder toolbar sideways for the heat map, measuring tools and replay. In History, select markers to move, archive or delete them.'],
-    ['Reports and backups', 'Open Reports to review activity and export a spreadsheet, picture or HTML report. To transfer the log itself, make a JSON backup from Settings → Data.'],
+    ['Reports and backups', 'Open Reports to review activity and export a spreadsheet, picture or HTML report. To transfer the record history itself, make a JSON backup from Settings → Data.'],
     ['Your preferences', 'Settings → Comfort has larger controls, one-handed shortcuts and animation options. Settings → Privacy has a passcode.']
   ]
 };

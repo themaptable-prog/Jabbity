@@ -15,7 +15,7 @@ async function run(engine){
  await form.getByLabel('First reminder').fill(await p.evaluate(()=>toLocalInput(new Date(Date.now()-86460000).toISOString()).slice(0,16)));
  await form.getByText('Save',{exact:true}).tap();
  await p.locator('#confirm-yes').tap();
- await nav('Today');await care.getByText('Take dose',{exact:true}).tap();
+ await nav('Today');await care.locator('.due').getByText('Record dose',{exact:true}).tap();await p.locator('.record-save').tap();
  assert.match(await care.innerText(),/Missed/);assert.equal(await care.locator('.missed').count(),1);
  await p.reload();assert.equal(await care.locator('.missed').count(),1);
  assert.deepEqual(await p.evaluate(()=>[state.events.length,state.events[0].withoutSite,state.events[0].quantity.value,state.groups.at(-1).trackSite]),[1,true,1,false]);
@@ -23,7 +23,7 @@ async function run(engine){
  assert.equal(await p.locator('.complete-place').count(),0);
  await nav('Today');
  await p.evaluate(()=>{const g=newGroup('series','Skin test',{startAt:new Date(Date.now()-60000).toISOString(),allowance:10,sid:'s-test',repeats:[{unit:'days',every:1}]});g.trackSite=true;g.use='apply';save();renderAll();});
- await care.getByText('Applied',{exact:true}).tap();
+ await care.getByText('Record application',{exact:true}).tap();await p.locator('.record-save').tap();
  assert.match(await care.innerText(),/Place site/);
  await care.locator('.place button').tap();assert.ok(await p.evaluate(()=>pendingPlacement&&placePendingAt(pendingPlacement,{side:'front',x:40,y:40})!==false));
  await nav('Today');assert.equal(await care.locator('.place').count(),0);assert.equal(await p.evaluate(()=>state.events.length),2);

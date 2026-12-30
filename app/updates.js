@@ -133,14 +133,14 @@
       'Android will update this installation. Your existing data should stay in place, but without a verified recovery copy you may have no backup if something goes wrong.';
     const question=backupReady?(preview?
       'Have you saved and located the JSON backup? Android will install Jabbity v'+candidate.version+' separately. Restore the file there. Keep this preview until you verify your records.':
-      'Open Android to update Jabbity to v'+candidate.version+'? Your log has been validated and a local safety copy is ready. After installation Jabbity checks your data again.'):
+      'Open Android to update Jabbity to v'+candidate.version+'? Your records has been validated and a local safety copy is ready. After installation Jabbity checks your data again.'):
       'Continue to Jabbity v'+candidate.version+' without a verified backup? '+warning;
     if (!await confirmBox(question,backupReady?(preview?'I have the backup':'Continue'):'Continue without backup') || !active()) return;
     // An alert, edit, or storage failure can invalidate the local copy while
     // the confirmation is open. Ask about the new risk rather than refusing
     // to launch the verified APK.
     if (backupReady && (!validCopy() || (preview && !exported))) {
-      if (!await confirmBox('Your log changed while you were confirming. Continue without a verified backup? '+warning,
+      if (!await confirmBox('Your records changed while you were confirming. Continue without a verified backup? '+warning,
         'Continue without backup') || !active()) return;
     }
     if (!validCopy()) {

@@ -36,6 +36,8 @@ async function run(engine){
  });
  await Promise.all([p.waitForEvent('load'),p.evaluate(k=>Vault.enter(k),k)]);
  await p.waitForFunction(()=>window.pending?.length===2);
+ await p.waitForFunction(()=>document.querySelector('#alert-coverage')?.textContent.includes('Alex'));
+ for(const name of ['Alex','Parent'])assert.ok((await p.locator('#alert-coverage').textContent()).includes(name+' · 1 queued through'));
  const items=await p.evaluate(()=>window.pending);
  assert.notEqual(items[0].id,items[1].id);assert.notEqual(items[0].extra.token,items[1].extra.token);
  const target=items.find(n=>n.title.startsWith('Alex'));assert.ok(target);

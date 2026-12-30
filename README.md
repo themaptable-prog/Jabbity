@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.3
+# Jabbity v2026.12.30.4
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
@@ -10,9 +10,9 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 
 **Cloudflare setup and updates from exported source** — Extract the entire source folder. On Windows, open Jabbity-Cloudflare.cmd or run `./Jabbity-Cloudflare.ps1` in PowerShell. Choose option 8 to test the launcher without credentials. Choose option 2 and staging for the first deployment. [Read the prompts and recovery guide](CLOUDFLARE.md). The launcher is separate from the signed Android release workflow.
 
-**Combined pilot · Stage 10 validation.** Use [STAGES.md](STAGES.md) for the current build, test path and limits. Start with disposable data. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the optional relay. No Stage 1 installation is needed. The original log and private profiles have separate storage. Switching profiles replaces active local alerts and widgets.
+**Combined pilot · Stage 10 validation.** Use [STAGES.md](STAGES.md) for the current build, test path and limits. Start with disposable data. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the optional relay. No Stage 1 installation is needed. The original device records and protected profiles have separate storage. Switching profiles changes the widget view. Enabled profiles in the same unlocked collection share the phone alert queue.
 
-Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation keeps its own log. There is no account or cross-device sync.
+Jabbity records timestamped body-map markers, repeated events, tallies, circuits and countdowns. It runs as a web app or as a bundled Android or iPhone app with local notifications. Each installation can work independently. People and sharing offers optional encrypted transfers between paired devices.
 
 **Android release build reliability.** The release workflow now keeps the Gradle dependency cache across app-only version changes, uses Google Cloud’s documented Maven Central mirror, falls back to canonical Maven Central if necessary and still requires every check and signature verification. The same workflow and permanent signing configuration are preserved.
 

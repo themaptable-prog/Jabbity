@@ -43,7 +43,7 @@ function phoneAlertDescription(g,row) {
       amount=q ? quantityText(q) : 'Not recorded';
     } else if (marker) label=markerName(marker);
   } else {
-    action=({series:'Record activity',circuit:'Record circuit site',countdown:'Record countdown step',tally:'Log tally amount'})[type] || 'Record activity';
+    action=({series:'Record activity',circuit:'Record circuit site',countdown:'Record countdown step',tally:'Record tally amount'})[type] || 'Record activity';
     if (row.blocked) {
       label='Earlier turn pending';
       amount='Confirm after earlier turn';
@@ -66,7 +66,7 @@ function phoneAlertDescription(g,row) {
   const linkedLabel=linked && linked.id!==mid ? 'Linked to '+markerName(linked) : '';
   const labels=[g.rid && g.name,label,linkedLabel].filter(Boolean).map(clean);
   const title=clean(owner?.name || g.name || 'Jabbity');
-  const lines=[action,'Label · '+(labels.join(' · ') || 'Whole group'),'Amount · '+amount,'Due · '+fmtFull(row.when)];
+  const lines=[action,'Label · '+(labels.join(' · ') || 'Whole medication'),'Amount · '+amount,'Due · '+fmtFull(row.when)];
   if (row.at!==row.when) lines.push('Originally · '+fmtFull(row.at));
   if (owner?.use)lines[1]='Label · '+(labels.join(' · ')||title);
   if (problem) lines.push(problem);

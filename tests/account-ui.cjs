@@ -20,7 +20,7 @@ async function run(engine){
     await tap('Create connected account');
     await tap('Use offline instead');
     await root.getByLabel('Your display name').fill('Test Local Operator');
-    await tap('Copy this local log · Off');
+    await tap('Copy these local records · Off');
     await tap('Prepare private key');
     const key=await root.getByLabel('New private key').inputValue();
     await root.getByLabel('Paste the saved key').fill('wrong');
@@ -44,7 +44,7 @@ async function run(engine){
       const r=Vault.restore(k,t);return [r.data.people.length,r.data.families.length,Object.keys(r.logs).length];
     },[other,text]),[1,0,1]);
     await tap('Back');
-    await Promise.all([p.waitForEvent('load'),tap('Lock and return to original log')]);
+    await Promise.all([p.waitForEvent('load'),tap('Lock and return to original records')]);
     await p.locator('#tab-settings').tap();
     if(await p.locator('#set-category').isVisible())await p.locator('#set-category').selectOption('Data');
     else await p.locator('#set-chips button').filter({hasText:'Data'}).tap();

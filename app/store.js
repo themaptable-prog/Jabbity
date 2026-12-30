@@ -696,7 +696,7 @@ function load() {
     try { copy=readUpdateCopy(); } catch (_) {}
     if (copy || storedBaseline) {
       updateStatus={...copy?.info,version:APP_VER,status:'failed',
-        message:'Log validation failed. Saving is paused. Open Settings and Data to save a recovery file.'};
+        message:'Record validation failed. Saving is paused. Open Settings and Data to save a recovery file.'};
     }
     console.error('Jabbity could not load the stored log.', err.name);
     const fallback=defaultState();
@@ -720,7 +720,7 @@ function saveBlockedWhy() {
     const why = storeTooNew ? 'a newer app version' : storeTooOld ? 'an older app version' : 'an unreadable file';
     return 'Saving paused. This device holds a log from ' + why + '. Keep the original using Back up to a file in Settings.';
   }
-  if (overBudget) return 'Log saved. Your ' + state.settings.storageMb
+  if (overBudget) return 'Record saved. Your ' + state.settings.storageMb
     + ' MB budget is full. Undo history and local safety copies are limited. Back up to a file in Settings.';
   return '';
 }

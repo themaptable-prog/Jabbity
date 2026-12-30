@@ -87,7 +87,8 @@ const Vault=(()=>{
     if(session)await session.clear();
     location.reload();
   }
-  async function enter(k,id){
+  async function enter(k,id,adult=false){
+    if(who?.child&&!adult)throw Error('Unlock the adult account to change profiles.');
     const {value}=read(k);
     if(typeof storeRefused==='function'&&(storageWarned||storeRefused()||!storeCurrent()))throw Error('Check local saving before switching accounts.');
     if(session&&remembered){
@@ -165,6 +166,7 @@ const Vault=(()=>{
   };
   function archive(individual=false,k=key){
     current();
+    if(who.child&&(!individual||k===key))throw Error('Only a personal export with a new key is available here.');
     if(storeRefused()||storageWarned||!storeCurrent())throw Error('Resolve the save warning first.');
     const people=individual?[{...who,child:false}]:db.people,logs={};
     for(const p of people){
@@ -188,9 +190,15 @@ const Vault=(()=>{
     for(const raw of Object.values(a.logs)){
       const src=JSON.parse(raw);checkUpgradeRecords(src,decodeStore(src));
     }
+    data.recovered=true;
+    data.reconnect=data.families.filter(f=>f.organiser).map(f=>f.name);
     return {data,logs:a.logs,date:a.date};
   }
   return {db,who,storage,stored,writeProfile,copyAlertSettings,random,b64,un,bytes,dec,person,fresh,create,commit,restore,archive,failed,fingerprint,
-    current,enter,switchTo:id=>enter(key,id),lock,trust,remembered:()=>remembered,background:()=>background,
+    current,enter,switchTo:id=>enter(key,id),
+    returnToOwner:async entered=>{
+      if(!who?.child||entered!==key)throw Error('Check the saved adult account key.');
+      return enter(key,db.owner,true);
+    },lock,trust,remembered:()=>remembered,background:()=>background,
     storeKey:db?path(key,who.id,'jabbity.v1'):'jabbity.v1'};
 })();

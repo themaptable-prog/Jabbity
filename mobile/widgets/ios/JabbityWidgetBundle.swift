@@ -11,7 +11,12 @@ struct JabbityWidgetProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (JabbityWidgetEntry) -> Void) { completion(entry()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<JabbityWidgetEntry>) -> Void) {
         let current = entry()
-        completion(Timeline(entries: [current], policy: .after(current.date.addingTimeInterval(30 * 60))))
+        let refresh = current.date.addingTimeInterval(30 * 60)
+        var times = (current.snapshot.agenda ?? []).prefix(6).map { $0.date }
+        if let updated = current.snapshot.date { times.append(updated.addingTimeInterval(30 * 60)) }
+        let changes = Set(times.filter { $0 > current.date && $0 <= refresh }).sorted()
+        let entries = [current] + changes.map { JabbityWidgetEntry(date: $0, snapshot: current.snapshot) }
+        completion(Timeline(entries: entries, policy: .after(refresh)))
     }
     private func entry() -> JabbityWidgetEntry {
         JabbityWidgetEntry(date: Date(), snapshot: WidgetStorage.snapshot())
@@ -42,7 +47,7 @@ struct JabbityAgendaView: View {
             }
             Spacer(minLength: 0)
             if let date = entry.snapshot.date {
-                Text("Updated " + date.formatted(date: .abbreviated, time: .shortened))
+                Text((entry.date.timeIntervalSince(date) >= 1800 ? "Refresh in app · " : "Updated ") + date.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             } else { Text("Open Jabbity").font(.caption2).foregroundStyle(.secondary) }
         }.containerBackground(.fill.tertiary, for: .widget)
@@ -59,7 +64,7 @@ struct JabbityBodyView: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Last body view. Open Jabbity.")
                 if let date = entry.snapshot.date {
-                    Text("Updated " + date.formatted(date: .abbreviated, time: .shortened))
+                    Text((entry.date.timeIntervalSince(date) >= 1800 ? "Refresh in app · " : "Updated ") + date.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             } else {

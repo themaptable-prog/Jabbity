@@ -20,15 +20,15 @@ async function run(engine){
     });
     assert.equal(await missed.textContent(),'Taken on time');
     assert.equal(await care.locator('.due .taken-on-time').count(),0);
-    await care.getByText('Take dose',{exact:true}).tap();
+    await care.locator('.due').getByText('Record dose',{exact:true}).tap();await p.locator('.record-save').tap();
     const later=await p.evaluate(()=>({eid:state.events[0].eid,time:state.events[0].at,next:collectReminderTimes(state.groups.at(-1),new Date().toISOString(),1,0).upcoming[0].at}));
     await missed.tap();
-    const text=await p.locator('#confirm-text').textContent();
+    const text=await p.locator('#record-sheet').textContent();
     assert.ok(text.includes('Daily test')&&text.includes('1 tablet')&&text.includes(yesterday.label),text);
-    await p.locator('#confirm-no').tap();
+    await p.locator('#record-sheet footer button').first().tap();
     assert.equal(await p.evaluate(()=>state.events.length),1);
     const start=await p.evaluate(()=>Date.now());
-    await missed.tap();await p.locator('#confirm-yes').tap();
+    await missed.tap();await p.locator('.record-save').tap();
     await p.reload();
     assert.equal(await missed.count(),0);
     const result=await p.evaluate(at=>{
@@ -44,7 +44,7 @@ async function run(engine){
     assert.equal(result.ev.quantity.value,1);
     assert.ok(Date.parse(result.ev.created)>=start&&Date.parse(result.response.changedAt)>=start);
     await nav('Medications');assert.match(await care.innerText(),/9 tablet remaining/);
-    await nav('History');assert.match(await care.innerText(),/Logged/);
+    await nav('History');assert.match(await care.innerText(),/Saved/);
     await nav('Today');
     const adjusted=await p.evaluate(()=>{
       const iso=h=>new Date(Date.now()-h*3600000).toISOString(),at=iso(8),to=iso(6);
@@ -55,11 +55,10 @@ async function run(engine){
       renderAll();return {at,to,label:reminderDate(to)};
     });
     await missed.tap();
-    await p.locator('.agenda-controls .reply-quantity').fill('2.5');
-    await p.locator('.agenda-controls .taken-on-time').tap();
-    const msg=await p.locator('#confirm-text').textContent();
-    assert.ok(msg.includes(adjusted.label)&&msg.includes('2.5 mL'),msg);
-    await p.locator('#confirm-yes').tap();
+    await p.locator('#record-sheet .reply-quantity').fill('2.5');
+    const msg=await p.locator('#record-sheet').innerText();
+    assert.ok(msg.includes(adjusted.label)&&msg.includes('mL'),msg);
+    await p.locator('.record-save').tap();
     await nav('Today');
     const event=await p.evaluate(at=>state.events.find(v=>v.eid===state.responses.find(r=>r.at===at&&r.kind==='actioned').eid),adjusted.at);
     assert.equal(event.at,adjusted.to);assert.equal(event.quantity.value,2.5);assert.ok(event.pendingLocation);
@@ -73,7 +72,7 @@ async function run(engine){
     });
     await missed.tap();
     assert.ok(await p.evaluate(at=>answerReminder(state.groups.at(-1),at,'ignored'),at));
-    await p.locator('#confirm-yes').tap();
+    await p.locator('.record-save').tap();
     assert.deepEqual(await p.evaluate(at=>[state.events.length,state.responses.filter(r=>r.at===at).map(r=>r.kind)] ,at),[3,['ignored']]);
     assert.deepEqual(errors,[]);
     console.log('PASS',engine.name(),'missed dose, cancellation, subsequent dose, timestamps, reload, move, snoozes, amount and site');

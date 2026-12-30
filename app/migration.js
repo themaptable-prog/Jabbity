@@ -25,6 +25,9 @@ function checkUpgradeRecords(src, next) {
   function same(a, b, fields) {
     for (const key of fields) if (blank(a[key]) !== blank(b[key])) fail();
   }
+  function retained(a,b,fields) {
+    for(const k of fields)if(a[k]!=null && a[k]!==b[k])fail();
+  }
   function sameQuantity(a, b) {
     const q = a.quantity;
     if (q?.value != null && (q.value !== b.quantity?.value || q.unit.trim() !== b.quantity.unit)) fail();
@@ -66,6 +69,7 @@ function checkUpgradeRecords(src, next) {
   }
   for (const [i,v] of src.events.entries()) {
     const n=next.events[i];
+    retained(v,n,['created','withoutSite','note','recordedBy','corrections']);
     same(v,n,['gid','mid','at','pendingLocation','placedAt','courseStep','placeSeq','pos','timing','timingFor','holdClock']);
     if ((v.gid && !groups.has(v.gid)) || (v.mid && v.mid!==NO_MARKER_ID && markers.get(v.mid)?.gid!==v.gid)) fail();
     if ((v.amount ?? 1)!==n.amount || (v.unit && v.unit!==n.unit)) fail();
@@ -73,6 +77,8 @@ function checkUpgradeRecords(src, next) {
   }
   for (const [i,g] of src.groups.entries()) {
     const n=next.groups[i];
+    retained(g,n,['use','strength','trackSite','stock','countedFrom','refillAt','priorCounts']);
+    if(g.quantity)retained(g.quantity,n.quantity||{},['mode','missing']);
     same(g,n,['type','styleId','notes','earlyRule','lateRule','earlyMinutes']);
     if (g.suppress?.quantity!=null && g.suppress.quantity!==n.suppress?.quantity) fail();
     if (g.courseProgress!=null && g.courseProgress!==n.courseProgress) fail();
@@ -93,6 +99,7 @@ function checkUpgradeRecords(src, next) {
     }
   }
   for (const [i,r] of (src.responses || []).entries()) {
+    retained(r,next.responses[i],['at','when','changedAt','to']);
     same(r,next.responses[i],['gid','mid','eid','sid','rid','kind','step','lap','pos','amount','unit']);
     if (r.eid && !records.has(r.eid)) fail();
   }
@@ -135,7 +142,7 @@ function retireUpdatePreparation() {
   try {
     const previous=readUpdateCopy();
     if (previous?.info.status!=='prepared') { updateStatus=previous?.info || null; return; }
-    const info={...previous.info,status:'retained',message:'Log changed. Earlier update copy retained.'};
+    const info={...previous.info,status:'retained',message:'Record changed. Earlier update copy retained.'};
     writeUpdateCopy(JSON.stringify(previous.log),info);
   } catch (_) {
     updateStatus={...updateStatus,status:'failed',message:'Recheck your data before installing an update.'};
@@ -173,7 +180,7 @@ function verifyOnOpen(original, decoded, raw) {
   // bad copy untouched until the user explicitly prepares another backup.
   if (unreadableCopy && original.schema===SCHEMA) {
     updateStatus={...updateCounts(decoded),version:APP_VER,status:'failed',
-      message:'Primary log validated. An earlier update backup could not be read. Your log is available; save a new backup when convenient.'};
+      message:'Primary log validated. An earlier update backup could not be read. Your records is available; save a new backup when convenient.'};
     return;
   }
   try {
@@ -215,7 +222,7 @@ function prepareUpdateData() {
     return result;
   } catch (err) {
     const msg=err?.name==='QuotaExceededError' ? 'Not enough space for a verified update copy. Save a file backup and free space first.'
-      : 'Could not validate your log and its update copy. Check Settings under Data before updating.';
+      : 'Could not validate your records and its update copy. Check Settings under Data before updating.';
     throw new Error(msg);
   }
 }

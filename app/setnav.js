@@ -4,7 +4,7 @@
 'use strict';
 
 const SET_CATS = [
-  ['Groups', 'Groups'], ['Reminders', 'Reminders'], ['Styles', 'Styles'],
+  ['Medications', 'Groups'], ['Reminders', 'Reminders'], ['Styles', 'Styles'],
   ['Tapping', 'Tapping'], ['Theme', 'Theme'], ['Accessibility', 'Comfort'],
   ['Privacy', 'Privacy'], ['Your data', 'Data'], ['About', 'About']
 ];
@@ -90,11 +90,12 @@ function buildSetNav() {
   for (const [, label] of SET_CATS) {
     const page = setPages.get(label);
     if (!page) continue;
-    picker.add(new Option(label, label));
+    const shown=label==='Groups'?'Medications':label;
+    picker.add(new Option(shown,label));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'set-chip';
-    btn.textContent = label;
+    btn.textContent = shown;
     btn.setAttribute('aria-controls', page.id);
     btn.addEventListener('click', () => showSetPage(label));
     host.appendChild(btn);

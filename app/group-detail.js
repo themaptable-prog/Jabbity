@@ -199,7 +199,7 @@ const groupDetailParts = (() => {
     const section = makeList(g, 'reminders', rows, ({source, slot, detail}) => {
       const id = source.rid || 'primary';
       const heading = source.rid ? source.title || (source.eid ? 'Record reminder'
-        : source.mid ? markerName(byId(source.mid)) || 'Marker reminder' : 'Extra reminder') : 'Group schedule';
+        : source.mid ? markerName(byId(source.mid)) || 'Marker reminder' : 'Extra reminder') : 'Medication schedule';
       return {id, heading, detail, open:() => {
         if (liveReminder(source)?.schedule !== source.schedule) return toast('This reminder changed. Open it again.');
         const key = CSS.escape(JSON.stringify([g.gid, 'reminders', id]));
@@ -246,7 +246,7 @@ const groupDetailParts = (() => {
         const date = new Date(v.at);
         const heading = date.getFullYear() === year ? fmtShort(v.at) :
           fmtDay(v.at) + ' ' + date.getFullYear() + ' · ' + fmtClock(v.at);
-        return {id:v.eid, heading, detail, open:() => visit({gid:g.gid, eid:v.eid})};
+        return {id:v.eid, heading, detail, open:() => classicLayout?visit({gid:g.gid,eid:v.eid}):RecordSheet.edit(v.eid)};
       }),
       reminders(g, new Date().toISOString())
     ];

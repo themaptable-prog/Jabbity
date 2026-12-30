@@ -102,6 +102,7 @@ function syncCoverInert() {
 
 function showLock() {
   appLocked = true;
+  window.closeRecordSheet?.();
   document.getElementById('people-panel')?.close();
   document.getElementById('timing-dialog')?.cancelTiming?.();
   document.body.classList.add('app-locked');

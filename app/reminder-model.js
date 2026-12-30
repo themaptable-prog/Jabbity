@@ -53,10 +53,9 @@ function reminderResponse(g, at, when, kind, to, target = {}, changedAt = new Da
 
 // A snooze changes the alert time only. Follow the chain for this exact
 // occurrence back to its most recent explicit move, or the original slot.
-function missedMedication(row) {
+function missedMedication(row,includeDue=false) {
   const g=row.g, owner=reminderOwner(g);
-  if (!owner || !isActivityReminder(g) || row.blocked || g.schedule.anchor==='rolling' ||
-      !(row.expiry<Date.now()) || (owner.type==='tally' && !owner.use)) return null;
+  if (!owner || !isActivityReminder(g) || row.blocked || (!includeDue && (g.schedule.anchor==='rolling' || !(row.expiry<Date.now()))) || (owner.type==='tally' && !owner.use)) return null;
   const action=({dose:'Taken',apply:'Applied'})[owner.use || 'dose'];
   if (!action) return null;
   let at=row.when;

@@ -71,7 +71,7 @@ function renderGroupRow(host) {
   }
   if (!isBody) {
     trigger.className = 'btn group-trigger';
-    trigger.textContent = 'Body groups · ' + shownGids().length + ' of ' + state.groups.length + ' on';
+    trigger.textContent = 'Visible medications · ' + shownGids().length + ' of ' + state.groups.length + ' on';
     return;
   }
   const visible = groupShown(g.gid);
@@ -117,7 +117,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
   dialog.setAttribute('aria-labelledby', 'body-groups-title');
   dialog.setAttribute('aria-describedby', 'body-groups-status');
   const header = node('div', 'bg-head');
-  const title = node('h2', '', 'Groups');
+  const title = node('h2', '', 'Medications');
   title.id = 'body-groups-title';
   const done = groupControl('Done', 'btn primary bg-done', closeChooser);
   header.append(title, infoBtn('groups','groups'), done);
@@ -137,7 +137,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
   const rows = [];
   const names = node('div','bg-cols');
   names.setAttribute('aria-hidden','true');
-  for (const label of ['Group','Show','Info']) names.append(node('span','',label));
+  for (const label of ['Medication','Show','Info']) names.append(node('span','',label));
   let current;
   for (const g of state.groups) {
     const active = g.gid === state.settings.activeGid;

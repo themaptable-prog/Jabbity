@@ -150,7 +150,7 @@ async function start() {
 function stop() {
   const panel=document.createElement('main');
   panel.setAttribute('role','alert');
-  panel.textContent='Jabbity could not open your log safely. Keep this installation and its data. Check available storage and try again. ';
+  panel.textContent='Jabbity could not open your records safely. Keep this installation and its data. Check available storage and try again. ';
   const retry=document.createElement('button');
   retry.className='btn';
   retry.textContent='Try again';

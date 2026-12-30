@@ -80,7 +80,7 @@ const { chromium } = require('playwright');
     assert.ok(await page.locator('#alert-options').evaluate(el=>el.open));
     assert.ok(await page.locator('#toast').isHidden());
     await page.locator('#tab-settings').tap();
-    await page.getByRole('button',{name:'Groups',exact:true}).tap();
+    await page.getByRole('button',{name:'Medications',exact:true}).tap();
     await page.locator('#grp-list .grp-item').first().tap();
     await page.locator('#set-search').fill('nonsense');
     await page.evaluate(() => closeGroupDetail());

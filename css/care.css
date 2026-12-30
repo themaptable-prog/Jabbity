@@ -45,3 +45,24 @@ body.care-mode #app-header,body.care-mode #active-profile,.app-locked .care-head
 .care-mode .hand-bar{bottom:var(--care-nav-h,60px)}
 .care-mode .replay-bar{bottom:calc(var(--care-nav-h,60px) + var(--hand-lift))}
 .care-mode .toast{margin-bottom:var(--care-nav-h,60px)}
+.record-sheet{width:min(96vw,510px);padding:0;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:19px;max-height:91dvh;overflow:hidden}
+.record-sheet[open]{display:flex;flex-direction:column}
+.record-sheet::backdrop{background:#061b26aa}
+.record-sheet header,.record-sheet footer{padding:14px 18px;background:var(--bg2)}
+.record-sheet header span,.record-sheet small{color:var(--muted);overflow-wrap:anywhere}
+.record-sheet h2{margin:4px 0 0;font-size:1.35rem}
+.record-body{min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}
+.record-body section{display:grid;gap:12px;background:var(--bg2);border-radius:14px;padding:15px;margin-bottom:10px;border:1px solid var(--line);overflow-wrap:anywhere}
+.record-body :is(h3,p),.record-feedback p{margin:0}
+.record-body h3{font-size:1.05rem}
+.record-body label:not([hidden]){display:grid;gap:6px}
+.record-body :is(input,textarea){background:var(--bg);color:inherit;border-radius:10px;padding:11px;border:1px solid var(--line);width:100%;min-width:0;box-sizing:border-box;font:inherit}
+.record-sheet :is(footer,.record-choice),.record-feedback:not(:empty){display:flex;flex-wrap:wrap;gap:7px}
+.record-sheet .btn{flex:1 1 auto;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.record-sheet .btn[aria-pressed=true]{background:var(--accent);color:var(--bg);font-weight:750}
+.record-feedback:not(:empty){padding:12px 16px;overflow:auto;max-height:32dvh;background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.record-feedback p{width:100%}
+.record-body .corrections{white-space:pre-wrap;font-size:.92em}
+.record-stamp{font-weight:700}
+.record-sheet button:disabled{opacity:.42}
+.care-card,.agenda-slot{touch-action:pan-y pinch-zoom}.swipe-actions{background:var(--bg);border-radius:14px;padding:9px;border:1px solid var(--accent)}

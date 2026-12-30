@@ -45,7 +45,7 @@
   </nav>
 </header>
 
-<button type="button" id="device-recovered" class="btn" hidden>Recovered the local log from a private copy. Check your latest records. Dismiss</button>
+<button type="button" id="device-recovered" class="btn" hidden>Recovered the local records from a private copy. Check your latest records. Dismiss</button>
 <button type="button" id="alert-hint" hidden aria-controls="alert-options"></button>
 <main id="app-main">
   <section id="view-care" class="view" hidden aria-label="Jabbity"></section>
@@ -88,12 +88,12 @@
         </div>
         <div class="body-group-row">
           <div class="group-bar" id="group-bar">
-            <div class="gb-row" id="gb-row" role="group" aria-label="Groups"></div>
+            <div class="gb-row" id="gb-row" role="group" aria-label="Medications"></div>
           </div>
           <p id="click-intent" class="click-intent" aria-live="polite"><span id="click-intent-text"></span></p>
         </div>
       <!-- the map cap's disclosure: written by renderStage whenever the newest-200 cap is
-           holding markers back, hidden otherwise. A map quietly showing a fraction of the log
+           holding markers back, hidden otherwise. A map quietly showing a fraction of the record history
            reads as the whole of it. -->
       <p id="map-cap-note" class="map-cap-note" hidden></p>
       </div><!-- /stage-overlay -->
@@ -131,7 +131,7 @@
         </div>
         <div class="rb-row">
           <button type="button" data-status aria-pressed="false" class="replay-arch" id="replay-arch">Archived</button>
-          <button id="replay-groups" class="btn small" aria-controls="replay-gpop" aria-expanded="false">All groups</button>
+          <button id="replay-groups" class="btn small" aria-controls="replay-gpop" aria-expanded="false">All medications</button>
           <span id="replay-when" class="replay-when"></span>
           <button id="replay-close" class="btn small" aria-label="Close replay">&#215;</button>
         </div>
@@ -253,7 +253,7 @@
         <button id="vt-filter" class="btn small" title="Filter what is shown">Filter</button>
         <button id="vt-heat" class="btn small" title="Cycle the heat map">Heat: none</button>
         <button id="vt-measure" class="btn small">Measure: off</button>
-        <button id="vt-replay" class="btn small" title="Replay the log over time">Replay</button>
+        <button id="vt-replay" class="btn small" title="Replay the record history over time">Replay</button>
       </div>
       <!-- Hu: shortcuts for the standard states, beside the per-column icons -->
       <div class="lad-shortcuts">
@@ -400,13 +400,13 @@
     </div>
     <p id="set-noresult" class="empty-note" hidden>No setting matches that.</p>
 
-    <h2 class="panel-title" id="ph-groups">Groups</h2>
+    <h2 class="panel-title" id="ph-groups">Medications</h2>
       <!-- FEAT-26: one create button per type; the dropdown is gone -->
       <div class="new-group-row" id="grp-new-row">
-        <button type="button" id="grp-new-series" class="btn small">+ Series group</button>
+        <button type="button" id="grp-new-series" class="btn small">+ Series</button>
         <button type="button" id="grp-new-circuit" class="btn small">+ Circuit</button>
         <button type="button" id="grp-new-countdown" class="btn small">+ Countdown</button>
-        <button type="button" id="grp-new-tally" class="btn small">+ Tally group</button>
+        <button type="button" id="grp-new-tally" class="btn small">+ Tally</button>
         <button type="button" data-status aria-pressed="false" id="grp-new-sched">With a schedule</button>
       </div>
     <div id="grp-list" class="grp-list"></div>
@@ -414,7 +414,7 @@
          is for changing one. Both used to be the same wall of forms. -->
     <div id="grp-detail" class="grp-detail" hidden>
       <div class="grp-detail-head">
-        <button type="button" id="grp-back" class="btn small">&#8249; All groups</button>
+        <button type="button" id="grp-back" class="btn small">&#8249; All medications</button>
         <span id="grp-detail-name" class="grp-detail-name"></span>
       </div>
       <div id="grp-detail-body"></div>
@@ -584,7 +584,7 @@
     <h2 class="panel-title" id="ph-reset-defaults">Start afresh</h2>
     <p class="hint">One press returns the under-marker lines to a fresh install. Numbering
       belongs to each group now &mdash; its type and its ordering decide it &mdash; and styles
-      and their rules are edited on their own page. Nothing in the log is touched.</p>
+      and their rules are edited on their own page. Nothing in the record history is touched.</p>
     <p><button id="set-reset-defaults" class="btn small danger" type="button">Reset the marker defaults&hellip;</button></p>
 
     <h2 class="panel-title" id="ph-tapping">Tapping</h2>
@@ -657,7 +657,7 @@
       <button class="option-card" id="pc-set">Set a passcode…</button>
       <button class="option-card" id="pc-remove" hidden>Remove the passcode…</button>
     </div>
-    <p class="about-text muted">The passcode protects the screen at startup. Your log stays readable in local storage and backups. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same.</p>
+    <p class="about-text muted">The passcode protects the screen at startup. Your records stays readable in local storage and backups. A forgotten code can request an unlock that opens after <span id="lock-wait">15 minutes</span>, which also means anyone with that long alone with this device could do the same.</p>
 
     <section id="widgets-setting" hidden>
       <h2 class="panel-title">Home screen widgets</h2>
@@ -675,16 +675,16 @@
     </div>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
     <p class="about-text muted">
-      Your log stays on this device. Back up to a JSON file before changing apps, phones or browsers.
+      Your records stays on this device. Back up to a JSON file before changing apps, phones or browsers.
       Keep it private. It contains your groups, history, notes and settings in readable form.
       The passcode, notification permission and automatic file access stay on this device.
     </p>
 
-    <label class="field"><span>Budget for the log and local copies (MB)</span>
+    <label class="field"><span>Budget for the record history and local copies (MB)</span>
       <input type="number" id="set-storage-mb" class="num-box" min="1" max="500" step="1"
              aria-describedby="set-storage-mb-hint"></label>
     <p class="hint" id="set-storage-mb-hint">
-      When space is low, Jabbity gives the log priority over undo history and safety copies.
+      When space is low, Jabbity gives the record history priority over undo history and safety copies.
       Your browser or phone may allow less storage than this budget. Export a backup if saving is interrupted.
     </p>
 
@@ -779,7 +779,7 @@
     <button type="button" data-status aria-pressed="true" id="fp-active">Active</button>
     <button type="button" data-status aria-pressed="true" id="fp-arch">Archived</button>
   </div>
-  <div class="menu-section-label">Groups</div>
+  <div class="menu-section-label">Medications</div>
   <div id="fp-groups" class="fp-groups"></div>
   <!-- Hu: Clear all joins the row with "open with this" and Save. Save right-most and right
        aligned, Clear all immediately to its left. -->
@@ -971,7 +971,7 @@
   <button id="hb-zout" class="btn small" aria-label="Zoom out">&#8722;</button>
 </div>
 
-<!-- its own banner, not the storage one: that one means "your log may not be saving" and must not
+<!-- its own banner, not the storage one: that one means "your records may not be saving" and must not
      be overwritten by an unrelated script error. Controlled by ERROR_BANNER in app.js. -->
 <!-- Hu: an indicator, not a message. It says only that something went wrong and that the
      console has it; the console is where the detail belongs. -->
@@ -1130,6 +1130,7 @@
 <script defer src="app/scan.js"></script>
 <script defer src="app/continuity.js"></script>
 <script defer src="app/people.js"></script>
+<script defer src="app/record-sheet.js"></script>
 <script defer src="app/care.js"></script>
 
 </body>

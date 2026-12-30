@@ -69,7 +69,7 @@ async function run(engine,worker){
     for(const device of [a,b]){
       await sync(device);
       const view=await device.p.evaluate(()=>Vault.db.inbox[0].view);
-      assert.equal(view.name,'Allowed alias');assert.equal(view.turns.length,1);
+      assert.equal(view.name,'Allowed alias');assert.equal(view.turns.length,4);
       assert.doesNotMatch(JSON.stringify(view),/Hidden group|Never disclose|TestParent/);
       assert.deepEqual(await device.p.evaluate(()=>{
         Vault.commit(d=>{d.online=false;d.sharedAlerts=true;});

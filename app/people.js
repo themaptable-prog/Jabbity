@@ -71,7 +71,7 @@
     if(window.jabbityShareFile)return window.jabbityShareFile(blob,name);
     const a=node('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return true;
   }
-  window.vaultDownload=async()=>download(V.archive());
+  window.vaultDownload=async()=>who?.child?childPage():download(V.archive());
   const offlinePreview=location.hostname==='127.0.0.1'&&location.port==='48763';
   function join(){
     start('Join with an invitation',join);
@@ -118,8 +118,8 @@
     }
     const s=section('Local owner',note('Each account has its own key. An owner can open every person in this account. Use a separate account and an explicit grant for another user.'));
     const name=input(s,'Your display name');
-    const copy=toggle(s,'Copy this local log');
-    s.append(note('Copy leaves the original readable log in place. Switching changes the active local alerts and widget. Return to the original log to resume its reminders. Use sample data for this pilot.','caution'),
+    const copy=toggle(s,'Copy these local records');
+    s.append(note('Copy leaves the original readable records in place. Switching changes the active local alerts and widget. Return to the original records to resume its reminders. Use sample data for this pilot.','caution'),
       btn('Prepare private key',async()=>{
         const before=screen;
         const data=V.fresh(required(name)),logs={};
@@ -135,7 +135,7 @@
           Object.assign(data,cfg,{online:true});
         }
         if(copy()){
-          if(storeRefused()||storageWarned||!storeCurrent())throw Error('Check the local log first.');
+          if(storeRefused()||storageWarned||!storeCurrent())throw Error('Check the local records first.');
           const src=JSON.parse(JSON.stringify(state));
           src.settings=portableSettings(src.settings);src.settings.autoBackupOn=false;
           logs[data.owner]=JSON.stringify(src);
@@ -145,7 +145,24 @@
   }
   // The primary screens use everyday tasks. Existing key holders and the
   // operator still have their original recovery and service tools.
+  function childPage(){
+    start(who.name,childPage,null);
+    const s=section('Managed profile',note('Only your own records are available here. Ask the adult to unlock their profile.'));
+    const key=input(s,'Adult account key','password');
+    s.append(btn('Unlock adult profile',async()=>{const k=required(key);key.value='';await V.returnToOwner(k);},'primary'),
+      btn('Export my own records',()=>handKey('Independent copy',async k=>{if(await download(V.archive(true,k)))childPage();},childPage)));
+    if(!db.online)s.append(note('Family access needs reconnecting. Ask the owner to reconnect before managing this profile.'));
+  }
+  function recoveryPage(){
+    start('Restored copy',recoveryPage,overview);
+    section('Review before using',note('You have a new device identity. Pending messages, live permissions and alert settings must be set up again.'),
+      note(db.people.map(p=>p.name+(p.child?' · managed child':'')).join(' / ')),
+      note(db.online?'Service connected. Pair trusted devices again.':'Reconnect before using managed profiles.'),
+      btn('Review family and access',()=>db.online?people():enrol('family')),btn('Check phone alerts',()=>{panel.close();openReminders({alerts:true});}),
+      btn('Finish review',()=>{if(!db.online&&db.people.some(p=>p.child))throw Error('Reconnect family access first.');commit(d=>delete d.recovered);overview();}));
+  }
   function overview(){
+    if(who?.child)return childPage();
     start('People and sharing',overview,null);
     if(!db){
       const profile=section('My profile');
@@ -166,7 +183,7 @@
     }else sharing.append(btn('Set up sharing',()=>enrol('family')));
     section('This device',btn('Sync and delivery',syncPage),btn('Backups and recovery',filePage),
       ...(window.JabbityNative?.session?[btn('Remember this device',sessionPage)]:[]),
-      btn('Connection settings',connection),btn('Lock and return to original log',V.lock));
+      btn('Connection settings',connection),btn('Lock and return to original records',V.lock));
   }
   function choose(){
     if(!db)return overview();
@@ -217,24 +234,44 @@
       },joinFamily);
     },'primary'));
   }
+  function emailControl(s,addr){
+    const hint=note('A code verifies your access. It does not send invitations or restore your records.');
+    const send=btn('Email a code',async()=>{
+      if(!addr.value.trim()||!addr.checkValidity())throw Error('Check your email address.');
+      let wait=0;
+      try{
+        const res=await X.call('email/start',{email:addr.value.trim()},{environment:'production',pilot:'email'});
+        if(!res.sent)throw Error('Verification was not confirmed.');
+        wait=res.retryAfter||120;
+        message('Check your email. The sender accepted the request. The code expires in ten minutes. Check spam if needed.');
+      }catch(e){
+        wait=e.retryAfter||0;
+        throw Error(e.name==='AbortError'||e.name==='TimeoutError'||e instanceof TypeError?'Could not reach the verification service. Check your connection and retry.':e.message);
+      }finally{
+        const end=Date.now()+wait*1000;
+        const tick=()=>{
+          if(!send.isConnected)return;
+          const left=Math.ceil((end-Date.now())/1000);
+          send.disabled=left>0;
+          send.textContent=left>0?'Resend in '+(left>=60?Math.ceil(left/60)+' min':left+' s'):'Resend code';
+          if(left>0)setTimeout(tick,1000);
+        };
+        if(wait)setTimeout(tick,0);
+      }
+    });s.append(hint,send);
+  }
   function enrol(goal){
     if(db?.online)return goal==='backup'?backups():goal==='join'?joinFamily():people();
     if(db?.pilot)return connection();
     const again=()=>enrol(goal);
     start(goal==='backup'?'Keep an online copy':goal==='join'?'Join a family':'Create a family',again);
-    const a=section('Create your account',note('Verify an email for online access. Jabbity does not keep a directory of email addresses. The mail provider processes the address. Email cannot recover encrypted records.'));
+    const a=section('Verify email · Step 1 of 2',note('Verify an email for online access. Jabbity does not keep a directory of email addresses. The mail provider processes the address. Email cannot recover encrypted records.'));
     const email=input(a,'Email address','email');
-    a.append(btn('Email a code',async()=>{
-      if(!email.value.trim()||!email.checkValidity())throw Error('Enter a valid email address.');
-      try{
-        const res=await X.call('email/start',{email:email.value.trim()},{environment:'production',pilot:'email'});
-        if(!res.sent)throw Error();message('Check your email. The code expires in ten minutes.');
-      }catch(e){throw Error(e.message?.includes('429')?'Please wait before requesting another code.':'Email verification is unavailable. Check your connection or ask the service owner to enable email. Your data is unchanged.');}
-    }));
+    emailControl(a,email);
     const verify=input(a,'Code from email','password');
     const name=!db&&input(a,'Name (optional)','text',V.storage.getItem('care.name')||'');
     const remember=!db&&window.JabbityNative?.session&&toggle(a,'Remember on this phone');
-    if(remember)a.append(note('Anyone who unlocks this phone can access the saved profiles. With this off, restarting opens the original log until you unlock your records again.'));
+    if(remember)a.append(note('Anyone who unlocks this phone can access the saved profiles. With this off, restarting opens the original records until you unlock your records again.'));
     if(!db)a.append(note('Your current log will be copied into protected storage. The original remains on this device and changes separately. Save the new key. A backup also needs the file or online locator.','caution'));
     a.append(btn('Continue',async()=>{
       const text=required(verify);
@@ -245,7 +282,7 @@
         commit(d=>Object.assign(d,cfg));return enrol(goal);
       }
       const data=V.fresh(name.value.trim()||'Me');
-      handKey('Save your recovery key',async k=>{
+      handKey('Save your recovery key · Step 2 of 2',async k=>{
         if(storeRefused()||storageWarned||!storeCurrent())throw Error('Check your saved records first.');
         const log=JSON.parse(JSON.stringify(state));
         log.settings=portableSettings(log.settings);log.settings.autoBackupOn=false;
@@ -259,27 +296,28 @@
       },again);
     },'primary'));
   }
-  window.carePeople=(which,sign)=>({shared:()=>shared(sign),backup:filePage,family:()=>db?.online?people():enrol('family'),switch:choose}[which]||overview)();
+  window.carePeople=(which,sign)=>who?.child?childPage():({unlock:unlockPage,recovery:recoveryPage,shared:()=>shared(sign),backup:filePage,family:()=>db?.online?people():enrol('family'),switch:choose}[which]||overview)();
   if(db?.online){
     const next=sessionStorage.getItem('care.setup');sessionStorage.removeItem('care.setup');
-    if(next)setTimeout(()=>{if(!appLocked)enrol(next);},0);
+    if(next&&!who.child)setTimeout(()=>{if(!appLocked)enrol(next);},0);
   }
   function home(){
+    if(who?.child)return childPage();
     if(!classicLayout)return overview();
     start(db?who.name:'People & sharing',home,null);
     if(!db){
-      if(!offlinePreview)section('Connected account',note('Use the Jabbity Cloudflare service for encrypted sharing. Your original log stays here. Reminders run on this device.'),btn('Create connected account',()=>createAccount(true),'primary'),btn('Join with invitation',join));
+      if(!offlinePreview)section('Connected account',note('Use the Jabbity Cloudflare service for encrypted sharing. Your original records stays here. Reminders run on this device.'),btn('Create connected account',()=>createAccount(true),'primary'),btn('Join with invitation',join));
       const a=section('Offline',note(offlinePreview?'This local preview has no connection to Cloudflare. Save an encrypted copy before changing browsers.':'Use this device only. Connect later in Connection settings.'),btn('Create offline account',()=>createAccount(false),offlinePreview?'primary':''));
 
-      if(V.failed)a.append(note('The private account could not open. Your original log is still active.','caution'));
+      if(V.failed)a.append(note('The private account could not open. Your original records is still active.','caution'));
       const s=section('Open a private account');
-      s.append(note('Unlocking replaces the active phone reminders and widget. A cold start returns to the original log unless you remember a private session on Android. Keep a separate reminder method while testing.','caution'));
+      s.append(note('Unlocking replaces the active phone reminders and widget. A cold start returns to the original records unless you remember a private session on Android. Keep a separate reminder method while testing.','caution'));
       const key=input(s,'Private key','password');
       s.append(btn('Unlock',()=>V.enter(required(key))),btn('Restore encrypted copy',restore));
       return;
     }
-    const context=section('Viewing '+title(who),note('Signed in as '+person(db.owner)+'. Only the current person’s local log is on Body, in reports, alerts and widgets.'),
-      btn('People & families',people),btn('Lock and return to original log',V.lock));
+    const context=section('Viewing '+title(who),note('Signed in as '+person(db.owner)+'. Only the current person’s local records is on Body, in reports, alerts and widgets.'),
+      btn('People & families',people),btn('Lock and return to original records',V.lock));
     context.classList.add('people-context');
     context.append(note((db.online?db.environment+' · '+(V.background()?'Background sync requested':'Sync while open'):'Offline')+' · '+db.people.length+' profiles'));
     if(db.people.length>1){
@@ -298,7 +336,7 @@
   }
   function sessionPage(){
     start('This phone',sessionPage);
-    const s=section('Private session',note('Remembering lets anyone who can open this phone return to this account. Android Keystore protects the saved key. Lock and return to original log forgets it.'));
+    const s=section('Private session',note('Remembering lets anyone who can open this phone return to this account. Android Keystore protects the saved key. Lock and return to original records forgets it.'));
     if(db.lastJob)s.append(note('Last closed-app check · '+fmt(db.lastJob.time)+' · '+(db.lastJob.success?'Relay checked':'Incomplete. Open Sync & delivery status.')));
     const remember=toggle(s,'Remember on this phone',V.remembered());
     const bg=toggle(s,'Background sync',V.background());
@@ -308,8 +346,12 @@
       btn('Save phone settings',async()=>{await V.trust(remember(),bg()&&remember());home();},'primary'));
   }
   function people(family=''){
-    start('People & families',people);if(!classicLayout&&db.online)section('Family connections',btn('Invite with my public code',devices),btn('Join a family',joinFamily));
-    const s=section('Switch the active log',note('Changing people reloads Jabbity. Save open edits first. Managed children cannot be removed from this account.'));
+    start('People & families',people);
+    const status=section('Family setup',note('1 · Service connected   2 · '+db.families.length+' families   3 · '+db.peers.filter(x=>x.verified).length+' verified devices   4 · '+db.grants.filter(x=>!x.revoked).length+' active shares'));
+    status.append(note('Roles organise profiles on this device. Each remote device needs an explicit grant.'),
+      btn('Review permissions',devices),btn('Check delivery',syncPage));
+    if(!classicLayout&&db.online)section('Family connections',btn('Invite with my public code',devices),btn('Join a family',joinFamily));
+    const s=section('Switch the active profile',note('Changing people reloads Jabbity. Save open edits first. Managed children cannot be removed from this account.'));
     const f=select(s,'Family',[['','All people'],...db.families.map(x=>[x.id,x.name])]);f.value=family;f.onchange=()=>people(f.value);
     for(const p of db.people){
       const role=db.families.find(x=>x.id===family)?.roles[p.id];
@@ -323,6 +365,7 @@
 
     a.append(btn('Add person',()=>{commit(d=>{
       const p=V.person(name.value.trim()||('Person '+(db.people.length+1)),child());
+      if(p.child&&!family&&d.families.filter(x=>x.roles[who.id]==='Admin').length>1)throw Error('Choose which family to add this child to.');
       const home=d.families.find(x=>x.roles[who.id]==='Admin'&&(!family||x.id===family));
       if(p.child&&!home)throw Error('Create or select a family you manage first.');
       d.people.push(p);if(home)home.roles[p.id]='Member';
@@ -331,21 +374,27 @@
     if(!db.online){a.append(btn('Enable family management',()=>enrol('family')));return;}
     const b=section('Family roles',note('Roles organise local profiles. To share data with someone, verify their device and choose exactly what they can access.'));
     const label=input(b,'New family name');
-    b.append(btn('Create family',()=>{commit(d=>d.families.push({id:V.random(18),name:required(label),roles:{[db.owner]:'Admin'}}));people();}));
+    b.append(note('Creating a family organises profiles here. No email is sent. To include another device, exchange public codes, verify both fingerprints, then grant access.'));
+    b.append(btn('Create family',()=>{
+      const name=required(label),id=V.random(18);
+      if(db.families.some(f=>f.name.toLowerCase()===name.toLowerCase()))throw Error('Choose a distinct family name.');
+      commit(d=>d.families.push({id,name,roles:{[db.owner]:'Admin'}}));people(id);
+      message('Family created. Add a profile here or pair with a device. No invitations have been sent.');
+    }));
     for(const family of db.families){
       if(family.organiser){
         section(family.name,note('Connected to '+(X.peer(family.organiser)?.label||'organiser')),btn('Shared records',shared));
         continue;
       }
-      if(!classicLayout&&family.roles[who.id]!=='Admin')continue;
+      if(family.roles[who.id]!=='Admin')continue;
       const c=section(family.name),controls=[];
       for(const p of db.people){
-        const choices=['Admin','Member','Viewer'];if(!p.child||!family.roles[p.id])choices.push('Outside family');
+        const choices=p.child?['Member']:['Admin','Member','Viewer'];if(!p.child||!family.roles[p.id])choices.push('Outside family');
         const control=select(c,p.name,choices.map(x=>[x,x]));control.value=family.roles[p.id]||'Outside family';controls.push([p.id,control]);
       }
       c.append(btn('Save roles',()=>{
         const roles=Object.fromEntries(controls.map(([id,n])=>[id,n.value]).filter(([,v])=>v!=='Outside family'));
-        if(!Object.values(roles).includes('Admin'))throw Error('Keep at least one admin.');
+        if(!Object.keys(roles).some(id=>roles[id]==='Admin'&&!db.people.find(x=>x.id===id)?.child))throw Error('Keep at least one admin.');
         commit(()=>{family.roles=roles;});people();
       }));
     }
@@ -402,7 +451,7 @@
   function share(p){
     start('Share with '+p.label,null,devices);
     const a=section('From '+who.name,note('Only selected event fields and a name you choose will be sent. Notes and coordinates stay private.'));
-    const group=select(a,'Group',state.groups.map(g=>[g.gid,g.name]));
+    const group=select(a,'Medication',state.groups.map(g=>[g.gid,g.name]));
     const event=select(a,'Records',[]);
     const redraw=()=>{
       event.replaceChildren(new Option('All matching records, including new ones',''));
@@ -410,8 +459,8 @@
     };group.onchange=redraw;redraw();
     const label=input(a,'Name to show on their device'),from=input(a,'From, inclusive (optional)','date'),until=input(a,'Until, exclusive (optional)','date');
     const fields=['time','amount','site'].map(k=>[k,toggle(a,k==='site'?'Marker label':k==='time'?'Event time':'Recorded amount and unit')]);
-    const respond=toggle(a,'Allow responses to the next activity');
-    a.append(note('Responses also share the next activity time and expected amount for each schedule, plus review status. Use a whole group with time and amount enabled. Dates use this device’s local midnight.'),btn('Preview access',()=>{
+    const respond=toggle(a,'Allow replies to scheduled activities');
+    a.append(note('Responses also share recent open times, upcoming times and expected amounts, plus review status. Use a whole group with time and amount enabled. Dates use this device’s local midnight.'),btn('Preview access',()=>{
       const cfg={to:p.sign,alias:required(label),gid:group.value,event:event.value,start:from.value?new Date(from.value+'T00:00').toISOString():'',
         end:until.value?new Date(until.value+'T00:00').toISOString():'',fields:fields.filter(([,f])=>f()).map(([k])=>k),respond:respond()};
       const view=X.project({...cfg,id:'preview'});
@@ -430,7 +479,7 @@
         for(const t of v.turns||[]){
           const sent=db.reports.find(r=>r.grant===item.grant&&r.stamp===t.stamp&&r.sentTo===item.from);
           a.append(note(fmt(t.when)+' · '+(t.amount??'Amount unspecified'),'logrow'));
-          if(sent){a.append(note((sent.onTime?'Taken at '+fmt(sent.at)+' · Reported at '+fmt(sent.reportedAt):'Reported '+sent.action+' at '+fmt(sent.at))+'. Check delivery status.'));continue;}
+          if(sent){a.append(note((sent.onTime?'Taken at '+fmt(sent.at)+' · Reported at '+fmt(sent.reportedAt):'Reported '+sent.action+' at '+fmt(sent.at))+'. '+(sent.result||'Check delivery status.')));continue;}
           a.append(note('Other devices may be offline. Check with the person before recording.','caution'));
           if(t.needsInput)a.append(note('The owner needs to enter the amount or site.'));
           if(!t.needsInput&&scheduleISO(t.onTime)&&Date.parse(t.onTime)<=Date.now()){
@@ -479,7 +528,7 @@
     for(const r of db.reports.filter(r=>r.person===who.id).slice().reverse()){
       const remote=X.peer(r.sentTo||r.from)?.label||'Former device';
       const subject=db.grants.find(g=>g.id===r.grant)?.alias||db.inbox.find(g=>g.grant===r.grant&&g.from===r.sentTo)?.view.name||'Prior share';
-      s.append(note((r.sentTo?'To ':'From ')+remote+' · '+subject+' · '+r.action+' · '+fmt(r.at)+(r.reportedAt?' · Reported '+fmt(r.reportedAt):'')+' · '+(r.issue|| (r.applied?'Applied':r.sentTo?'See delivery status':'Waiting for review')),'logrow'));
+      s.append(note((r.sentTo?'To ':'From ')+remote+' · '+subject+' · '+r.action+' · '+fmt(r.at)+(r.reportedAt?' · Reported '+fmt(r.reportedAt):'')+' · '+(r.result||r.issue|| (r.applied?'Applied':r.sentTo?'See delivery status':'Waiting for review')),'logrow'));
       if(r.issue&&!r.reviewed&&r.issue!=='Already answered')s.append(btn('Mark reviewed',()=>confirmStep('Mark reviewed','Keep the report and clear the warning. This does not apply an activity.',()=>{
         commit(()=>{r.reviewed=new Date().toISOString();});window.dispatchEvent(new Event('jabbity:exchange'));activity();
       },activity)));
@@ -491,13 +540,17 @@
   }
   function syncPage(){
     start('Delivery status',syncPage);
+    for(const profile of db.people){
+      const replies=db.reports.filter(o=>o.person===profile.id&&o.from!==X.me&&!o.processed);
+      if(replies.length)section(profile.name,note(replies.length+' received, awaiting application'),btn('Review replies',async()=>{if(profile.id!==who.id)return V.switchTo(profile.id);await X.sync(true);activity();}));
+    }
     const info=X.info(),s=section(db.online?(V.background()?'Android and foreground sync':'Foreground sync'):'Offline',note('Last relay check · '+fmt(info.lastSync)+'. Received means the other device stored the update. It may still need to apply or review it.'));
     if(info.lastError)s.append(note(info.lastError,'caution'));
     s.append(btn(db.online?'Check and retry pending sends':'Configure connection',async()=>{if(!db.online)return connection();await X.sync(true);syncPage();},'primary'));
     for(const p of db.peers.filter(p=>p.verified)){
       const a=section(p.label,note('Last signed contact · '+fmt(p.last)),btn('Request fresh data',async()=>{X.request(p);await X.sync(true);syncPage();}));
       for(const o of db.out.filter(o=>o.to===p.sign&&o.kind!=='ack').reverse()){
-        a.append(note(person(o.person)+' · '+o.kind+' · '+fmt(o.at)+' · '+o.status+(o.received?' '+fmt(o.received):''),'logrow'));
+        a.append(note(person(o.person)+' · '+o.kind+' · '+fmt(o.at)+' · '+(o.result||o.status)+(o.received?' '+fmt(o.received):''),'logrow'));
       }
     }
   }
@@ -530,7 +583,7 @@
     const key=input(s,'Key for this backup','password'),file=input(s,'Encrypted file','file');
     function read(body){
       const {data,logs,date}=V.restore(required(key),body);if(verified)Object.assign(data,verified);
-      confirmStep('Restore copy',fmt(date)+' · '+data.people.length+' people · '+Object.values(logs).reduce((n,x)=>n+JSON.parse(x).events.length,0)+' records.',()=>handKey('Save a new key',k=>{
+      confirmStep('Restore copy',fmt(date)+' · '+data.people.length+' people · '+Object.values(logs).reduce((n,x)=>n+JSON.parse(x).events.length,0)+' records. This creates a new device identity. Reconnect peers, pending work and alerts separately.',()=>handKey('Save a new key',k=>{
         V.create(k,data,logs);return V.enter(k);
       },restore),restore);
     }
@@ -540,7 +593,8 @@
     const settings=environment(advanced);let verified;
     if(!db?.online){
       const addr=input(cloud,'Email address','email'),token=input(cloud,'Verification code','password');
-      cloud.append(btn('Email a code',async()=>{await X.call('email/start',{email:required(addr)},{environment:'production',pilot:'email'});message('Paste the code from your email. You still need the original key and locator.');}),
+      emailControl(cloud,addr);
+      cloud.append(
         btn('Verify code',async()=>{verified=await Continuity.redeem(required(token));message('Verified. Now fetch and validate your backup.');}));
     }
     const cfg=()=>verified||settings();
@@ -556,13 +610,14 @@
   $('people-open').onclick=home;
   $('people-data').onclick=home;
   if(db){
+    try{localStorage.setItem('jabbity.has-protected','yes');}catch{}
     const current=btn('Viewing '+who.name+' · People & sharing',home);
     current.id='active-profile';$('app-header').after(current);
     $('btn-export').textContent='Encrypted backup';$('btn-import').classList.add('plain-only');
     $('btn-export').parentElement.nextElementSibling.textContent='Private account. Open People & sharing for encrypted recovery and independent copies.';
     for(let n=$('ph-autobackup');n;n=n.nextElementSibling){n.classList.add('plain-only');if(n.id==='btn-erase')break;}
     $('device-copy').textContent='Encrypted local account. Keep a separate backup and key.';
-    const warn=btn('',activity);warn.id='people-warn';warn.hidden=true;$('app-header').after(warn);
+    const warn=btn('',who.child?childPage:activity);warn.id='people-warn';warn.hidden=true;$('app-header').after(warn);
     const update=()=>{
       const reviews=db.review.filter(r=>r.person===who.id&&['Possible multiple doses','Still uncertain'].includes(r.status));
       const issue=db.reports.some(r=>r.person===who.id&&r.issue&&!r.applied&&!r.reviewed&&r.issue!=='Already answered');
@@ -577,6 +632,6 @@
     addEventListener('jabbity:exchange',update);addEventListener('jabbity:unlocked',update);
     setInterval(update,60000);update();
   }
-  window.showSharing=()=>{if(!appLocked&&db)shared();};
+  window.showSharing=()=>{if(!appLocked&&db)(who.child?childPage():shared());};
   panel.addEventListener('close',()=>{PairCodes.stop();panel.replaceChildren();screen=null;});
 })();

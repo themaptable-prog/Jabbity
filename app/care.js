@@ -8,6 +8,14 @@
  if(classicLayout){
    $('people-data').after(btn('Use Today layout',()=>layout(false)));return;
  }
+ const pendingEdits=()=>root.querySelector('form[data-dirty="1"]');
+ const positions=new Map();
+ let returnScroll=0;
+ function protectEdits(run){
+   if(!pendingEdits())return run();
+   confirmBox('Discard unsaved medication edits?','Discard changes').then(v=>{if(v==='yes'&&!appLocked){const form=pendingEdits();if(form)delete form.dataset.dirty;run();}});
+ }
+ window.careDirty=()=>!!pendingEdits()&&!root.hidden;
  const rows=(...nodes)=>{const n=el('div',null,'care-row');n.append(...nodes);return n;};
  const detail=t=>el('span',t,'care-note');
  const section=(name,parent=root)=>{const s=el('section',null,'care-section');if(name)s.append(el('h3',name));parent.append(s);return s;};
@@ -21,7 +29,7 @@
  const titleOf=g=>({dose:'Take dose',apply:'Applied',observe:'Record',task:'Complete'})[g.use]||'Complete';
  const preference=key=>{try{return V.storage.getItem(key);}catch{return null;}};
  const person=()=>who?.name||preference('care.name')||'Me';
- const familyList=()=>db?.families.filter(f=>f.roles[who.id])||[];
+ const familyList=()=>who?.child?[]:db?.families.filter(f=>f.roles[who.id])||[];
  const isPlaceholder=g=>g.name==='Site'&&!g.use&&!g.schedule&&!g.notes&&!g.quantity&&!g.followUps.length&&!state.events.some(v=>v.gid===g.gid)&&!state.entries.some(v=>v.gid===g.gid);
  const meds=()=>state.groups.filter(g=>!isPlaceholder(g));
  const destinations=['Today','Schedule','Medications','History','More'];
@@ -30,8 +38,8 @@
  const header=el('header',null,'care-head'),nav=el('nav',null,'care-nav');
  nav.setAttribute('aria-label','Main navigation');
  const icon=d=>{const s=svgEl('svg',{viewBox:'0 0 24 24','aria-hidden':'true'});s.append(svgEl('path',{d}));return s;};
- const personBtn=btn('',()=>window.carePeople('switch'),'care-person');
- const map=btn('Body',()=>showView('body'),'care-body');map.prepend(icon('M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M4 10l8 2 8-2m-8 2v4m-4 6 4-6 4 6'));
+ const personBtn=btn('',()=>protectEdits(()=>window.carePeople('switch')),'care-person');
+ const map=btn('Body',()=>protectEdits(()=>showView('body')),'care-body');map.prepend(icon('M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M4 10l8 2 8-2m-8 2v4m-4 6 4-6 4 6'));
  const brand=btn('',()=>go('Today'),'care-logo');brand.append(document.querySelector('.app-logo').cloneNode(true));brand.setAttribute('aria-label','Jabbity Today');
  header.append(brand,personBtn,map);
  for(const [i,name] of destinations.entries()){const b=btn('',()=>go(name));b.append(icon(icons[i]),el('span',name));nav.append(b);}
@@ -45,8 +53,12 @@
  }
  function go(name,keep=false){
    if(appLocked)return;
-   if(!keep){limit=6;query='';managed=null;selectedDay=day(nowISO());}
-   editing=false;page=name;showView('care');paint();main.scrollTop=0;
+   if(pendingEdits())return protectEdits(()=>go(name,keep));
+   if(!editing&&!root.hidden)positions.set(page,{limit,y:main.scrollTop,query,selectedDay});
+   const old=positions.get(name);
+   returnScroll=old?.y||0;
+   if(!keep){limit=old?.limit||6;query=old?.query||'';managed=null;selectedDay=old?.selectedDay||day(nowISO());}
+   editing=false;page=name;showView('care');paint();main.scrollTop=returnScroll;
  }
  function paint(){
    if(appLocked||root.hidden||editing)return;
@@ -59,14 +71,15 @@
    if(page==='More')more();
  }
  function queue(now=nowISO(),depth=limit+1){
-   const due=[],missed=[],next=[];
+   const due=[],missed=[],next=[];let more=false;
    for(const g of reminderSources()){
      const times=collectReminderTimes(g,now,1,depth);
+     if(times.due.length>=depth&&times.due.some(r=>!r.blocked)&&!orderedReminder(g))more=true;
      for(const r of times.due)if(!r.blocked)(r.expiry<Date.parse(now)&&g.schedule.anchor!=='rolling'?missed:due).push({...r,g});
      for(const r of times.upcoming)if(!r.blocked)next.push({...r,g});
    }
    const sort=(a,b)=>a.when.localeCompare(b.when);
-   return {due:due.sort(sort),missed:missed.sort((a,b)=>sort(b,a)),next:next.sort(sort),review:reviewItems()};
+   return {more,due:due.sort(sort),missed:missed.sort((a,b)=>sort(b,a)),next:next.sort(sort),review:reviewItems()};
  }
  function openSlot(r){
    const early=Date.parse(r.when)>Date.now();
@@ -82,7 +95,11 @@
    const delay=nextSnooze(g,r.at),options={when:r.when,mid:target.mid,step:target.step,pos:target.pos,lap:target.lap,quantityRule:reminderQuantityRule(m,marker)};
    const complex=activity&&(reminderProblems(g)||changedReminderTarget(g,r.at)||m.type==='tally'||needsQuantityPrompt(m,marker));
    async function reply(kind){
-     if(kind==='actioned'&&(complex||type==='missed'))return openSlot(r);
+     if(kind==='actioned'&&activity){
+       if(reminderProblems(g)||changedReminderTarget(g,r.at))return openSlot(r);
+       return RecordSheet.create(r,m);
+     }
+     if(kind==='actioned'&&type==='missed')return openSlot(r);
      if(kind==='actioned'&&db?.grants.some(x=>!x.revoked&&x.respond&&x.person===who.id)&&!await confirmBox('Check whether someone else has already recorded this event. Record it for '+person()+' now?',titleOf(m)))return;
      if(kind==='ignored'&&!await confirmBox('Skip '+m.name+' for '+reminderDate(r.when)+' only?','Skip this time'))return;
      const to=kind==='snoozed'?new Date(Date.now()+delay*60000).toISOString():null;
@@ -91,13 +108,9 @@
      if(answerReminder(g,r.at,kind,to,options))paint();
    }
    const choice=type==='missed'&&missedMedication(r);
-   const actions=rows(btn(type==='missed'?'Review':complex?'Details':activity?titleOf(m):'Reviewed',()=>reply('actioned'),choice?'':'primary'));
-   if(choice)actions.prepend(btn(choice.label,async()=>{
-     if(complex)return openSlot(r);
-     if(!await confirmOnTime(r,choice,q))return;
-     if(liveReminder(g)?.schedule!==sc)return paint();
-     if(answerReminder(g,r.at,'actioned',null,{...options,activityAt:choice.at}))paint();
-   },'primary taken-on-time'));
+   const actions=rows(btn(activity?RecordSheet.label(m):'Reviewed',()=>reply('actioned'),'primary'));
+   if(choice&&!reminderProblems(g)&&!changedReminderTarget(g,r.at))actions.append(btn(choice.label,()=>RecordSheet.create(r,m,'scheduled'),'taken-on-time'));
+   if(type==='missed')actions.append(btn('Review',()=>openSlot(r)));
    if(delay)actions.append(btn('Snooze '+reminderDuration(delay),()=>reply('snoozed')));
    actions.append(btn('Skip',()=>reply('ignored')));card.append(actions);
  }
@@ -137,13 +150,19 @@
    }
    h.append(btn('+ Add',addMenu,'primary'));
    root.append(detail(new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})));
-   const {due,missed,next,review}=queue();
-   if(db?.inbox.some(v=>!v.view.closed))tile(section('Shared with me'),'View shared reminders','Review updates and respond',showSharing);
+   const {due,missed,next,review,more}=queue();
+   if(!who?.child&&db?.inbox.some(v=>!v.view.closed))tile(section('Shared with me'),'View shared reminders','Review updates and respond',showSharing);
+   if(!db&&localStorage.getItem('jabbity.has-protected')==='yes')
+     tile(section('Original device records'),'Open protected records','This copy is separate. Check the active person before recording.',()=>window.carePeople('unlock'));
+   if(db?.recovered&&!who.child)tile(section('Restored copy'),'Review connections','Confirm profiles, family links, device access and phone alerts.',()=>window.carePeople('recovery'));
+   if(db&&!who.child)for(const other of db.people.filter(x=>x.id!==who.id&&db.reports.some(y=>y.person===x.id&&y.from!==Exchange.me&&!y.processed))){
+      tile(section('Awaiting review'),other.name,'Open to apply pending replies',()=>V.switchTo(other.id).catch(e=>toast(e.message)));
+   }
    if(!meds().length&&!state.events.length){
      const welcome=section('Get started');
      tile(welcome,'Add a medication','Set a schedule or record it as needed.',()=>editMedication(),'welcome');
      tile(welcome,'Mark a site','Track an injection, ointment or skin change.',()=>showView('body'));
-     tile(welcome,'Join a family or restore a copy','Open an invitation or existing records.',()=>window.carePeople());
+     if(!who?.child)tile(welcome,'Join a family or restore a copy','Open an invitation or existing records.',()=>window.carePeople());
      return;
    }
    const urgent=section('Priorities');
@@ -157,14 +176,15 @@
    if(missed.length)urgent.append(el('h4','Missed · Needs a response'));
    for(const r of missed.slice(0,limit))slot(urgent,r,'missed');
    if(review.skips.length+review.problems.length)tile(urgent,'Needs review','Skipped sites and schedule issues',()=>openReminders({mode:'review'}));
-   if([missed,due,review.events].some(x=>x.length>limit))urgent.append(btn('Show more priorities',()=>{limit+=20;paint();}));
+   if(more||[missed,due,review.events].some(x=>x.length>limit))urgent.append(btn('Show more priorities',()=>{limit+=20;paint();}));
    for(const g of meds())if(stock(g)?.low)tile(urgent,g.name,stock(g).text+' · Review stock',()=>editMedication(g));
    const up=section('Up next');
    if(!next.length)up.append(detail('Nothing scheduled.'));
    for(const r of next.slice(0,3))slot(up,r,'future');
    if(next.length>3)up.append(btn('See all upcoming',()=>openReminders({mode:'upcoming'})));
    const past=section('Recently recorded');
-   const log=timeline().filter(v=>Date.now()-Date.parse(v.time)<86400000);
+   const log=timeline().filter(v=>Date.now()-Date.parse(v.entered||v.time)<86400000)
+     .sort((a,b)=>(b.entered||b.time).localeCompare(a.entered||a.time));
    for(const v of log.slice(0,3))tile(past,v.name,v.text,v.run);
    if(!log.length)past.append(detail('No records in the past 24 hours.'));
    past.append(btn('View history',()=>go('History')));
@@ -172,8 +192,8 @@
  function timeline(){
    const list=recent().map(v=>{
      const g=groupById(v.gid),q=recordedQuantity(v,g);
-     return {name:g?.name||'Record',time:v.at,text:[at(v.at),v.pendingLocation?'Recorded · Place site':v.mid&&v.mid!==NO_MARKER_ID&&byId(v.mid)?markerName(byId(v.mid)):'Recorded',q&&quantityText(q),Date.parse(v.created)-Date.parse(v.at)>=60000?'Logged '+at(v.created):null].filter(Boolean).join(' · '),
-      run:()=>v.pendingLocation?placePendingRecord(v.eid):g?showGroupDetails(g.gid):showView('history')};
+     return {name:g?.name||'Record',time:v.at,entered:v.created,text:[at(v.at),v.pendingLocation?'Recorded · Place site':v.mid&&v.mid!==NO_MARKER_ID&&byId(v.mid)?markerName(byId(v.mid)):'Recorded',q&&quantityText(q),Date.parse(v.created)-Date.parse(v.at)>=60000?'Saved '+at(v.created):null,v.note].filter(Boolean).join(' · '),
+      run:()=>RecordSheet.edit(v.eid)};
    });
    for(const r of state.responses)if(!r.eid||r.kind!=='actioned')list.push({name:r.title,time:r.changedAt,text:at(r.changedAt)+' · '+({actioned:'Completed',ignored:'Skipped',snoozed:'Snoozed',moved:'Moved',deleted:'Removed'})[r.kind],run:()=>openReminders({mode:'history',responseId:r.id})});
    return list.sort((a,b)=>b.time.localeCompare(a.time));
@@ -196,7 +216,7 @@
    date.onchange=()=>{if(date.value){selectedDay=date.value;paint();}};
    const step=n=>{const d=new Date(selectedDay+'T12:00');d.setDate(d.getDate()+n);selectedDay=day(d.toISOString());paint();};
    const picker=rows(btn('‹',()=>step(-1)),date,btn('›',()=>step(1)));picker.classList.add('care-date');root.append(picker);
-   root.append(rows(btn('Today',()=>go('Schedule')),btn('All reminders',()=>openReminders()),btn('Edit schedules',()=>openReminders({mode:'schedules'}))));
+   root.append(rows(btn('Today',()=>{selectedDay=day(nowISO());paint();}),btn('All reminders',()=>openReminders()),btn('Edit schedules',()=>openReminders({mode:'schedules'}))));
    const list=section('Scheduled · '+fmtDate(new Date(selectedDay+'T12:00').toISOString()));
    const midnight=new Date(selectedDay+'T00:00'),before=new Date(+midnight-1).toISOString(),slots=[];
    let more=false;
@@ -209,7 +229,11 @@
    for(const r of slots.slice(0,limit)){
      if(time!==r.when){time=r.when;list.append(el('h4',fmtTime(time)));}
      if(r.blocked)tile(list,r.g.name,'Waiting for the previous turn',()=>openReminders({gid:r.g.gid}));
-     else slot(list,r,'future');
+     else {
+       const live=Date.parse(r.when)<=Date.now() && phoneOccurrenceRow(r.g,r.at,r.when);
+       const current=live && collectReminderTimes(r.g,nowISO(),0,Jab.limits.MAX_OCCURRENCES).due.find(x=>x.at===r.at);
+       slot(list,current?{...current,g:r.g}:r,current?(current.expiry<Date.now()&&r.g.schedule.anchor!=='rolling'?'missed':'due'):'future');
+     }
    }
    if(slots.length>limit)list.append(btn('Show more',()=>{limit+=20;paint();}));
    if(!slots.length)list.append(detail('No open reminders for this day.'));
@@ -226,7 +250,7 @@
        tile(s,'Record now','Scheduled or additional record',()=>record(g));
        tile(s,'Medication details','Name, strength, amount and notes',()=>editMedication(g));
        tile(s,'Schedules and reminders',g.schedule?'Review times and future changes':'Add a schedule',()=>g.schedule?openReminders({gid:g.gid,mode:'schedules'}):editGroupSchedule(g.gid));
-       tile(s,'Body map','View sites or place a marker',()=>{setActiveGroup(g.gid);showView('body');});
+       if(g.trackSite!==false)tile(s,'Body map','View sites or place a marker',()=>{setActiveGroup(g.gid);showView('body');});
        tile(s,'Records and advanced settings','Sites, rotation, style and reminder rules',()=>showGroupDetails(g.gid));
        return;
      }
@@ -236,7 +260,7 @@
      const last=logs.find(v=>v.gid===g.gid),schedule=reminderSources([g]).map(s=>agendaSummary(s)).filter(Boolean).sort((a,b)=>a.when.localeCompare(b.when))[0];
      const desc=[g.strength,g.quantity?quantityText(g.quantity):'',last?'Last recorded '+at(last.at):'',schedule?at(schedule.when)+' · '+reminderRelative(schedule.when):g.schedule?'Check schedule':'As needed',stock(g)?.text].filter(Boolean);
      const c=tile(list,g.name,desc.join(' · '),()=>{managed=g.gid;paint();});
-     c.append(rows(btn('Record',()=>record(g),'primary'),btn('Details',()=>{managed=g.gid;paint();}),btn('Sites',()=>{setActiveGroup(g.gid);showView('body');})));
+     c.append(rows(btn('Record',()=>record(g),'primary'),btn('Details',()=>{managed=g.gid;paint();}),...(g.trackSite!==false?[btn('Sites',()=>{setActiveGroup(g.gid);showView('body');})]:[])));
    }
    if(!meds().length)list.append(detail('Add a medication, skin observation or other activity.'));
  }
@@ -264,25 +288,14 @@
    if(existing)s.append(detail('Last recorded '+reminderDate(existing.at)));
    const sources=reminderSources([g]).filter(isActivityReminder);
    for(const source of sources){
-     const r=agendaSummary(source);if(!r)continue;
+     const t=collectReminderTimes(source,nowISO(),1,10);
+     const r=t.due.filter(x=>!x.blocked).at(-1)||agendaSummary(source);if(!r)continue;
      tile(s,'Scheduled · '+at(r.when),'Review this occurrence or adjust timing',()=>openSlot({...r,g:source}));
    }
    if(['circuit','tally'].includes(g.type)){tile(s,'Record at a site','Open the body map',()=>{setActiveGroup(g.gid);showView('body');});return;}
    const a=section(sources.length?'Record separately':'New record');
    if(sources.length)a.append(detail('This leaves the scheduled reminder open. Use the scheduled time above to complete it.'));
-   const time=field(a,'Recorded at',toLocalInput(nowISO()).slice(0,16),'datetime-local');
-   const amount=reminderQuantityInput(a,g,null);
-   a.append(btn('Save record',async()=>{
-     const actual=fromLocalInput(time.value),opts=amount();
-     if(!opts||!actual||Date.parse(actual)>Date.now())return toast('Check the time and amount.');
-     if(sources.length&&!await confirmBox('Add a separate record for '+g.name+' and leave scheduled reminders open?','Add separate record'))return;
-     if(groupById(g.gid)!==g)return go('Medications');
-     const commit=beginMapActivity(g);
-     const t=applyActivity({...g,schedule:g.schedule||{}},'actioned',{...opts,activityAt:actual,extraRecord:!!sources.length});
-     if(!t||!commit())return;
-     renderAll();go('Today');
-     if(pendingRecord(t.eid))placePendingRecord(t.eid);
-   },'primary'));
+   a.append(btn(sources.length?'Record separately':'Choose time and amount',()=>RecordSheet.create(null,g,'now',()=>go('Today')),'primary'));
  }
  function editMedication(g=null,use='dose'){
    editing=true;main.scrollTop=0;root.replaceChildren();
@@ -311,8 +324,18 @@
    const notes=field(tracking,'Notes',g?.notes,'textarea');
    const extra=el('details');extra.append(el('summary','Stock and refill reminders'));form.append(extra);
    const stockCount=field(extra,'Count on hand',g?.stock),refill=field(extra,'Show a priority at or below',g?.refillAt);
+   let recount=false;
+   stockCount.oninput=()=>recount=true;
+   if(g?.stock!=null)extra.append(btn('Count stock now',()=>{recount=true;stockCount.focus();stockCount.select();extra.querySelector('.care-note').textContent='Saving starts a new count now, even if the number is unchanged.';}));
    extra.append(detail('Entering a new count starts tracking from now. Missing amounts are flagged for review.'));
+   if(g?.countedFrom)extra.append(detail('Current count · '+reminderDate(g.countedFrom)));
+   if(g?.priorCounts){
+     const past=el('details'),rows=el('p',g.priorCounts);
+     rows.style.whiteSpace='pre-wrap';past.append(el('summary','Previous stock counts'),rows);extra.append(past);
+   }
    if(g?.type==='tally')extra.hidden=true;
+   form.oninput=()=>form.dataset.dirty='1';
+   form.addEventListener('click',e=>{if(e.target.closest('[aria-pressed]')||recount)form.dataset.dirty='1';});
    const submit=btn('Save',null,'primary');submit.type='submit';form.append(rows(submit,btn('Cancel',back)));
    const error=detail('');error.setAttribute('role','alert');form.append(error);
    form.onsubmit=async e=>{
@@ -331,7 +354,15 @@
      if(sc&&!sc.startAt)return fail('Choose a start time.');
      if(sc&&Date.parse(sc.startAt)<Date.now()-86400000&&!await confirmBox('This starts in the past. Previous scheduled times will appear as unanswered until reviewed.','Use this start'))return;
      const prior=g&&JSON.parse(JSON.stringify(g));
+     const reset=recount||g?.stock!==quantityValue(stockCount.value)||prior?.quantity?.unit!==u;
+     let counts=prior?.priorCounts;
+     if(g?.type!=='tally'&&prior?.stock!=null&&(reset||!stockCount.value)){
+       const stamp=prior.countedFrom?reminderDate(prior.countedFrom):'Date unknown';
+       counts=[stamp+' · '+prior.stock+' '+(prior.quantity?.unit||'')+' · Replaced '+reminderDate(nowISO()),counts].filter(Boolean).join('\n');
+       if(counts.length>64000)return fail('Stock count history is full. Export your records before changing the count.');
+     }
      const m=g||newGroup(kind,label,sc);if(!m)return;
+     if(counts)m.priorCounts=counts;
      if(!g&&m.schedule)rememberCalendarZone(m.schedule);
      m.name=label;m.use=action.value;m.strength=strength.value.trim();m.notes=notes.value.trim();
      m.trackSite=['circuit','tally'].includes(m.type)||site.checked;
@@ -340,7 +371,7 @@
        if(u)m.quantity={unit:u,...(val!=null?{value:val}:{}),mode:ask.checked||val==null?'ask':'default',missing:g?.quantity?.missing||'exclude'};
        else delete m.quantity;
        if(stockCount.value){
-         if(m.stock!==quantityValue(stockCount.value)||prior?.quantity?.unit!==u)m.countedFrom=nowISO();
+         if(reset)m.countedFrom=nowISO();
          m.stock=quantityValue(stockCount.value);m.refillAt=quantityValue(refill.value);
        }else{delete m.stock;delete m.refillAt;delete m.countedFrom;}
      }
@@ -348,7 +379,7 @@
        if(g){for(const k of Object.keys(g))delete g[k];Object.assign(g,prior);}else state.groups.pop();
        return fail('Could not save. Review the fields and available storage.');
      }
-     renderAll();go('Medications');
+     delete form.dataset.dirty;renderAll();go('Medications');
      if(!g&&repeat.value==='custom')editGroupSchedule(m.gid);
      else if(!g&&(kind==='circuit'||m.use==='observe')){setActiveGroup(m.gid);showView('body');}
    };
@@ -356,11 +387,15 @@
  function more(){
    const list=section('People and data');
    tile(list,'People and sharing','Profiles, invitations and connected devices',()=>window.carePeople());
-   tile(list,'Backups and recovery','Save a file, restore or keep an online copy',()=>window.carePeople('backup'));
+   if(!who?.child)tile(list,'Backups and recovery','Save a file, restore or keep an online copy',()=>window.carePeople('backup'));
    const prefs=section('This device');
    tile(prefs,'Phone alerts','Permissions and tests for '+person(),()=>openReminders({alerts:true}));
-   tile(prefs,'Settings','Widgets, appearance, accessibility and updates',()=>showView('settings'));
-   tile(prefs,'Classic layout','Use the original Body navigation',()=>layout(true));
+   const swipe=statusButton('Swipe actions',preference('swipes')!=='off');swipe.onchange=()=>V.storage.setItem('swipes',swipe.checked?'on':'off');
+   const response=field(prefs,'Notification completion',preference('replyMode')||'now','select',[['now','Quick reply · record now'],['scheduled','Use scheduled time'],['ask','Review before saving']]);
+   response.onchange=()=>V.storage.setItem('replyMode',response.value);
+   prefs.append(swipe,detail('Swipe right for the main action, left for more. Tap to confirm.'));
+   if(!who?.child)tile(prefs,'Settings','Widgets, appearance, accessibility and updates',()=>showView('settings'));
+   if(!who?.child)tile(prefs,'Classic layout','Use the original Body navigation',()=>layout(true));
  }
  window.refreshCare=()=>{if(!editing&&!root.hidden)paint();};
  window.careBack=()=>{
@@ -371,6 +406,32 @@
  addEventListener('jabbity:view',e=>{const v=e.detail.to;if(v!=='care'){editing=false;highlight(({reminders:'Schedule',history:'History',reports:'History',settings:'More'})[v]);}});
  addEventListener('jabbity:exchange',()=>{if(!appLocked)highlight(root.hidden?'':page);});
  addEventListener('jabbity:unlocked',()=>go('Today'));
+ // A horizontal gesture exposes controls. Releasing never commits a change.
+ let drag=null,revealed=null;
+ const dismiss=()=>{revealed?.remove();revealed=null;};
+ document.addEventListener('pointerdown',ev=>{
+   if(!revealed?.contains(ev.target))dismiss();
+   const item=ev.target.closest('.care-card,.agenda-slot');
+   drag=item&&ev.isPrimary&&ev.clientX>20&&ev.clientX<innerWidth-20&&preference('swipes')!=='off'&&!ev.target.closest('.agenda-controls')?
+     {item,x:ev.clientX,y:ev.clientY}:null;
+ });
+ document.addEventListener('pointercancel',()=>drag=null);
+ document.addEventListener('pointerup',ev=>{
+   if(!drag)return;
+   const {item,x,y}=drag;drag=null;
+   const dx=ev.clientX-x;
+   if(Math.abs(dx)<48||Math.abs(dx)<Math.abs(ev.clientY-y)*1.8)return;
+   const open=item.querySelector('.care-link,.manage-reminder');
+   if(!open)return;
+   const btns=[...item.querySelectorAll(':scope > .care-row > button')];
+   const links=dx>0?btns.slice(0,1):btns.slice(1);
+   if(!links.length)links.push(open);
+   const area=rows(...links.map(target=>btn(target===open?(item.classList.contains('place')?'Record site':item.classList.contains('agenda-slot')?'Manage reminder':page==='History'?'Edit record':'Open details'):target.textContent,()=>{dismiss();target.click();})));
+   if(dx<0&&!links.includes(open))area.append(btn('More',()=>{dismiss();open.click();}));
+   area.classList.add('swipe-actions');item.append(area);revealed=area;
+   const stop=e=>{if(e.isTrusted&&item.contains(e.target)&&!area.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}};
+   document.addEventListener('click',stop,true);setTimeout(()=>document.removeEventListener('click',stop,true),300);
+ });
  const tick=()=>{if(!document.hidden&&!appLocked&&(!root.contains(document.activeElement)||document.activeElement.tagName==='BUTTON')&&!editing&&!root.hidden&&page==='Today')paint();};
  document.addEventListener('visibilitychange',tick);setInterval(tick,30000);
  if(views.reminders.hidden&&!appLocked)go('Today');

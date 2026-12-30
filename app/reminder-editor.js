@@ -55,12 +55,12 @@ function reminderEditor(source, filter, close) {
     <section class="agenda-section">
       <h4>Group and action</h4>
       <label>Group<select id="reminder-group"></select></label>
-      <label>Link to<select id="reminder-target"><option value="group">Whole group</option>
+      <label>Link to<select id="reminder-target"><option value="group">Whole medication</option>
         <option value="marker">Marker</option><option value="record">Record</option></select></label>
       <label id="reminder-link-label"><span></span><select id="reminder-link"></select></label>
       <label>Reminder name<input id="reminder-title" type="text" placeholder="Follow up" autocomplete="off"></label>
       <label>On completion<select id="reminder-purpose">
-        <option value="activity">Log the next activity</option><option value="review">Review only</option>
+        <option value="activity">Record the next activity</option><option value="review">Review only</option>
       </select></label>
       <p class="agenda-note" id="reminder-effect"></p>
       <div id="reminder-tally" class="agenda-fields">
@@ -234,7 +234,7 @@ function reminderEditor(source, filter, close) {
     amount.parentElement.hidden=amount.disabled=!tally || amountMode.value!=='fixed';
     find('effect').textContent=!activity?'Complete closes this reminder without logging another activity.':({
       series:'Complete creates one record. Place its marker now or later in For review.',
-      circuit:'Complete records the next site. Skip advances without logging a use.',
+      circuit:'Complete records the next site. Skip advances without recording a use.',
       countdown:'Complete uses one remaining step, even if you place its marker later. Skip keeps the count.',
       tally:'Completion logs one amount at the chosen marker. Skip leaves totals unchanged.'
     })[g.type];
@@ -304,13 +304,13 @@ function reminderEditor(source, filter, close) {
       const times=[...find('preview').children].map(li=>li.textContent).join(' · ');
       const warning=changed() ? find('impact').textContent : 'Current times and earlier responses stay in place.';
       const targetChange=purpose.value==='activity' && g.type==='tally'?
-        ' Count at '+marker.selectedOptions[0].textContent+'. '+(sc.amountMode==='fixed'?'Log '+sc.amount+' '+sc.unit+'.':sc.amountMode==='ask'?'Ask for the amount.':'Use the marker amount.') : '';
+        ' Count at '+marker.selectedOptions[0].textContent+'. '+(sc.amountMode==='fixed'?'Record '+sc.amount+' '+sc.unit+'.':sc.amountMode==='ask'?'Ask for the amount.':'Use the marker amount.') : '';
       const effect=purpose.value==='activity'?'Completing a reminder will log activity.':'Completions will only acknowledge reminders.';
       if (!await confirmBox('Save changes to '+(primary?g.name:source.name)+'? '+warning+' '+effect+targetChange+(times?' Next times include '+times+'.':''),'Save changes')) return;
     }
     if (owner()!==g || source && (primary?g:liveReminder(source))?.schedule!==old) return invalid('The schedule changed. Reopen it to edit.');
     if (primary) {
-      if (commitReminder(g,'schedule',sc,'Group schedule saved')) close({gid:g.gid,mode:'schedules'});
+      if (commitReminder(g,'schedule',sc,'Medication schedule saved')) close({gid:g.gid,mode:'schedules'});
       return;
     }
     const mid=mark?.id || (event && event.mid!==NO_MARKER_ID ? event.mid : null);

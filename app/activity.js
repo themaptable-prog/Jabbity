@@ -159,6 +159,12 @@ function applyActivity(source, kind, options = {}) {
       t.eid = ev.eid;
     }
   }
+  if (completed && t.eid) {
+    const v=state.events.find(e=>e.eid===t.eid);
+    if (options.holdClock) v.holdClock=true;
+    if (options.note) v.note=options.note.slice(0,1500);
+    if (options.recordedBy || Vault.who?.name) v.recordedBy=String(options.recordedBy || Vault.who.name).slice(0,128);
+  }
   if (g.type === 'circuit' && !options.extraRecord) advanceSet(g, marker.id, !completed, actual);
   return t;
 }
@@ -270,7 +276,7 @@ function offerMapPlacement(g,pt) {
       (v.quantity || g.quantity?' · '+quantityText(v.quantity):'')+
       (records.length>1 && due.has(v.eid)?' · Due '+fmtShort(due.get(v.eid)):'')
   }));
-  if (!countdownDone(g)) choices.push({gid:null,label:'Log a new activity here'});
+  if (!countdownDone(g)) choices.push({gid:null,label:'Record a new activity here'});
   const originalSide=side;
   openChooser('What belongs at this spot in '+g.name+'?',choices,eid=>{
     if (groupById(g.gid)!==g || state.settings.activeGid!==g.gid || side!==originalSide) return;

@@ -13,7 +13,21 @@ const Exchange=(()=>{
       const r=await fetch(hosts[cfg.environment]+'/v1/'+path,{method:'POST',body:JSON.stringify(data),
         signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
         headers:{'Authorization':'Bearer '+cfg.pilot,'Content-Type':'application/json'}});
-      if(!r.ok)throw Error('Relay returned '+r.status+'. Check pilot access and the environment.');
+      if(!r.ok){
+        if(path==='email/start'){
+          const problem=await r.json().catch(()=>({})),reasons={
+            address:'Check the email address.',mail_disabled:'Email is not configured on this service. Ask the owner to enable verification.',
+            sender_rejected:'The email service declined the message. Check the sender and sending permission.',
+            sender_busy:'The email provider is busy. Please try later.',
+            sender_timeout:'The provider did not confirm the send. Check your inbox before retrying.',
+            wait:'Request limit reached. Wait before asking again.'
+          };
+          const err=Error(reasons[problem.reason]||({429:reasons.wait,403:'This app origin is not enabled for verification.',404:'The service needs the verification update.'})[r.status]||'Email verification is unavailable. Check the service setup.');
+          err.retryAfter=Number(problem.retryAfter)||0;throw err;
+        }
+        if(path==='invite/redeem')throw Error('The code is expired, used or invalid. Request a new code.');
+        throw Error('Relay returned '+r.status+'. Check pilot access and the environment.');
+      }
       return await r.json();
     }finally{clearTimeout(timer);}
   }
@@ -60,6 +74,13 @@ const Exchange=(()=>{
   const scope=(g,at)=>(!g.start||at>=g.start)&&(!g.end||at<g.end);
   const occurrence=(s,a)=>JSON.stringify([s.gid,s.rid||null,s.sid||s.schedule?.sid||null,a]);
   const slot=(grant,key)=>fingerprint(grant.id+key);
+  // Bound each side separately so an unresolved earlier time cannot starve the next alert.
+  function sharedTimes(source,grant){
+    const time=now(),base=grant.start&&grant.start>time?new Date(Date.parse(grant.start)-1).toISOString():time;
+    const times=collectReminderTimes(source,base,16,32);
+    const allowed=t=>!t.blocked&&scope(grant,t.at)&&scope(grant,t.when);
+    return [...times.due.filter(allowed).slice(-6),...times.upcoming.filter(allowed).slice(0,6)];
+  }
   function project(grant){
     const group=groupById(grant.gid);
     if(!group||grant.revoked)return {closed:true};
@@ -77,10 +98,7 @@ const Exchange=(()=>{
       view.turns=[];
       for(const source of reminderSources([group])){
         if(!isActivityReminder(source)||scheduleStopped(source))continue;
-        const times=collectReminderTimes(source,now(),8,8);
-        const row=[...times.due,...times.upcoming].filter(t=>!t.blocked&&scope(grant,t.at)&&scope(grant,t.when))
-          .sort((a,b)=>Date.parse(a.when)-Date.parse(b.when))[0];
-        if(!row)continue;
+        for(const row of sharedTimes(source,grant)){
         const key=occurrence(source,row.at),target=activityTarget(source,row.at);
         const q=quantityOf(group,target.mid&&byId(target.mid));
         const amount=group.type==='tally'?target.amount===null?null:target.amount+' '+target.unit:q?quantityText(q):null;
@@ -90,6 +108,7 @@ const Exchange=(()=>{
         const choice=!needsInput && missedMedication({...row,g:source});
         const onTime=choice && choice.action==='Taken' && scope(grant,choice.at) ? choice.at : null;
         view.turns.push({token,stamp,when:row.when,amount,needsInput,delay,...(onTime?{onTime}:{})});
+        }
       }
       view.decisions=db.review.filter(r=>r.person===who.id&&r.gid===group.gid&&scope(grant,r.at)).map(r=>({token:slot(grant,r.address),status:r.status}));
     }
@@ -140,7 +159,10 @@ const Exchange=(()=>{
     const seen=db.seen.find(s=>s.key===x.key&&s.from===x.from);
     let ok=seen?.ok??true;
     if(!seen){
-      if(b.kind==='view'&&valid(b.grant)&&Number.isSafeInteger(b.rev)&&b.rev>0){
+      if(b.kind==='outcome'&&valid(b.ref,24)&&['Applied','Needs review','Already answered'].includes(b.result)){
+        const report=db.reports.find(r=>r.key===b.ref&&r.sentTo===x.from);
+        if(report){report.result=b.result;const delivery=db.out.find(o=>o.key===b.ref&&o.to===x.from);if(delivery)delivery.result=b.result;}
+      }else if(b.kind==='view'&&valid(b.grant)&&Number.isSafeInteger(b.rev)&&b.rev>0){
         let row=db.inbox.find(i=>i.grant===b.grant&&i.from===x.from);
         const view=b.view;
         if(!view||(!view.closed&&(typeof view.name!=='string'||!Array.isArray(view.records)||
@@ -179,23 +201,26 @@ const Exchange=(()=>{
         reject('Time, amount or turn changed. Check the original record.');continue;
       }
       const source=reminderSources().filter(s=>s.gid===g.gid).find(src=>{
-        const t=reminderInstances(src,now(),8);return [...t.due,...t.upcoming].some(row=>slot(g,occurrence(src,row.at))===r.token);
+        return sharedTimes(src,g).some(row=>slot(g,occurrence(src,row.at))===r.token);
       });
       if(!source){reject('No matching source');continue;}
       const times=reminderInstances(source,now(),8);
-      const row=[...times.due,...times.upcoming].find(row=>slot(g,occurrence(source,row.at))===r.token);
+      const row=sharedTimes(source,g).find(row=>slot(g,occurrence(source,row.at))===r.token);
       const action=r.action==='skip'?'ignored':r.action==='snooze'?'snoozed':'actioned';
       if(action==='snoozed'&&!turn.delay){reject('A custom delay is required.');continue;}
       const to=action==='snoozed'?new Date(Date.parse(r.at)+turn.delay*60000).toISOString():null;
       if(to&&times.upcoming.some(t=>t.at!==row.at&&t.when<=to)){reject('Another turn comes first.');continue;}
       if(to&&Date.parse(to)<=Date.now()){reject('Snooze has elapsed');continue;}
       const address=occurrence(source,row.at);
-      const okay=answerReminder(source,row.at,action,to,{when:row.when,activityAt:r.at});
+      const okay=answerReminder(source,row.at,action,to,{when:row.when,activityAt:r.at,recordedBy:peer(r.from)?.label||'Shared device'});
       commit(()=>{
         r.processed=now();r.address=address;
         if(okay)r.applied=state.responses.at(-1).id;
         else r.issue='Could not apply. Check the record.';
       });
+    }
+    for(const report of db.reports.filter(r=>r.from!==me&&r.person===who.id&&r.processed&&!r.receipt&&peer(r.from)?.verified)){
+      commit(()=>{report.receipt=queue(peer(report.from),{kind:'outcome',ref:report.key,result:report.applied?'Applied':report.issue==='Already answered'?'Already answered':'Needs review'});});
     }
     const updates=[];
     for(const a of state.responses.filter(a=>a.kind==='actioned')){

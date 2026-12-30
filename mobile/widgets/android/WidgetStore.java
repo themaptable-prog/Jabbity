@@ -234,7 +234,7 @@ final class WidgetStore {
             row.setOnClickPendingIntent(R.id.widget_row,open(c,id,item.optString("route","agenda")));
             view.addView(R.id.widget_rows,row);
         }
-        text(view,R.id.widget_footer,enabled?"Updated "+date(data.optLong("updated"))+(filtered.size()>count?" · More in app":""):"Open Jabbity",p.muted);
+        text(view,R.id.widget_footer,enabled?(System.currentTimeMillis()-data.optLong("updated")>=1800000L?"Refresh in app · ":"Updated ")+date(data.optLong("updated"))+(filtered.size()>count?" · More in app":""):"Open Jabbity",p.muted);
         m.updateAppWidget(id,view);
     }
     static Bitmap decode(String encoded) {
@@ -282,7 +282,7 @@ final class WidgetStore {
         v.setViewVisibility(R.id.widget_body_image,image==null?View.INVISIBLE:View.VISIBLE);
         v.setViewVisibility(R.id.widget_body_empty,image==null?View.VISIBLE:View.GONE);
         text(v,R.id.widget_body_empty,data.optBoolean("enabled")?"Open Jabbity to refresh the body map":"Enable widgets in Jabbity",colors.muted);
-        text(v,R.id.widget_body_status,image==null?"Open Jabbity":"Updated "+date(data.optLong("updated")),colors.muted);
+        text(v,R.id.widget_body_status,image==null?"Open Jabbity":(System.currentTimeMillis()-data.optLong("updated")>=1800000L?"Refresh in app · ":"Updated ")+date(data.optLong("updated")),colors.muted);
         v.setOnClickPendingIntent(R.id.widget_body_image,open(c,id,back?"body:back":"body"));
         v.setOnClickPendingIntent(R.id.widget_body_empty,open(c,id,back?"body:back":"body"));
         m.updateAppWidget(id,v);

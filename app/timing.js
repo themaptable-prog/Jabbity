@@ -248,5 +248,5 @@ const recordTiming=(()=>{
     const choice={extra:'Extra record',complete:'Completed · times kept',shift:'Extra record · interval restarted',both:'Completed · interval restarted'};
     return choice[v.timing]+' · Due '+reminderDisplayTime(v.timingFor);
   }
-  return {draft,map,agenda,settings,apply,cancel,label,open:()=>!!active};
+  return {draft,shiftIssue,map,agenda,settings,apply,cancel,label,open:()=>!!active};
 })();

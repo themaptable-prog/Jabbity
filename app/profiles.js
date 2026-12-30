@@ -26,9 +26,13 @@ const Profiles=(()=>{
    if(!db?.online)return '';
    const i=Exchange.info();
    if(i.lastError||db.out.some(r=>r.status==='Failed'&&r.text))return 'Retry sync';
+   if(db.reports.some(r=>r.from!==Exchange.me&&(!r.processed||r.issue&&r.issue!=='Already answered'&&!r.reviewed))||db.review.some(r=>['Possible multiple doses','Still uncertain'].includes(r.status)))return 'Needs review';
    if(i.running)return 'Syncing';
+   if(db.out.some(r=>r.kind==='answer'&&r.status==='Received'&&!r.result))return 'Awaiting confirmation';
+   if(db.out.some(r=>r.status==='Rejected'||r.result==='Needs review'))return 'Check delivery';
    if(db.out.some(r=>r.text&&r.kind!=='ack'))return 'Pending';
    if(!navigator.onLine||!i.lastSync||Date.now()-Date.parse(i.lastSync)>180000)return 'Check sync';
+   if(db.grants.some(g=>!g.revoked&&g.respond&&(!Exchange.peer(g.to)?.last||Date.now()-Date.parse(Exchange.peer(g.to).last)>180000)))return 'Device unconfirmed';
    return 'Synced';
  }
  return {read,watching,alerts,status};

@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.3
+# Jabbity v2026.12.30.4
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
@@ -8,7 +8,7 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 
 ## Historical Preview 4 instructions
 
-The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.30.3 build the signed Android release from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
+The following steps apply to the earlier v2026.12.21.2 local preview APK only. For v2026.12.30.4 build the signed Android release from this source using GitHub Actions. If a new preview cannot update an installed copy using the same signing certificate, transfer the log using a private backup instead of uninstalling the original.
 
 **Back up in the installed app before opening the new APK.** Choose **Settings → Data → Back up to a file**, save the JSON privately outside Jabbity and confirm you can find it. Note your marker and record counts, pending locations and next reminder. Keep that file until you have checked the updated log.
 
@@ -77,7 +77,7 @@ On **Body**, tap the active group below the controls to open **Groups**. Each ro
 | **Show** | Toggles visibility on Body and Ladder for this session. **All on**, **All off** and **Active only** change the view without deleting records. |
 | **Use** | Selects that group for recording and shows it. The active group is labelled **Active**. If it is hidden, show it or choose another before placing a marker. |
 
-In **Settings → Groups**, open a group and enter **Group notes**. The multiline field saves automatically and belongs to the whole group. If saving fails, keep a copy of the text, check storage and choose **Retry save**. Group notes are included in JSON backups. Merging groups keeps both sets of notes.
+In **Settings → Medications**, open a group and enter **Group notes**. The multiline field saves automatically and belongs to the whole group. If saving fails, keep a copy of the text, check storage and choose **Retry save**. Group notes are included in JSON backups. Merging groups keeps both sets of notes.
 
 **Markers**, **Events** and **Reminders** each show three rows initially. Choose **Show all** to expand a list to ten visible rows, scroll for older or later items, then choose **Show 3** to collapse it. The most recent markers and events come first. Tap a marker for its details or an event for that record. **Place marker** opens placement for an existing completion. Each reminder schedule appears once with its pending time or status. Tap a time to manage that occurrence, or a paused or ended reminder to edit its schedule.
 
@@ -85,7 +85,7 @@ In **Settings → Groups**, open a group and enter **Group notes**. The multilin
 
 **Series, Circuit and Countdown** can record a site and an amount. Tally uses its existing counting controls.
 
-1. Turn on **With units (except Tally)** before selecting a new group type. For an existing group, go to **Settings → Groups**, select it and choose **Record defaults → Set up units and amount**.
+1. Turn on **With units (except Tally)** before selecting a new group type. For an existing group, go to **Settings → Medications**, select it and choose **Record defaults → Set up units and amount**.
 2. Enter a unit and optionally a usual amount. **Ask each time** lets you accept a suggestion, change it for one record or choose **Record without amount**. **Use default** requires a usual amount. To override the group suggestion for one site, hold its marker and choose **Details → Set marker default**. A site default applies when its unit matches the group.
 3. To correct one record, use **Edit amount** after logging or select the individual amount in **History**. You can add an amount even with group units off. A reminder completion awaiting a location keeps its amount when you later place the marker. Changes to defaults leave earlier amounts intact.
 
@@ -93,7 +93,7 @@ In **Settings → Groups**, open a group and enter **Group notes**. The multilin
 
 1. In **Settings → Styles**, open the group’s marker style. Under **Rules and order**, select the rule for the markers you want to change. Changes apply everywhere that rule is used.
 2. Under **Marker text → Last amount and unit**, choose **On the marker**, **Above the marker**, **Below the marker** or **Not shown**. The initial setting is **Not shown**. The centre is available on shapes. If both the number and amount use the centre, the number moves above. Symbols and pictures keep their centre, with any previously centred amount shown below.
-3. Check the preview and the map. The label uses the latest event at that marker, in its recorded unit. A dash means that event has no recorded amount. Zero stays visible. For Tally this label is separate from the next tap amount and the running total. To suppress amount labels for just one group, choose **Settings → Groups → Appearance → Hide last amount**.
+3. Check the preview and the map. The label uses the latest event at that marker, in its recorded unit. A dash means that event has no recorded amount. Zero stays visible. For Tally this label is separate from the next tap amount and the running total. To suppress amount labels for just one group, choose **Settings → Medications → Appearance → Hide last amount**.
 
 ### Read reports
 
@@ -130,7 +130,7 @@ A schedule sets the timing and action. A reminder is one time on that schedule.
 
 ### Add a schedule
 
-- For a main activity schedule, open **Settings → Groups**, select the group and choose **Add schedule** or **Edit schedule**. The same editor opens from **Reminders → Schedules** when you select a group. **Fixed start** keeps a regular pattern. **Last completion** counts an interval from the last matching record or the starting time. Check the preview before saving.
+- For a main activity schedule, open **Settings → Medications**, select the group and choose **Add schedule** or **Edit schedule**. The same editor opens from **Reminders → Schedules** when you select a group. **Fixed start** keeps a regular pattern. **Last completion** counts an interval from the last matching record or the starting time. Check the preview before saving.
 - For a separate reminder, choose **+ Reminder** or the bell beside a marker or record. A bell with existing reminders opens their list. Choose a group and link, then **Review only** or **Log the next activity**. Reviewing an existing record closes the reminder without adding another record. Choose **Once** or a repeating interval and optional end.
 - For calendar-based schedules, check the calendar zone on the schedule card. Times appear in the device’s current zone. Review the next few times around daylight saving changes, especially if you chose elapsed 24-hour days.
 
@@ -170,7 +170,7 @@ For a Circuit or Countdown, respond to the outstanding turn before later ones. I
 
 ### Snooze and skip defaults
 
-Open **Reminders → Schedules → App defaults**. Select a group for **Group defaults**, also available under **Settings → Groups → Snooze and skips**. The app starts with a 10-minute delay. A group can override it and an individual schedule can override the group. Choose **Use app default** or **Use group default** to inherit again.
+Open **Reminders → Schedules → App defaults**. Select a group for **Group defaults**, also available under **Settings → Medications → Snooze and skips**. The app starts with a 10-minute delay. A group can override it and an individual schedule can override the group. Choose **Use app default** or **Use group default** to inherit again.
 
 **Gradual** delays the first snooze by 10 minutes, the second by 30 and the third by 60. A new occurrence starts at the first delay. **Custom sequence** lets you add and reorder delays in minutes, then repeat the last delay, restart or ask each time. Check the displayed snooze time and any overlap warning. Both scheduled times remain available if they overlap.
 
@@ -180,12 +180,12 @@ Linked reminders follow a moved marker or record. If the group type changes, act
 
 ## Put the source into GitHub
 
-This archive updates the signed Android release to v2026.12.30.3. It keeps the same Android-only workflow and signing configuration. Include the hidden .github folder.
+This archive updates the signed Android release to v2026.12.30.4. It keeps the same Android-only workflow and signing configuration. Include the hidden .github folder.
 
 1. In GitHub Desktop, select the repository, switch to main, fetch and pull. For a fresh clone, use **File → Clone repository → URL** with `https://github.com/themaptable-prog/Jabbity.git`. Preserve any uncommitted work.
 2. Open the clone in Explorer or Finder. Extract the new source archive elsewhere.
 3. Copy the contents of the extracted folder containing `index.html` into the clone’s root. Overwrite the corresponding files. Keep the clone’s own .git folder and exclude APKs, backups and signing material.
-4. Verify that `.github/workflows/mobile.yml` starts with `name: Jabbity Android release` and that `package.json` specifies Jabbity release version `2026.12.30.3`. Commit all the changed files and push to main. Do not create a tag or GitHub release separately.
+4. Verify that `.github/workflows/mobile.yml` starts with `name: Jabbity Android release` and that `package.json` specifies Jabbity release version `2026.12.30.4`. Commit all the changed files and push to main. Do not create a tag or GitHub release separately.
 
 ### Run the Android release
 
@@ -216,12 +216,12 @@ Review workflow and signing changes before running **Jabbity Android release** o
 
 1. Ensure the tested changes and signing workflow are on the default branch. For a subsequent update, advance the release version first as described below.
 2. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml. Choose **Run workflow**, select main and start the run. There are no preview or publish inputs.
-3. Wait for both checks/signing and publication to succeed. At https://github.com/themaptable-prog/Jabbity/releases confirm the tag `v2026.12.30.3`, the APK `Jabbity-Release-v2026.12.30.3.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. The workflow creates the tag itself.
+3. Wait for both checks/signing and publication to succeed. At https://github.com/themaptable-prog/Jabbity/releases confirm the tag `v2026.12.30.4`, the APK `Jabbity-Release-v2026.12.30.4.apk` and `SHA256SUMS.txt`. The checker requires a public repository and the expected APK filename. The workflow creates the tag itself.
 4. Check from Preview 4 or an earlier signed build that includes the updater. If publishing fails, review the job log. The publish job needs permission to write repository contents. It refuses existing tags and older or repeated release numbers. Keep published tags intact and advance the version for a correction.
 
 ### Prepare the next dated release
 
-Keep **v2026.12.30.3** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 30 December 2026 becomes **v2026.12.30.3**. The first release on 31 December becomes **v2026.12.31.1**.
+Keep **v2026.12.30.4** for this source. For the next release, run `npm ci`, then `npm run release:next` once. The command uses the Sydney calendar date. The next release on 30 December 2026 becomes **v2026.12.30.5**. The first release on 31 December becomes **v2026.12.31.1**.
 
 Commit the updated `package.json`, `package-lock.json`, `app/base.js` and `sw.js` with the source changes. Run `npm run build` again after any further front-end edits. Use `node tools/release.mjs` to display the version without advancing it. Apple’s marketing version and npm use three numbers, currently `2026.1223.5`. GitHub uses its [workflow run number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) for the native build number. Start a fresh run to increase it. Re-running the same run keeps its number. Check that both the dated version and native build number exceed those of the installed signed release.
 

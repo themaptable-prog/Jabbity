@@ -80,12 +80,13 @@
     if (!group) return '';
     const record=recordOf(g);
     const marker=g.mid && byId(g.mid);
-    return [g.rid || g.mid || g.eid ? group.name : 'Group schedule',
+    return [g.rid || g.mid || g.eid ? group.name : 'Medication schedule',
       g.eid ? record ? 'Record · '+reminderRecordName(record) : 'Removed record'
         : g.mid ? marker ? 'Marker · '+markerName(marker) : 'Removed marker' : '',
       window.reminderMuted?.(g.gid)?'Phone muted':''].filter(Boolean).join(' · ');
   }
   function visit(g) {
+    if(!classicLayout&&g.eid&&state.events.some(v=>v.eid===g.eid))return RecordSheet.edit(g.eid);
     if (!window.visitReminderSource(g)) toast('This item is no longer available.');
   }
   function sourceButton(g) {
@@ -165,7 +166,7 @@
     if (g.rid) box.append(el('strong','agenda-title',asTitle(g)));
     if (g.mid || g.eid) box.append(sourceButton(g));
     if (row.at!==row.when) box.append(note((kindName[row.kind] || 'Changed')+' · Originally '+reminderDate(row.at)));
-    if (window.reminderMuted?.(g.gid)) box.append(note('Phone alerts muted for this group.'));
+    if (window.reminderMuted?.(g.gid)) box.append(note('Phone alerts muted for this medication.'));
     if (window.resendReminder && Date.parse(row.when)<=Date.now()) {
       const resend=button('Resend notification',async()=>{
         resend.disabled=true;
@@ -201,15 +202,16 @@
       box.append(note('An earlier turn is unresolved. Respond to it before completing or skipping this time.'),
         button('Review current turn',()=>openReminders({gid:g.gid,mode:Date.parse(row.blockedWhen)>Date.now()?'upcoming':'due',when:Date.parse(row.blockedWhen),sourceId:row.blockedRid||'primary',manageAt:row.blockedBy})));
     } else {
+      const sheet=!classicLayout&&activity&&!replacement;
       let label='Complete review';
       let effect='This closes the reminder without adding a record.';
       const logged=activity && owner.type==='tally';
       if (activity) {
-        label=({series:'Complete',countdown:'Complete step '+target.step,circuit:'Complete site '+(target.pos||''),tally:'Log amount'})[owner.type];
-        effect=({series:'Complete logs the time now. Place the marker now or later in For review.',
-          circuit:'Complete records this site. Skip advances to the next site without logging a use.',
+        label=({series:'Complete',countdown:'Complete step '+target.step,circuit:'Complete site '+(target.pos||''),tally:'Record amount'})[owner.type];
+        effect=({series:'Complete records the time now. Place the marker now or later in For review.',
+          circuit:'Complete records this site. Skip advances to the next site without recording a use.',
           countdown:'Complete uses one step. Skip keeps the remaining count.',
-          tally:'Log one amount. Skip adds nothing to the total.'})[owner.type];
+          tally:'Record one amount. Skip adds nothing to the total.'})[owner.type];
       }
       if(activity&&owner.use&&owner.type!=='tally')label=({dose:'Take dose',apply:'Applied',observe:'Record',task:'Complete'})[owner.use];
       if(activity&&owner.type==='series'&&owner.trackSite===false)effect='Records the time without a site. You can change the amount for this record.';
@@ -218,6 +220,7 @@
         label='Record now';
         effect=choice.label+' records '+reminderDate(choice.at)+'. Record now uses the current time.';
       }
+      if(sheet){effect='Choose when this happened and review the amount before saving.';label=RecordSheet.label(owner);}
       box.append(note(effect));
       let amount;
       const problem=reminderProblems(g);
@@ -232,15 +235,16 @@
         }
         return one(kind,null,options,place);
       };
-      if (logged) {
+      if (logged&&!sheet) {
         amount=el('input','reply-amount');
         amount.type='number'; amount.inputMode='numeric';amount.min='1';amount.max=String(Jab.limits.TALLY_MAX);
         amount.value=replacement?'':target.amount || '';
-        if (amount.value) label='Log '+target.amount+' '+target.unit;
+        if (amount.value) label='Record '+target.amount+' '+target.unit;
         box.append(reminderField('Amount in '+target.unit+' for this time',amount));
       }
-      const readQuantity=activity && !logged && reminderQuantityInput(box,owner,target.mid && byId(target.mid));
+      const readQuantity=!sheet && activity && !logged && reminderQuantityInput(box,owner,target.mid && byId(target.mid));
       const complete=async(place=false,onTime=false)=>{
+        if(sheet)return RecordSheet.create({...row,g},owner,onTime?'scheduled':'now',refresh,place);
         if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Enter an amount from 1 to '+amount.max);return;}
         const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
         if (!options) return;
@@ -260,7 +264,7 @@
       }
       const done=button(label,()=>complete(),choice?'mark-done':'primary mark-done');
       done.disabled=!!problem;
-      if (amount && !choice) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Log '+amount.value+' '+target.unit:'Log amount';};
+      if (amount && !choice) amount.oninput=()=>{amount.dataset.editing='true';done.textContent=amount.value?'Record '+amount.value+' '+target.unit:'Record amount';};
       const skip=button(activity && owner.type==='circuit'?'Skip site '+(target.pos||''):'Skip',()=>respond('ignored'),'mark-ignored');
       skip.disabled=!!problem && owner.type==='circuit';
       direct.append(done,skip);
@@ -269,7 +273,7 @@
         place.disabled=!!problem;
         direct.append(place);
       }
-      if (activity && !problem && !replacement) {
+      if (!sheet && activity && !problem && !replacement) {
         direct.append(button('Record with timing options',()=>{
           if (amount && (!amount.value || !amount.validity.valid)) {amount.focus();toast('Check the amount.');return;}
           const options=amount?{amount:amount.valueAsNumber,unit:target.unit}:readQuantity?readQuantity():{};
@@ -303,8 +307,8 @@
     const input=el('input','move-time');
     input.type='datetime-local';input.required=true;
     input.value=toLocalInput(new Date(Math.max(Date.now(),Date.parse(row.when))+3600000).toISOString()).slice(0,16);
-    input.setAttribute('aria-label','New date and time');
-    const submit=el('button','btn','Move time');submit.type='submit';form.append(input,submit);
+    input.setAttribute('aria-label','New reminder date and time');
+    const submit=el('button','btn','Move reminder');submit.type='submit';form.append(input,submit);
     form.onsubmit=async e=>{
       e.preventDefault();
       const to=reminderInputTime(input.value);
@@ -313,7 +317,10 @@
           (single?'':' The series keeps its usual times.'),'Move reminder')) return;
       one('moved',to);
     };
-    box.append(el('h4',null,'Choose a different time'),form);
+    const reschedule=el('details','agenda-custom');
+    reschedule.append(el('summary','','Reschedule this reminder'),note('Choose a future alert time. No dose or activity is recorded. The rest of the schedule stays unchanged.'),form);
+    if(classicLayout)reschedule.open=true;
+    box.append(reschedule);
     if (single) box.append(button('Delete reminder',()=>deleteReminderSeries(g),'remove-reminder'));
     else box.append(button('Delete this one',()=>removeOne(g,row),'remove-reminder'));
     const other=el('div','agenda-other');
@@ -381,7 +388,7 @@
     if (isMissed(row,now)) card.classList.add('slot-missed');
     const names=el('div','slot-names');
     const group=button(owner.name,()=>visit({gid:g.gid}),'slot-group');
-    group.setAttribute('aria-label','Open group · '+owner.name);
+    group.setAttribute('aria-label','Open medication · '+owner.name);
     names.append(group);
     if (label) {
       const markerLink=button(label,()=>visit({gid:g.gid,mid:marker.id,eid:linkedRecord?.mid===marker.id?linkedRecord.eid:null}),'slot-marker visit-source');
@@ -423,8 +430,9 @@
       if (r.kind==='actioned' && r.eid) {
         const ev=state.events.find(e=>e.eid===r.eid);
         if (ev) {
+          if(!classicLayout)actions.append(button('Edit record',()=>RecordSheet.edit(ev.eid)));
           info.append(note('Record · '+reminderDate(ev.at)));
-          if (Date.parse(r.changedAt)-Date.parse(ev.at)>=60000) info.append(note('Logged · '+reminderDate(r.changedAt)));
+          if (Date.parse(r.changedAt)-Date.parse(ev.at)>=60000) info.append(note('Saved · '+reminderDate(r.changedAt)));
           if (ev.timing) info.append(note(recordTiming.label(ev)));
           if (ev.placedAt) info.append(note('Placed · '+reminderDate(ev.placedAt)));
           if (ev.pendingLocation) actions.append(button('Place marker',()=>placePendingRecord(ev.eid),'place-pending'));

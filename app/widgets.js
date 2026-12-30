@@ -138,10 +138,11 @@
       if (orderedReminder(source) && !turns.has(source.gid)) turns.set(source.gid,activeReminderStep(source,now));
       const slot=reminderTiming(source,now,turns.get(source.gid)).actionable;
       if (!slot || slot.blocked) continue;
+      const missed=source.schedule?.anchor!=='rolling'&&collectReminderTimes(source,now,0,32).due.some(t=>!t.blocked&&t.expiry<Date.parse(now));
       const owner=reminderOwner(source);
       const marker=markerReminderTarget(source,slot);
-      rows.push({when:Date.parse(slot.when),title:owner.name,gid:owner.gid,
-        label:[source.rid && source.name!==owner.name?source.name:'',marker?markerName(marker):reminderProblems(source)?'Review schedule':''].filter(Boolean).join(' · '),
+      rows.push({when:Date.parse(slot.when),title:(Vault.db?.people.length>1?Vault.who.name+' · ':'')+owner.name,gid:owner.gid,
+        label:[missed?'Missed · Review in app':'',source.rid && source.name!==owner.name?source.name:'',marker?markerName(marker):reminderProblems(source)?'Review schedule':''].filter(Boolean).join(' · '),
         route:JSON.stringify([phoneOccurrenceKey(source,slot),slot.when])});
     }
     rows.sort((a,b)=>a.when-b.when || a.title.localeCompare(b.title));

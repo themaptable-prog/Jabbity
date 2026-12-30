@@ -61,7 +61,10 @@ if(op==='config'){
     if(status===200)assert.equal(r.headers.get('access-control-allow-origin'),origin);
     return r.json();
   }
-  assert.deepEqual(await call('health'),{protocol:1,environment:prod?'production':'stage'});
+  const health=await call('health');
+  assert.equal(health.protocol,1);
+  assert.equal(health.environment,prod?'production':'stage');
+  if(health.verification!==undefined)assert(['disabled','configured'].includes(health.verification));
   await call('pull',{secret},401,'invalid');
   await call('pull',{secret},403,key,'https://wrong.invalid');
   await call('send',packet);await call('send',packet);

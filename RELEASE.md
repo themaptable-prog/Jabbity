@@ -1,21 +1,26 @@
-# Jabbity v2026.12.30.3
+# Jabbity v2026.12.30.4
 
 This package contains the web app, Android and iPhone project generators, WidgetKit extension, Cloudflare Worker, D1 migrations, deployment manager and tests. No intermediate version is required.
 
-## Recording an earlier dose
+## Record and correct an event
 
-Open Today → Priorities → Missed and choose Taken on time if the dose was already taken at the scheduled time. Check the name, amount and time before confirming. Use Review to change an amount, record a different time or skip the occurrence. Topical applications use Applied on time. A site can still be placed later.
+In the standard layout, open a reminder and choose On time, Now or Another time. On time appears once the scheduled time has arrived. Save only after checking the actual date, amount and schedule impact. A separate entry leaves a rolling reminder open. Moving the reminder changes when it is due. Snoozing delays its alert.
 
-Moving a reminder changes its scheduled time. Snoozing only delays the alert. History sorts by the recorded dose time and keeps the later entry time separately. Each confirmation applies to one occurrence. Stock uses the dose time so a late entry from before the latest count does not subtract the dose again.
+Today expands missed priorities and shows recent entries by entry time. History sorts by actual time. Tap a saved event to correct it. A matching medication within 15 minutes prompts a duplicate check. Eligible unlinked series records can be reused explicitly. Count stock now starts a fresh baseline even with the same count. Site placement stays pending until completed. Classic and phone quick actions retain separate paths. Choose the review preference in More for phone replies.
 
-Shared responders can use Taken on time for an eligible dose after the owner syncs the missed reminder. Both devices should run this version. If the owner must supply the amount, complete it in the owner's profile. No Worker or database change is needed for this fix from v2026.12.30.2.
+## Protect profiles and check delivery
+
+Keep the adult key before opening a managed profile. The prompt protects navigation on a shared device. For independent access use separate keys and pair devices with limited grants. A full restore requires review of service access and pairing. Creating a family inside an existing account sends no email. Verification is a separate step. Joining a family does not automatically share records.
+
+Update both sides for reply acknowledgements. Shares include up to six open and six upcoming turns per schedule within scope. A reply to an inactive profile needs that profile opened and synchronised. Receipt alone does not mean the record was changed. Check Phone alerts for the last confirmed time per profile. Widgets are snapshots and may be stale.
 
 ## Windows publisher
 
 Save the PS1 in a writable directory. Run the downloaded release script from there with Node.js 24 or later and GitHub CLI. The default operation publishes one source commit to themaptable-prog/Jabbity on main, dispatches the Android release workflow, follows the build and verifies the downloaded APK against the release checksum. Publishing requires access to that repository. It never force-pushes. An unknown source tree stops the release. A download checksum cannot replace checking the signing identity.
 
-- Use `-Test` for a local package integrity check.
-- Use `-Export` to extract the full source tree without publishing. The new directory will be Jabbity-source-2026.12.30.3.
+- Use `-Test` for a local package integrity check. Add `-Verify` to a Cloudflare command to resume validation after pausing for phone checks.
+- Use `-CheckEmail` to inspect production configuration without sending. Only `-TestEmail` requests a real code at the address entered. Sender acceptance cannot establish inbox delivery. Never paste the code or key in chat.
+- Use `-Export` to extract the full source tree without publishing. The new directory will be Jabbity-source-2026.12.30.4.
 - Use `-Cloudflare Stage` or `-Cloudflare Production` for a separate guided service update. These modes do not publish a GitHub release. Read the checklist below first.
 
 ## Using the new layout
@@ -43,7 +48,7 @@ Joining a family uses a public device code after verification. Exchange public c
 1. Preserve the private state from the previous setup on the same Windows computer. Keep existing D1 IDs and pilot keys. Do not supply Gmail or your Cloudflare login to the email prompt.
 2. For verification email, configure a sending-only Resend key authorised for jabbity@themaptable.com. Verify the sender first. Do not replace another application's MX records or modify unrelated Workers. The service works with no new tables. The new email endpoint defaults to disabled until the secret is supplied.
 3. Run the downloaded script with `-Cloudflare Stage`. Confirm the expected staging Worker, account suffix, D1 and hostname. The hidden Resend prompt is optional. The CLI preserves an existing binding. Blank defers email verification. Test the disposable data flows and follow the sign-off prompts honestly.
-4. Verify on test devices before running `-Cloudflare Production`. Keep production and staging credentials separate. The app requests email codes from production. Use a test address you control to verify real delivery after rollout. No verification email is sent by the installer.
+4. Verify on test devices before running `-Cloudflare Production`. Keep production and staging credentials separate. The app requests email codes from production. Use a test address you control to verify real delivery after rollout. The update itself sends no verification email.
 5. Verify registration, an encrypted backup, a separate restore, two-way pairing, scope and withdrawal before using real records. Check that other services have not changed. Retain the previous Worker and D1 checkpoint for rollback. Never send keys, backup files or recipient addresses in chat.
 
 ## iPhone
@@ -52,4 +57,4 @@ Run `bash tools/check-iphone.sh` on a Mac with Xcode. Open ios/App/App.xcodeproj
 
 ## Release evidence and remaining gates
 
-The 44 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.
+The 46 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.

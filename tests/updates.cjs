@@ -94,7 +94,7 @@ const dist=path.resolve(__dirname,'../dist');
     await page.locator('#confirm-yes').tap();
     await page.waitForFunction(()=>!document.getElementById('confirm-overlay').hidden &&
       document.getElementById('confirm-yes').textContent==='Continue without backup');
-    assert.match(await page.innerText('#confirm-text'),/log changed/);
+    assert.match(await page.innerText('#confirm-text'),/records changed/);
     await page.locator('#confirm-yes').tap();await idle();
     assert.match(await status(),/Finish in/);
     await tap('discard');

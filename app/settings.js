@@ -421,7 +421,7 @@ function renderAnimList() {
    Settings are outside undo by design, so the confirm carries the weight. This closes the
    unbounded "make everything numbers again" task at two presses. */
 async function resetMarkerDefaults() {
-  if (!await confirmBox('Reset the app-wide marker defaults? The under-marker lines return to a fresh install. Styles and their rules are not touched — they are edited on their own page — numbering belongs to each group now, and nothing in the log is touched.', 'Reset the defaults')) return false;
+  if (!await confirmBox('Reset the app-wide marker defaults? The under-marker lines return to a fresh install. Styles and their rules are not touched — they are edited on their own page — numbering belongs to each group now, and nothing in the record history is touched.', 'Reset the defaults')) return false;
   const d = defaultSettings();
   for (const k of ['showLabel', 'showDate', 'showTime']) {
     state.settings[k] = d[k];

@@ -599,6 +599,7 @@ function openEventEditor(run, g, m) {
     return;
   }
   const ev = run.taps[0];
+  if(!classicLayout&&ev?.eid&&groupById(ev.gid))return RecordSheet.edit(ev.eid);
   /* WHAT IT WOULD PUT BACK. It writes a date AND an amount as you change them, and offered
      only Done - no way back from either. The date popup captures one value; this needs two. */
   const wasAt = ev.at, wasAmount = ev.amount;
