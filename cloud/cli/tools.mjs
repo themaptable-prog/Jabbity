@@ -109,17 +109,27 @@ export async function smoke(request,t,key){
   const gen=n=>randomBytes(n).toString('base64url');
   const secret=random(),other=random(),box=createHash('sha256').update('mail:'+secret).digest('base64url');
   const packet={id:gen(18),box,body:gen(100)};
+  let number=0;
   async function call(path,body,expected=200,k=key,origin=t.origin){
+    const index=++number;
     let r;
     for(let attempt=0;attempt<3;attempt++){
       try{r=await request(path,body,k,origin);}catch{r=null;}
       if(r&&![408,429,500,502,503,504,520,522,524].includes(r.status))break;
       if(attempt<2)await new Promise(done=>setTimeout(done,1500*(attempt+1)));
     }
-    ensure(r,'SMOKE');
-    if(r.status!==expected)throw new Halt(r.status===401&&expected===200?'KEY':'SMOKE',r.status);
-    if(expected===200)ensure(r.headers.get('access-control-allow-origin')===origin,'SMOKE');
-    return r.json();
+    // Record only the fixed route, sequence number and statuses. No request or response data.
+    try{
+      ensure(r,'SMOKE');
+      if(r.status!==expected)throw new Halt(r.status===401&&expected===200?'KEY':'SMOKE',r.status);
+      if(expected===200)ensure(r.headers.get('access-control-allow-origin')===origin,'SMOKE');
+      return await r.json();
+    }catch(err){
+      const failure=err instanceof Halt?err:new Halt('SMOKE',r?.status);
+      const build=r?.headers?.get('x-jabbity-build')==='2026.12.31.4'?'current':'unconfirmed';
+      failure.probe='Check '+index+' /v1/'+path+' expected '+expected+', received '+(r?.status||'no response')+', Worker build '+build+'.';
+      throw failure;
+    }
   }
   const status=await call('health',undefined,200,null);
   ensure(status.environment===t.env&&status.protocol===1,'HEALTH');
@@ -169,9 +179,19 @@ export async function rehearse(t,ui){
     await activity('SIM',90000,async()=>{
     const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');
     const pilot=random();
+    // Exercise fetch in the actual local Workers runtime without any external mail.
+    const attempts=[];
+    const outboundService=async request=>{
+      const body=await request.json();
+      attempts.push(request.method==='POST'&&request.url==='https://api.resend.com/emails'&&
+        request.headers.get('authorization')==='Bearer local-only'&&body.to?.[0]?.endsWith('@example.test')&&
+        body.text?.includes('J2.'+t.env+'.'));
+      return attempts.length===1?Response.json({id:'synthetic'}):
+         new Response(null,{status:302,headers:{location:'https://invalid.invalid/blocked'}});
+    };
     runtime=new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,workers:[{
       name:'jabbity-test',script:read('cloud/worker.mjs'),modules:true,compatibilityDate:'2026-01-01',
-      d1Databases:{DB:id},bindings:{PILOT_KEY:pilot,ENVIRONMENT:t.env,WEB_ORIGIN:t.origin}
+      d1Databases:{DB:id},outboundService,bindings:{RESEND_API_KEY:'local-only',PILOT_KEY:pilot,ENVIRONMENT:t.env,WEB_ORIGIN:t.origin}
     }]}));
     const db=await runtime.getD1Database('DB');
     const {DatabaseSync}=await import('node:sqlite');
@@ -180,7 +200,14 @@ export async function rehearse(t,ui){
       for(const f of files)staging.exec(read('cloud/migrations/'+f));
       for(const row of staging.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all())await db.prepare(row.sql).run();
     }finally{staging.close();}
-    await smoke(requestFor('http://127.0.0.1',(url,opts)=>runtime.dispatchFetch(url,opts)),t,pilot);
+    const request=requestFor('http://127.0.0.1',(url,opts)=>runtime.dispatchFetch(url,opts));
+    await smoke(request,t,pilot);
+    const sample=name=>request('email/start',{email:name+'@example.test'},'email',t.origin);
+    const accepted=await sample('one');
+    ensure(accepted.status===200&&(await accepted.json()).sent===true&&attempts.length===1&&attempts[0],'LOCAL');
+    const redirected=await sample('two');
+    ensure(redirected.status===503&&(await redirected.json()).reason==='sender_redirect'&&attempts.length===2&&attempts[1],'LOCAL');
+    ui.say('PASS  Local Worker reached a mock sender and refused a redirect. No real email sent.');
     });
     ui.say('PASS  Local D1, Worker dry run, permissions, message delivery, backup and cleanup.');
   }catch(e){throw e instanceof Halt?e:new Halt('LOCAL');}

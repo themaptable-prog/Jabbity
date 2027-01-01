@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.4
+# Jabbity v2027.01.02.1
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
@@ -108,6 +108,8 @@ A rolling activity schedule offers only its next known time. Circuit and Countdo
 **Review only** closes a follow-up without creating activity. Earlier follow-ups retain that behaviour on upgrade. Find older answers, including snoozes and skips, under **Reminders → History**. App and group defaults control successive snooze delays and which future skips go into **For review**.
 
 ### Phone alerts
+
+Read [the alert and response inventory](NOTIFICATION-REVIEW.md) for the setup banner, defaults, reply rules, sharing and device checks. **More → Phone alerts** manages this installation. Medication details and eligible replies start enabled. Existing privacy choices are respected. Check what is visible on a locked phone. Routine family confirmations are optional.
 
 When a reminder is due or upcoming and alerts need attention, tap the notice at the top of the native app. Choose **Enable phone alerts** and allow notifications. On Android, follow **Allow precise alarms** if offered, return and check the queue. For a blocked permission, check the phone's settings and choose **Check again** in Jabbity.
 

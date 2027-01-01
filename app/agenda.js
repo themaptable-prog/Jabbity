@@ -351,7 +351,19 @@
     const bar=seriesButtons(g);
     bar.prepend(sourceButton(g));
     exceptionButton(g,bar);
-    if (next && !window.JabbityNative?.notifications) bar.append(button('Save calendar file',()=>window.jabbityCalendar(g)));
+    if (next && !window.JabbityNative?.notifications) {
+      const choice=el('div','agenda-section');
+      choice.hidden=true;
+      const exportFile=include=>{
+        choice.hidden=true;
+        if(liveReminder(g)?.schedule!==g.schedule)return toast('This schedule changed. Review it again.');
+        window.jabbityCalendar(g,include);
+      };
+      const full=button('Export with details',()=>exportFile(true),'primary');
+      choice.append(note('Calendar files are unencrypted. Your calendar may sync the medication, amount, label and times to other devices. This copy cannot receive changes or send replies.'),
+        full,button('Export times only',()=>exportFile(false)),button('Cancel',()=>{choice.hidden=true;}));
+      bar.append(button('Save calendar file',()=>{choice.hidden=false;full.focus();}),choice);
+    }
     card.append(bar);
     return card;
   }

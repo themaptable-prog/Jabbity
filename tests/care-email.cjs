@@ -10,10 +10,10 @@ const fs=require('node:fs');
  }}};
  const send=(route,body,auth='email')=>worker.fetch(new Request('https://api.example.test/v1/'+route,{method:'POST',headers:{Origin:env.WEB_ORIGIN,Authorization:'Bearer '+auth},body:JSON.stringify(body)}),env);
  let sent;
- global.fetch=async(url,options)=>{assert.equal(url,'https://api.resend.com/emails');sent=JSON.parse(options.body);return new Response('{}');};
+ global.fetch=async(url,options)=>{assert.equal(url,'https://api.resend.com/emails');assert.equal(options.redirect,'manual');sent=JSON.parse(options.body);return new Response('{}');};
  const email='synthetic@example.test';
  const health=async()=>await (await worker.fetch(new Request('https://api.example.test/v1/health'),env)).json();
- assert.equal((await health()).verification,'disabled');
+ assert.equal((await health()).verification,'disabled');assert.equal((await health()).serviceBuild,'2026.12.31.4');
  assert.deepEqual(await (await send('email/start',{email})).json(),{reason:'mail_disabled'});
  env.RESEND_API_KEY='dummy';assert.equal((await health()).verification,'configured');
  assert.equal((await send('email/start',{email:'invalid'})).status,400);
@@ -27,7 +27,7 @@ const fs=require('node:fs');
  const rows=JSON.stringify(db.prepare('select * from relay_access').all());
  for(const secret of [credential,actual,email])assert.ok(!rows.includes(secret));
  assert.equal((await send('pull',{secret:'b'.repeat(43)},credential)).status,200);
- for(const [reason,status] of [['sender_rejected',403],['sender_busy',429],['sender_timeout',0]]){
+ for(const [reason,status] of [['sender_rejected',403],['sender_busy',429],['sender_unreachable',0]]){
    global.fetch=async()=>{if(!status)throw Error('private');return new Response('private',{status});};
    const result=await send('email/start',{email:reason+'@example.test'});
    assert.equal(result.status,503);assert.deepEqual(await result.json(),{reason});

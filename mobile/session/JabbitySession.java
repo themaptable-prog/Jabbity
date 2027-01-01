@@ -57,6 +57,14 @@ public class JabbitySession extends Plugin {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(900000L).setPersisted(true).build())
             !=JobScheduler.RESULT_SUCCESS){forget(c);throw new Exception();}
     }
+    @PluginMethod public void openNotificationSettings(PluginCall call){
+        try {
+            Intent settings=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getContext().getPackageName());
+            getActivity().startActivity(settings);
+            call.resolve();
+        } catch(Exception e){call.reject("Notification settings unavailable.");}
+    }
     @PluginMethod public void read(PluginCall call){
         try{call.resolve(loadTicket(getContext()));}
         catch(Exception e){call.reject("Could not open the saved session.");}

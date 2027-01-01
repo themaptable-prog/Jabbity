@@ -412,8 +412,8 @@
     const cfg=environment(tech);
     if(db.pilot)tech.append(note('Leave blank to keep current access.'));
     const alerts=toggle(s,'In-app sync notices',db.alerts);
-    const phone=toggle(s,'Local alerts for shared turns',db.sharedAlerts);
-    const notify=toggle(s,'Notify on incoming updates',db.changeNotice);
+    const phone=toggle(s,'Local alerts for shared turns',db.sharedAlerts!==false);
+    const notify=toggle(s,'Routine sharing updates',db.changeNotice);
     s.append(note('Also enable phone alerts in Reminders. Shared alerts open the current private view while it is unlocked. Sync notices appear only while the app is open.'));
     s.append(btn('Enable foreground sync',async()=>{
       const next=cfg();
@@ -467,7 +467,7 @@
       confirmStep('Grant access',p.label+' will see “'+cfg.alias+'” · '+view.records.length+' matching records · '+cfg.fields.join(', ')+(cfg.event?' · only this record':' · includes future matches')+(cfg.respond?' · may complete, skip or snooze':' · read only')+'.',()=>{X.grant(cfg);X.sync();return devices();},()=>share(p));
     },'primary'));
   }
-  function shared(onlyPeer=''){
+  function shared(onlyPeer='',focus=null){
     start('Shared with me',shared);lastView=JSON.stringify(db.inbox);
     const s=section('Private views',note('These views belong to this account. They never get merged into a local person’s log. A received update does not confirm whether an activity happened.'));
     const peers=select(s,'Filter by sender',[['','All senders'],...db.peers.map(p=>[p.sign,p.label])]);
@@ -475,8 +475,10 @@
     const paint=()=>{
       while(s.nextSibling)s.nextSibling.remove();
       for(const item of db.inbox.filter(i=>!i.view.closed&&(!peers.value||peers.value===i.from))){
+        if(focus&&focus.item!==item)continue;
         const v=item.view,p=X.peer(item.from),a=section(v.name,note(p.label+' · received '+fmt(item.at)));
         for(const t of v.turns||[]){
+          if(focus?.turn&&focus.turn!==t)continue;
           const sent=db.reports.find(r=>r.grant===item.grant&&r.stamp===t.stamp&&r.sentTo===item.from);
           a.append(note(fmt(t.when)+' · '+(t.amount??'Amount unspecified'),'logrow'));
           if(sent){a.append(note((sent.onTime?'Taken at '+fmt(sent.at)+' · Reported at '+fmt(sent.reportedAt):'Reported '+sent.action+' at '+fmt(sent.at))+'. '+(sent.result||'Check delivery status.')));continue;}
@@ -491,10 +493,12 @@
           }
           for(const [action,label] of [['given','I gave or took it'],['observed','Confirm someone else did it'],['skip','Skip'],['snooze','Snooze '+t.delay+' min']]){
             if((action==='snooze'&&!t.delay)||(t.needsInput&&['given','observed'].includes(action)))continue;
-            a.append(btn(label,()=>confirmStep(label,'Report to '+p.label+' for '+v.name+' · '+fmt(t.when)+'. The owner will check the current turn when this arrives.',()=>{
+            const respond=btn(label,()=>confirmStep(label,'Report to '+p.label+' for '+v.name+' · '+(t.amount??'Amount unspecified')+' · '+fmt(t.when)+'. '+(action==='observed'?'Only confirm an action you know happened. This can complete an open reminder on the owner’s device.':action==='given'?'Confirm you took or gave it yourself. If someone else did it, cancel and choose that option instead.':'This asks the owner to '+(action==='skip'?'skip this occurrence.':'delay this occurrence by '+t.delay+' minutes.')),()=>{
               if(!db.inbox.includes(item)||item.view!==v)throw Error('This view changed. Reopen it.');
               X.report(item,t,action);X.sync();shared();
-            },shared)));
+            },shared));
+            a.append(respond);
+            if(focus?.action===action&&Date.parse(t.when)<=Date.now())respond.click();
           }
         }
         if(Array.isArray(v.decisions))for(const d of v.decisions)a.append(note(String(d?.status),'caution'));
@@ -505,13 +509,17 @@
       }
       if(!s.nextSibling)s.after(note('No current shares.','caution'));
     };
-    peers.onchange=paint;paint();
+    peers.onchange=()=>{focus=null;paint();};paint();
   }
   function activity(){
     start('Activity & review',activity);
     section('Review for '+who.name,note('An independent report is different from confirming another person’s action. Check with everyone involved. Delivery receipts alone cannot settle this.'));
     for(const r of db.review.filter(r=>r.person===who.id)){
       const s=section(r.status,note((groupById(r.gid)?.name||'Removed group')+' · '+fmt(r.at)+' · '+r.count+' independent reports. Only one completion was applied. Review changes the status only.','caution'));
+      for(const report of db.reports.filter(x=>x.address===r.address&&x.person===who.id)){
+        const target=node('span');
+        target.dataset.reviewFor=sharedReportToken(report);s.prepend(target);
+      }
       for(const status of ['Same event confirmed','Multiple administrations reported','Incorrect report','Still uncertain']){
         s.append(btn(status,()=>confirmStep(status,'Keep all original reports and record this review decision?',()=>{
           commit(d=>{r.status=status;r.changed=new Date().toISOString();(r.history??=[]).push({status,at:r.changed,actor:d.owner});});
@@ -529,6 +537,7 @@
       const remote=X.peer(r.sentTo||r.from)?.label||'Former device';
       const subject=db.grants.find(g=>g.id===r.grant)?.alias||db.inbox.find(g=>g.grant===r.grant&&g.from===r.sentTo)?.view.name||'Prior share';
       s.append(note((r.sentTo?'To ':'From ')+remote+' · '+subject+' · '+r.action+' · '+fmt(r.at)+(r.reportedAt?' · Reported '+fmt(r.reportedAt):'')+' · '+(r.result||r.issue|| (r.applied?'Applied':r.sentTo?'See delivery status':'Waiting for review')),'logrow'));
+      s.lastElementChild.dataset.report=sharedReportToken(r);
       if(r.issue&&!r.reviewed&&r.issue!=='Already answered')s.append(btn('Mark reviewed',()=>confirmStep('Mark reviewed','Keep the report and clear the warning. This does not apply an activity.',()=>{
         commit(()=>{r.reviewed=new Date().toISOString();});window.dispatchEvent(new Event('jabbity:exchange'));activity();
       },activity)));
@@ -632,6 +641,26 @@
     addEventListener('jabbity:exchange',update);addEventListener('jabbity:unlocked',update);
     setInterval(update,60000);update();
   }
-  window.showSharing=()=>{if(!appLocked&&db)(who.child?childPage():shared());};
-  panel.addEventListener('close',()=>{PairCodes.stop();panel.replaceChildren();screen=null;});
+  window.showSharing=(token,action)=>{
+    if(appLocked||!db)return;
+    if(who.child)return childPage();
+    if(typeof token!=='string')return shared();
+    if(token.startsWith('report-')){
+      const report=db.reports.find(r=>r.person===who.id&&sharedReportToken(r)===token);
+      activity();
+      if(report){
+        const target=panel.querySelector('[data-review-for="'+token+'"]')?.parentElement||panel.querySelector('[data-report="'+token+'"]');
+        target?.scrollIntoView({block:'center'});
+      }
+      return;
+    }
+    for(const item of db.inbox){
+      if(sharedViewToken(item)===token)return item.view.closed?syncPage():shared(item.from,{item});
+      if(item.view.closed)continue;
+      const turn=item.view.turns?.find(t=>sharedTurnToken(item,t)===token);
+      if(turn)return shared(item.from,{item,turn,action:({complete:'given',snooze:'snooze',skip:'skip'})[action]});
+    }
+    shared();message('This shared reminder has changed or ended. No reply was sent.');
+  };
+  panel.addEventListener('close',()=>{if(panel.open)return;PairCodes.stop();panel.replaceChildren();screen=null;});
 })();

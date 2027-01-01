@@ -237,7 +237,7 @@ async function run(platform) {
     await wait('test alert', () => queue.size === 61);
     const test = queue.get(2147483646);
     assert.ok(test && Date.parse(test.schedule.at) >= before + 14000);
-    assert.equal(test.actionTypeId,undefined);
+    assert.equal(test.actionTypeId,'jabbity.reply.v2.test');
     const group = panel.locator('.alert-group[data-status]');
     await group.click();
     assert.equal(await group.getAttribute('aria-pressed'),'false');

@@ -17,6 +17,7 @@ async function run(engine) {
     await page.locator('#wt-skip').tap();
     await page.evaluate(()=>{
       const group=state.groups[0];
+      group.name='Sample, evening';
       group.schedule=Jab.clean('schedule',{dayClock:'local',startAt:new Date(Date.now()+3600000).toISOString(),repeats:[{unit:'days',every:1}]});
       addEntry(47,43);save();renderAll();
     });
@@ -41,10 +42,18 @@ async function run(engine) {
       await page.locator('[data-agenda=schedules]').tap();
       const file=page.waitForEvent('download');
       await page.getByRole('button',{name:'Save calendar file'}).tap();
+      await page.getByRole('button',{name:'Export times only'}).tap();
       const cal=fs.readFileSync(await (await file).path(),'utf8');
       assert.equal(cal.match(/BEGIN:VEVENT/g).length,30);
       assert.equal(cal.match(/BEGIN:VALARM/g).length,30);
-      assert.ok(!cal.includes('Site'));
+      assert.ok(!cal.includes('Site')&&!cal.includes('Sample'));
+      const detailed=page.waitForEvent('download');
+      await page.getByRole('button',{name:'Save calendar file'}).tap();
+      await page.getByRole('button',{name:'Export with details'}).tap();
+      const full=fs.readFileSync(await (await detailed).path(),'utf8');
+      assert.ok(full.split('\r\n').every(line=>Buffer.byteLength(line)<=75));
+      assert.ok(full.includes('SUMMARY:Sample\\, evening'));
+      assert.ok(!full.includes('Open Jabbity to review your schedule'));
       assert.ok(cal.endsWith('END:VCALENDAR\r\n'));
     }
     await page.locator('#tab-history').tap();

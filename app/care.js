@@ -392,7 +392,7 @@
    tile(prefs,'Phone alerts','Permissions and tests for '+person(),()=>openReminders({alerts:true}));
    const swipe=statusButton('Swipe actions',preference('swipes')!=='off');swipe.onchange=()=>V.storage.setItem('swipes',swipe.checked?'on':'off');
    const response=field(prefs,'Notification completion',preference('replyMode')||'now','select',[['now','Quick reply · record now'],['scheduled','Use scheduled time'],['ask','Review before saving']]);
-   response.onchange=()=>V.storage.setItem('replyMode',response.value);
+   response.onchange=()=>{V.storage.setItem('replyMode',response.value);window.dispatchEvent(new Event('jabbity:reply-mode'));};
    prefs.append(swipe,detail('Swipe right for the main action, left for more. Tap to confirm.'));
    if(!who?.child)tile(prefs,'Settings','Widgets, appearance, accessibility and updates',()=>showView('settings'));
    if(!who?.child)tile(prefs,'Classic layout','Use the original Body navigation',()=>layout(true));

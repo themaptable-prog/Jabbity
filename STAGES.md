@@ -1,21 +1,21 @@
-# Jabbity v2026.12.30.4 · Combined pilot
+# Jabbity v2027.01.02.1 · Combined pilot
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
 **Current stage 10 of 10, release validation in progress.** This is one source update, including Stage 1. Install no intermediate release. The ordinary local log remains the default. People & sharing offers connected accounts first. Offline accounts remain available. Existing logs stay local until you deliberately copy or share data. This is a development build for synthetic-data testing.
 
-**Next** — Test the ordinary log on a spare device or browser, then create disposable private accounts. Follow CLOUDFLARE.md to set up staging. Keep a separate reliable reminder method. Only the active profile owns the local notification queue and widget. Switching can replace pending and delivered alerts. A cold launch returns to the ordinary log unless the user has enabled a remembered Android account. Do not use the pilot as the sole record of medication.
+**Next** — Test the signed upgrade with sample records and disposable profiles. No service update is needed for notification changes. Keep a separate reliable reminder method. Enabled profiles in the open collection share the reminder queue. The widget reflects the active profile. Switching can replace pending and delivered alerts. A cold launch returns to the ordinary log unless the user has enabled a remembered Android account. Do not use the pilot as the sole record of medication.
 
 **Remaining** — Live service deployment, signing with the repository's existing key, physical Android and iPhone tests, independent privacy and security review, resolution of the limits below and production approval. No live cloud, DNS, mail or GitHub changes were made in preparing this source.
 
-## Agenda and Body device checks for v2026.12.30.4
+## Agenda and Body device checks for v2027.01.02.1
 
 1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged. Record a later dose, then select Taken on time on the missed dose. Verify both timestamps, the next reminder and the stock estimate. Check a moved and snoozed occurrence and a pending site.
 2. Filter to a group and tap Upcoming or Due. Repeat with the pin filled. Restart and verify that the pinned group stays selected. Open an alert from another group and check the exact time first, then return to the pinned group.
 3. Complete a sample Series reminder through a notification. Use the location icon on Body to place the marker. Verify the original timestamp and only one record under Recent and History.
 4. Tap a hidden group name on Body. It should become visible and selected. Toggle another group's visibility and check that the selected group stays the same.
 
-## Android continuity checks from v2026.12.30.4
+## Android continuity checks from v2027.01.02.1
 
 1. Upgrade the existing signed APK in place and keep an independent backup. Check the original log first. Test only with disposable data on Staging.
 2. Under People & sharing, select **This phone** in a connected test account. Both Remember and Background sync start off. Enable them, restart and check the selected person. Check that **Lock and return to original log** forgets the session across another restart.
@@ -49,7 +49,7 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 6. On the owner device, choose a person, select a verified contact, **Share from [name]**, group, record, optional dates and fields. Give the view a neutral name. Preview and grant. Confirm only the selected information appears under **Shared with me**. Marker labels may contain personal information. Read-only grants cannot send responses. To allow responses select the group, time and amount and explicitly enable responses. This also sends the next eligible activity time and expected amount for each activity schedule. No Worker schedules or delivers reminders.
 7. Use **Sync & delivery status**. Check the recipient, then the owner, then the other recipient again. Foreground checks also run on opening, reconnecting, returning to the screen and approximately once a minute. Require **Received** for device confirmation. **Awaiting device** only indicates relay acceptance. **Request fresh data** asks for another projection. A contact time is neither a live presence check nor evidence that an activity happened.
 8. On two test devices open the same turn before going offline. Independently record **I gave or took it**. Reconnect and sync the owner. Expect one completion and two reports in **Activity & review** with a possible multiple-dose warning. Record the result after checking the actual situation. Review changes the status and retains the reports. It never adds a second event. If someone is simply documenting another person's action, use **Confirm someone else did it**. Test skip, inherited snooze, changed amount and a stale turn. An amount requiring input must be recorded on the owner device. Test a second recipient who stays offline through revocation.
-9. Verify Android and native iPhone phone permissions and local alarms. For shared turns enable **Local alerts for shared turns** separately. Shared alerts open the shared view while unlocked. Only existing owner alerts support direct native reply buttons. An offline device can retain a stale alarm until it reconnects. Browser-only installations need the app open for reminder checks. Test a cold restart and unlocking again before considering any real use.
+9. Verify Android and native iPhone phone permissions and local alarms. Review **More → Phone alerts → Shared reminders**. Eligible shared alerts offer response buttons and require confirmation. See [the notification review](NOTIFICATION-REVIEW.md). An offline device can retain a stale alarm until it reconnects. Browser-only installations need the app open for reminder checks. Test a cold restart and unlocking again before considering any real use.
 
 ## Pilot boundaries
 
@@ -62,9 +62,9 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 ## Publish this build after validation
 
 1. Use the existing signed app's **Settings → Data → Back up to a file** if possible. Store the file privately. It contains readable data. Do not put it in GitHub. Record your current marker and event counts.
-2. Start with an up-to-date copy of main. The immediate source baseline was v2026.12.30.3. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
+2. Start with an up-to-date copy of main. The app source baseline was v2026.12.30.4. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
 3. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml and select **Run workflow** on main. A push alone does not publish an APK.
-4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2026.12.30.4. Use the app's update check or install Jabbity-Release-v2026.12.30.4.apk over the current signed release. Keep the old app installed. Do not use a preview package.
+4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2027.01.02.1. Use the app's update check or install Jabbity-Release-v2027.01.02.1.apk over the current signed release. Keep the old app installed. Do not use a preview package.
 5. Verify the version, counts, For review items, future times and phone alerts. The log migrates to schema 16, which reads schemas 12–16. Earlier apps cannot read schema 16. Keep your older export. If there is too little device storage for the migration safety copy, a migrated log can open read-only. Free space and reopen the app.
 
 ## Check the new recording and family controls

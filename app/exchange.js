@@ -249,13 +249,28 @@ const Exchange=(()=>{
       reconcile();refresh();if(!db.online){lastError='';return;}
       V.current();
       const packets=(await call('pull',{secret:db.read})).packets;
+      const changes=[];
       let rejected=0,received=0,failures=0;
       for(const packet of packets){
         let x;
         try{x=decode(packet);}catch{rejected++;}
         if(x){
+          const b=x.body||{},fresh=!db.seen.some(s=>s.key===x.key&&s.from===x.from);
+          const prior=b.kind==='view'&&db.inbox.find(i=>i.grant===b.grant&&i.from===x.from);
+          const last=prior?.rev;
+          const result=b.kind==='outcome'&&db.reports.find(r=>r.key===b.ref&&r.sentTo===x.from);
+          const before=result?.result;
           commit(()=>receive(x));
-          if(x.body.kind==='view'||x.body.kind==='answer')received++;
+          if(fresh){
+            if(b.kind==='view'){
+              const item=db.inbox.find(i=>i.grant===b.grant&&i.from===x.from);
+              if(item&&item.rev!==last&&item.rev===b.rev)changes.push({from:x.from,item,fresh:!prior});
+            }else if(b.kind==='answer'){
+              const report=db.reports.find(r=>r.from===x.from&&r.key===x.key);
+              if(report)changes.push({from:x.from,report});
+            }else if(result&&result.result!==before)changes.push({from:x.from,report:result});
+          }
+          received=changes.length;
         }
         await call('remove',{secret:db.read,id:packet.id});
       }
@@ -277,7 +292,7 @@ const Exchange=(()=>{
       lastError=[rejected?rejected+' unverified packets discarded. Pair both devices before sending.':'',failures?failures+' sends failed. Retry.':''].filter(Boolean).join(' ');
       lastSync=now();
       if(db.alerts&&(received||lastError||manual))toast(lastError|| (received?'Shared data received':'Relay checked'));
-      if(received&&db.changeNotice)window.notifyExchange?.();
+      if(received&&(db.changeNotice||db.reportAlerts!==false))window.notifyExchange?.(changes).catch(()=>toast('Check sharing alerts.'));
     }catch(err){lastError=err.message||'Could not sync.';if(db.alerts)toast('Sync incomplete. Open People.');}
     finally{running=false;changed();if(again){again=false;schedule();}}
   }

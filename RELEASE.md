@@ -1,4 +1,4 @@
-# Jabbity v2026.12.30.4
+# Jabbity v2027.01.02.1
 
 This package contains the web app, Android and iPhone project generators, WidgetKit extension, Cloudflare Worker, D1 migrations, deployment manager and tests. No intermediate version is required.
 
@@ -14,14 +14,11 @@ Keep the adult key before opening a managed profile. The prompt protects navigat
 
 Update both sides for reply acknowledgements. Shares include up to six open and six upcoming turns per schedule within scope. A reply to an inactive profile needs that profile opened and synchronised. Receipt alone does not mean the record was changed. Check Phone alerts for the last confirmed time per profile. Widgets are snapshots and may be stale.
 
-## Windows publisher
+## Publish from this source ZIP
 
-Save the PS1 in a writable directory. Run the downloaded release script from there with Node.js 24 or later and GitHub CLI. The default operation publishes one source commit to themaptable-prog/Jabbity on main, dispatches the Android release workflow, follows the build and verifies the downloaded APK against the release checksum. Publishing requires access to that repository. It never force-pushes. An unknown source tree stops the release. A download checksum cannot replace checking the signing identity.
+See [the notification review](NOTIFICATION-REVIEW.md) and [the Android publishing steps](SETUP.md). This is source for the existing workflow. Compare with current main before merging. Preserve any newer work, especially service changes. The notification update only needs app files and native templates. No Cloudflare deployment, database migration, pilot key or email setup is required.
 
-- Use `-Test` for a local package integrity check. Add `-Verify` to a Cloudflare command to resume validation after pausing for phone checks.
-- Use `-CheckEmail` to inspect production configuration without sending. Only `-TestEmail` requests a real code at the address entered. Sender acceptance cannot establish inbox delivery. Never paste the code or key in chat.
-- Use `-Export` to extract the full source tree without publishing. The new directory will be Jabbity-source-2026.12.30.4.
-- Use `-Cloudflare Stage` or `-Cloudflare Production` for a separate guided service update. These modes do not publish a GitHub release. Read the checklist below first.
+Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.1 is newer than your latest published release first.
 
 ## Using the new layout
 
@@ -43,13 +40,9 @@ Email verification issues a service credential. Email does not recover encryptio
 
 Joining a family uses a public device code after verification. Exchange public codes both ways, compare fingerprints independently and grant only selected data. A managed child can be added within an online family by its organiser. They can use a separate installation with a limited share. The local family role list is not a shared administration directory. The owner device processes shared replies. Check pending deliveries and possible duplicate reports. Background work is best effort. Removing access cannot erase received copies.
 
-## Cloudflare update checklist
+## Service setup
 
-1. Preserve the private state from the previous setup on the same Windows computer. Keep existing D1 IDs and pilot keys. Do not supply Gmail or your Cloudflare login to the email prompt.
-2. For verification email, configure a sending-only Resend key authorised for jabbity@themaptable.com. Verify the sender first. Do not replace another application's MX records or modify unrelated Workers. The service works with no new tables. The new email endpoint defaults to disabled until the secret is supplied.
-3. Run the downloaded script with `-Cloudflare Stage`. Confirm the expected staging Worker, account suffix, D1 and hostname. The hidden Resend prompt is optional. The CLI preserves an existing binding. Blank defers email verification. Test the disposable data flows and follow the sign-off prompts honestly.
-4. Verify on test devices before running `-Cloudflare Production`. Keep production and staging credentials separate. The app requests email codes from production. Use a test address you control to verify real delivery after rollout. The update itself sends no verification email.
-5. Verify registration, an encrypted backup, a separate restore, two-way pairing, scope and withdrawal before using real records. Check that other services have not changed. Retain the previous Worker and D1 checkpoint for rollback. Never send keys, backup files or recipient addresses in chat.
+The current notification changes leave the Worker and D1 untouched. For separate service administration, see CLOUDFLARE.md.
 
 ## iPhone
 
@@ -57,4 +50,4 @@ Run `bash tools/check-iphone.sh` on a Mac with Xcode. Open ios/App/App.xcodeproj
 
 ## Release evidence and remaining gates
 
-The 46 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.
+The 47 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.

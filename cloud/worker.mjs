@@ -1,5 +1,6 @@
 // Blind store-and-forward pilot. No access tokens or device IDs in URLs.
 const encoder=new TextEncoder();
+const serviceBuild='2026.12.31.4';
 export async function digest(s) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(s)))))
     .replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
@@ -25,7 +26,7 @@ export default {
   },
   async fetch(request,env) {
     const origin=request.headers.get('Origin');
-    const headers={'Cache-Control':'no-store','Content-Type':'application/json','Vary':'Origin',
+    const headers={'X-Jabbity-Build':serviceBuild,'Cache-Control':'no-store','Content-Type':'application/json','Vary':'Origin',
       'X-Content-Type-Options':'nosniff','Access-Control-Allow-Methods':'POST, GET, OPTIONS',
       'Access-Control-Allow-Headers':'Authorization, Content-Type'};
     const respond=(data={},status=200)=>new Response(JSON.stringify(data),{headers,status});
@@ -35,7 +36,7 @@ export default {
     }
     if(request.method==='OPTIONS') return respond();
     const path=new URL(request.url).pathname;
-    if(path==='/v1/health' && request.method==='GET') return respond({protocol:1,environment:env.ENVIRONMENT,verification:env.PILOT_KEY?.length>=32&&env.RESEND_API_KEY?'configured':'disabled'});
+    if(path==='/v1/health' && request.method==='GET') return respond({protocol:1,serviceBuild,environment:env.ENVIRONMENT,verification:env.PILOT_KEY?.length>=32&&env.RESEND_API_KEY?'configured':'disabled'});
     const supplied=request.headers.get('Authorization')||'';
     if (!env.PILOT_KEY || env.PILOT_KEY.length<32 || supplied.length>180) return respond({},401);
     const admin=await digest(supplied)===await digest('Bearer '+env.PILOT_KEY);
@@ -70,14 +71,22 @@ export default {
         const token=random(),handle=random(),expires=now+600000;
         await db.prepare('INSERT INTO relay_access(handle,invitation,expires) VALUES(?,?,?)')
           .bind(handle,await digest('invitation:'+token),expires).run();
-        let mail;try{mail=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+        // Manual mode works with the pinned compatibility date. Never follow
+        // provider redirects or forward credentials to another host.
+        let mail,signal;
+        try{
+          signal=AbortSignal.timeout(12000);
+          mail=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'manual',signal,
           headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.RESEND_API_KEY},
           body:JSON.stringify({from:env.EMAIL_FROM||'Jabbity <jabbity@themaptable.com>',to:[email],
             subject:'Your Jabbity verification code',text:'Paste this code in Jabbity within ten minutes. Do not share it. If you did not request it, ignore this email.\n\nJ2.'+env.ENVIRONMENT+'.'+token})});
         }catch{mail=null;}
         if(!mail?.ok){
           await db.prepare('DELETE FROM relay_access WHERE handle=?').bind(handle).run();
-          return respond({reason:!mail?'sender_timeout':mail.status===429?'sender_busy':'sender_rejected'},503);
+          const reason=!mail?(signal?.aborted?'sender_timeout':'sender_unreachable'):
+            mail.status>=300&&mail.status<400?'sender_redirect':
+            mail.status===429||mail.status>=500?'sender_busy':'sender_rejected';
+          return respond({reason},503);
         }
         return respond({sent:true,retryAfter:Math.ceil((120000-now%120000)/1000)});
       }

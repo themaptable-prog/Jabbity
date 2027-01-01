@@ -139,3 +139,11 @@ html[data-platform] .overlay {padding-top:max(12px,var(--safe-area-inset-top,env
 
 #reminders .alert-detail-toggle { width:100%; margin-top:12px; min-height:44px; }
 #reminders .resend-notification { justify-self:start; }
+
+/* Keep the setup target conspicuous on touch screens as well as keyboards. */
+#reminders .alert-focus {
+  outline:3px solid var(--accent); outline-offset:3px;
+  scroll-margin-block:26px;
+}
+.alert-decision {border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.alert-decision p {margin:0 0 10px}

@@ -66,10 +66,13 @@ function phoneAlertDescription(g,row) {
   const linkedLabel=linked && linked.id!==mid ? 'Linked to '+markerName(linked) : '';
   const labels=[g.rid && g.name,label,linkedLabel].filter(Boolean).map(clean);
   const title=clean(owner?.name || g.name || 'Jabbity');
-  const lines=[action,'Label · '+(labels.join(' · ') || 'Whole medication'),'Amount · '+amount,'Due · '+fmtFull(row.when)];
+  const delay=nextSnooze(g,row.at);
+  const compact=amount==='Not applicable'||amount==='No amount configured'?'':' · '+amount;
+  const lines=[action+compact+' · '+fmtTime(row.when),'Label · '+(labels.join(' · ') || 'Whole medication'),'Amount · '+amount,'Due · '+fmtFull(row.when)];
   if (row.at!==row.when) lines.push('Originally · '+fmtFull(row.at));
   if (owner?.use)lines[1]='Label · '+(labels.join(' · ')||title);
   if (problem) lines.push(problem);
+  else if(!row.blocked)lines.push(delay?'Snooze · '+delay+' min':'Choose a snooze time');
   return {title,body:lines.join('\n'),kind:activity?(owner.use||type):'review'};
 }
 // Keep tap and action PendingIntent request codes distinct as well as the
@@ -84,3 +87,8 @@ function phoneNotificationId(key,used) {
   used.set(id,key);
   return id;
 }
+
+// Opaque local addresses. A changed turn is never silently retargeted.
+const sharedTurnToken=(item,t)=>'shared-'+Vault.fingerprint(item.from+item.grant+t.stamp);
+const sharedViewToken=item=>'view-'+Vault.fingerprint(JSON.stringify([item.from,item.grant,item.rev]));
+const sharedReportToken=r=>'report-'+Vault.fingerprint(JSON.stringify([r.from,r.key,r.sentTo,r.result]));
