@@ -1,6 +1,6 @@
 # Jabbity notification review
 
-**v2027.01.02.1 · 2 January 2027 · Source release candidate**
+**v2027.01.02.2 · 2 January 2027 · Source release candidate**
 
 ## What changed
 

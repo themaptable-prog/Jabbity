@@ -12,6 +12,8 @@ final class UpdatePolicy {
     static final String PACKAGE = "com.themaptable.jabbity";
     static final String REPO = "themaptable-prog/Jabbity";
     static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    // Advisory only. Never accept an APK address, checksum or build from main.
+    static final String SOURCE = "https://api.github.com/repos/" + REPO + "/contents/package.json?ref=main";
     static final int MAX_BYTES = 96 * 1024 * 1024;
     private UpdatePolicy() {}
 

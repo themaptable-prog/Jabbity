@@ -1,4 +1,4 @@
-# Jabbity v2027.01.02.1 · Combined pilot
+# Jabbity v2027.01.02.2 · Combined pilot
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
@@ -8,14 +8,14 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 
 **Remaining** — Live service deployment, signing with the repository's existing key, physical Android and iPhone tests, independent privacy and security review, resolution of the limits below and production approval. No live cloud, DNS, mail or GitHub changes were made in preparing this source.
 
-## Agenda and Body device checks for v2027.01.02.1
+## Agenda and Body device checks for v2027.01.02.2
 
 1. Open Reminders with due, missed and future sample times. Check the move to Missed at the end of the grace period. The original schedule and all replies should be unchanged. Record a later dose, then select Taken on time on the missed dose. Verify both timestamps, the next reminder and the stock estimate. Check a moved and snoozed occurrence and a pending site.
 2. Filter to a group and tap Upcoming or Due. Repeat with the pin filled. Restart and verify that the pinned group stays selected. Open an alert from another group and check the exact time first, then return to the pinned group.
 3. Complete a sample Series reminder through a notification. Use the location icon on Body to place the marker. Verify the original timestamp and only one record under Recent and History.
 4. Tap a hidden group name on Body. It should become visible and selected. Toggle another group's visibility and check that the selected group stays the same.
 
-## Android continuity checks from v2027.01.02.1
+## Android continuity checks from v2027.01.02.2
 
 1. Upgrade the existing signed APK in place and keep an independent backup. Check the original log first. Test only with disposable data on Staging.
 2. Under People & sharing, select **This phone** in a connected test account. Both Remember and Background sync start off. Enable them, restart and check the selected person. Check that **Lock and return to original log** forgets the session across another restart.
@@ -62,9 +62,9 @@ Read [the current release checklist](RELEASE.md) first for account verification,
 ## Publish this build after validation
 
 1. Use the existing signed app's **Settings → Data → Back up to a file** if possible. Store the file privately. It contains readable data. Do not put it in GitHub. Record your current marker and event counts.
-2. Start with an up-to-date copy of main. The app source baseline was v2026.12.30.4. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
+2. Start with an up-to-date copy of main. The app source baseline was v2027.01.02.1. Review any newer work on main before copying this source over it. Keep the repository's .git folder. Include .github and sw.js. Commit and push the changed files. Keep the existing signing secrets.
 3. Open https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml and select **Run workflow** on main. A push alone does not publish an APK.
-4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2027.01.02.1. Use the app's update check or install Jabbity-Release-v2027.01.02.1.apk over the current signed release. Keep the old app installed. Do not use a preview package.
+4. Wait for checks, signing and publication. Check https://github.com/themaptable-prog/Jabbity/releases for v2027.01.02.2. Use the app's update check or install Jabbity-Release-v2027.01.02.2.apk over the current signed release. Keep the old app installed. Do not use a preview package.
 5. Verify the version, counts, For review items, future times and phone alerts. The log migrates to schema 16, which reads schemas 12–16. Earlier apps cannot read schema 16. Keep your older export. If there is too little device storage for the migration safety copy, a migrated log can open read-only. Free space and reopen the app.
 
 ## Check the new recording and family controls

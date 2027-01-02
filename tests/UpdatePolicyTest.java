@@ -26,6 +26,10 @@ public class UpdatePolicyTest {
             try {UpdatePolicy.eligible(bad,v,false);check(false);} catch(IOException e) {check(true);}
         }
         check(UpdatePolicy.trusted(new URL(UpdatePolicy.API)));
+        check(UpdatePolicy.trusted(new URL(UpdatePolicy.SOURCE)));
+        check(!UpdatePolicy.eligible("2026.12.30.4","2026.12.30.4",false));
+        check(UpdatePolicy.eligible("2027.01.02.2","2026.12.30.4",false));
+        check(UpdatePolicy.eligible("2027.01.02.2","2027.01.02.1",false));
         check(UpdatePolicy.trusted(new URL(UpdatePolicy.download(v))));
         check(UpdatePolicy.trusted(new URL("https://release-assets.githubusercontent.com/a")));
         for (String bad:new String[]{"http://github.com","https://github.com.example.com","https://github.com:234","https://github.com@localhost","file:///data"}) {

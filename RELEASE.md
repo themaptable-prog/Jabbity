@@ -1,6 +1,12 @@
-# Jabbity v2027.01.02.1
+# Jabbity v2027.01.02.2
 
 This package contains the web app, Android and iPhone project generators, WidgetKit extension, Cloudflare Worker, D1 migrations, deployment manager and tests. No intermediate version is required.
+
+## Android update status
+
+This release includes the v2027.01.02.1 notification work. The signed Android app checks the public GitHub release only on request. When no newer release is offered, a short, optional lookup compares the version in main. A source version can explain a gap but can never enable a download. If that comparison is unavailable, the public release result still stands. A newer release must have the expected APK name, URL, uploaded state, byte count and GitHub SHA-256 digest. Existing installer, signing identity, version and data compatibility checks remain in force.
+
+A green Pages deployment only updates the website. Before announcing an APK, check that the Android release run completed both build and publish and that the correct APK appears at [https://api.github.com/repos/themaptable-prog/Jabbity/releases/latest](https://api.github.com/repos/themaptable-prog/Jabbity/releases/latest).
 
 ## Record and correct an event
 
@@ -18,7 +24,7 @@ Update both sides for reply acknowledgements. Shares include up to six open and 
 
 See [the notification review](NOTIFICATION-REVIEW.md) and [the Android publishing steps](SETUP.md). This is source for the existing workflow. Compare with current main before merging. Preserve any newer work, especially service changes. The notification update only needs app files and native templates. No Cloudflare deployment, database migration, pilot key or email setup is required.
 
-Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.1 is newer than your latest published release first.
+Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.2 is newer than your latest published release first.
 
 ## Using the new layout
 

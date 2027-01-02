@@ -65,16 +65,20 @@ public class JabbityUpdate extends Plugin {
             HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
             conn.setUseCaches(false);
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(25000);
+            boolean advisory = UpdatePolicy.SOURCE.equals(address);
+            conn.setConnectTimeout(advisory ? 3000 : 12000);
+            conn.setReadTimeout(advisory ? 3000 : 25000);
             conn.setRequestProperty("User-Agent","Jabbity-Android-Update");
             conn.setRequestProperty("Accept",metadata ? "application/vnd.github+json" : "application/octet-stream");
             conn.setRequestProperty("Accept-Encoding","identity");
             boolean streaming=false;
             try {
                 int status=conn.getResponseCode();
+                if (advisory && status!=200) return null;
                 if (metadata && status==404) return null;
-                if (status==403 || status==429) throw new Refused("GitHub refused the request. Try again later.");
+                if (status==429 || (status==403 && "0".equals(conn.getHeaderField("X-RateLimit-Remaining"))))
+                    throw new Refused("GitHub has temporarily limited requests. Wait before checking again.");
+                if (status==403) throw new Refused("GitHub denied access. Check that the release is public.");
                 if (status==301 || status==302 || status==303 || status==307 || status==308) {
                     url=new URL(url,conn.getHeaderField("Location"));
                     continue;
@@ -114,19 +118,35 @@ public class JabbityUpdate extends Plugin {
         if (version!=null) {r.put("version",version); r.put("bytes",expectedSize);}
         return r;
     }
+    // A failed source lookup must never block, select or authorize an APK.
+    private JSObject noUpdate(String installed, String published) {
+        JSObject reply=result(published==null ? "empty" : "current");
+        reply.put("installedVersion",installed);
+        if (published!=null) reply.put("publishedVersion",published);
+        try (InputStream stream=open(UpdatePolicy.SOURCE,64*1024,true)) {
+            if (stream==null) return reply;
+            JSONObject data=json(stream,64*1024);
+            if (!"base64".equals(data.optString("encoding"))) return reply;
+            byte[] bytes=android.util.Base64.decode(data.getString("content"),android.util.Base64.DEFAULT);
+            String source=new JSONObject(new String(bytes,"UTF-8")).getJSONObject("jabbityRelease").getString("version");
+            if (UpdatePolicy.eligible(source,installed,false) &&
+                    (published==null || UpdatePolicy.eligible(source,published,false))) reply.put("sourceVersion",source);
+        } catch (Exception ignored) { /* The release check has already completed. */ }
+        return reply;
+    }
     @PluginMethod public void check(PluginCall call) {
         execute(call,()->{
             reset();
             if (preview() && releaseInstalled()) return result("installed");
+            String current=getContext().getPackageManager().getPackageInfo(getContext().getPackageName(),0).versionName;
             try (InputStream stream=open(UpdatePolicy.API,1024*1024,true)) {
-                if (stream==null) return result("empty");
+                if (stream==null) return noUpdate(current,null);
                 JSONObject r=json(stream,1024*1024);
                 String tag=r.getString("tag_name");
                 if (r.getBoolean("draft") || r.getBoolean("prerelease") || !tag.startsWith("v"))
                     throw new Refused("No compatible stable release is available.");
                 String candidate=tag.substring(1);
-                String current=getContext().getPackageManager().getPackageInfo(getContext().getPackageName(),0).versionName;
-                if (!UpdatePolicy.eligible(candidate,current,preview())) return result("current");
+                if (!UpdatePolicy.eligible(candidate,current,preview())) return noUpdate(current,candidate);
                 JSONArray assets=r.getJSONArray("assets");
                 for (int i=0;i<assets.length();i++) {
                     JSONObject asset=assets.getJSONObject(i);
@@ -135,11 +155,11 @@ public class JabbityUpdate extends Plugin {
                     long bytes=asset.getLong("size");
                     if (!UpdatePolicy.download(candidate).equals(asset.getString("browser_download_url")) ||
                         !"uploaded".equals(asset.optString("state")) || !hash.matches("sha256:[A-Fa-f0-9]{64}") ||
-                        bytes<=0 || bytes>UpdatePolicy.MAX_BYTES) throw new Refused("The release has no usable verified Android download.");
+                        bytes<=0 || bytes>UpdatePolicy.MAX_BYTES) throw new Refused("The APK for "+tag+" has incomplete or invalid download details. Check again after publication.");
                     version=candidate; digest=hash.substring(7); expectedSize=bytes;
                     return result("available");
                 }
-                throw new Refused("The latest GitHub release has no matching Android release APK.");
+                throw new Refused("GitHub lists "+tag+" but its Android APK is missing. Expected "+UpdatePolicy.name(candidate)+".");
             }
         });
     }

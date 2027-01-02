@@ -62,18 +62,25 @@
     say('Checking the latest public release on GitHub…');
     const result=await api.check();
     if (!active()) return;
-    const messages={
-      current:'No newer compatible release is available.',
-      empty:'No public release is available yet. Android builds in GitHub Actions become updates only after a signed release is published.',
-      installed:'A separate signed Jabbity app is already installed. Open it and check for updates there.'
-    };
-    if (Object.hasOwn(messages,result.status)) return say(messages[result.status]);
+    const dated=v=>typeof v==='string'&&/^\d{4}\.\d{2}\.\d{2}\.[1-9]\d{0,8}$/.test(v);
+    if (result.status==='installed') return say('A separate signed Jabbity app is already installed. Open it and check for updates there.');
+    if (result.status==='current'||result.status==='empty') {
+      const lines=['Installed on this phone · v'+(dated(result.installedVersion)?result.installedVersion:APP_VER)];
+      if (result.status==='empty') lines.push('No public release was found on GitHub.');
+      else if(dated(result.publishedVersion)) lines.push('Latest GitHub release · v'+result.publishedVersion);
+      if (dated(result.sourceVersion)) {
+        lines.push('The source on main is v'+result.sourceVersion+'. GitHub hasn’t offered that version as the latest Android release.');
+        lines.push('The publisher needs to finish the Jabbity Android release workflow. Check again after publication.');
+      } else if(result.status==='current') lines.push('No newer Android release is available.');
+      else lines.push('A signed Android release must be published before this phone can update.');
+      return say(lines.join('\n'));
+    }
     if (result.status!=='available' || !/^\d{4}\.\d\d\.\d\d\.[1-9]\d*$/.test(result.version) ||
         !Number.isSafeInteger(result.bytes) || result.bytes<=0 || typeof result.preview!=='boolean')
       throw Error('Unexpected release details. Check again later.');
     phase='available';candidate=result;
     const amount=(result.bytes/1048576).toFixed(1)+' MB';
-    say('Jabbity v'+result.version+' · '+amount+'\n'+(result.preview?
+    say('Installed · v'+APP_VER+'\nAvailable · v'+result.version+' · '+amount+'\n'+(result.preview?
       'This preview uses a separate app ID. The signed release installs beside it. Save your backup and restore it in the release before switching alerts.':
       'This updates the installed app. Jabbity checks the APK, signing key and supported data formats. A backup is recommended, not required.'));
   });
