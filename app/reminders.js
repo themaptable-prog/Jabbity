@@ -193,6 +193,7 @@
     try { Vault.storage.setItem(replyKey,JSON.stringify(savedReplies().filter(r=>r.token!==token))); }
     catch (_) { /* The saved response still guards the occurrence. */ }
     const response=latestReminderResponse(g,row.at);
+    RecentReplies.remember(response,"Phone",isActivityReminder(g));
     if (response?.review || (isActivityReminder(g) && response?.eid && pendingRecord(response.eid))) return {gid:g.gid,mode:'review',responseId:response.id};
     return to ? {gid:g.gid,sourceId:g.rid||'primary',when:Date.parse(to),mode:'upcoming'} : {gid:g.gid,mode:'history',responseId:response?.id};
   }
@@ -417,7 +418,7 @@
     prevList=signature;
     list.replaceChildren();
     if (!api || !enabled || !rows.length) return;
-    list.append(elem('h3','Phone alerts by group'),elem('p','This setting includes every record and schedule in the group on this phone.','hint'));
+    list.append(elem('h3','Phone alerts by medication'),elem('p','This setting includes every record and schedule in the medication on this phone.','hint'));
     for (const g of rows) {
       const control=statusButton(g.name,!muted.has(g.gid),{className:'alert-group'});
       control.addEventListener('change',()=>{
@@ -680,7 +681,7 @@
   }
   window.resendReminder=api ? async (source,slot)=>{
     if (resending) {toast('Already resending a notification.');return false;}
-    if (!enabled || muted.has(source.gid)) {toast('Enable phone alerts for this group before resending.');return false;}
+    if (!enabled || muted.has(source.gid)) {toast('Enable phone alerts for this medication before resending.');return false;}
     if (storeRefused() || storageWarned) {toast('Saving is paused. Check your data before resending.');return false;}
     resending=true;
     try {

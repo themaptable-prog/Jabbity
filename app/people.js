@@ -460,7 +460,7 @@
     const label=input(a,'Name to show on their device'),from=input(a,'From, inclusive (optional)','date'),until=input(a,'Until, exclusive (optional)','date');
     const fields=['time','amount','site'].map(k=>[k,toggle(a,k==='site'?'Marker label':k==='time'?'Event time':'Recorded amount and unit')]);
     const respond=toggle(a,'Allow replies to scheduled activities');
-    a.append(note('Responses also share recent open times, upcoming times and expected amounts, plus review status. Use a whole group with time and amount enabled. Dates use this device’s local midnight.'),btn('Preview access',()=>{
+    a.append(note('Responses also share recent open times, upcoming times and expected amounts, plus review status. Use a whole medication with time and amount enabled. Dates use this device’s local midnight.'),btn('Preview access',()=>{
       const cfg={to:p.sign,alias:required(label),gid:group.value,event:event.value,start:from.value?new Date(from.value+'T00:00').toISOString():'',
         end:until.value?new Date(until.value+'T00:00').toISOString():'',fields:fields.filter(([,f])=>f()).map(([k])=>k),respond:respond()};
       const view=X.project({...cfg,id:'preview'});
@@ -515,7 +515,7 @@
     start('Activity & review',activity);
     section('Review for '+who.name,note('An independent report is different from confirming another person’s action. Check with everyone involved. Delivery receipts alone cannot settle this.'));
     for(const r of db.review.filter(r=>r.person===who.id)){
-      const s=section(r.status,note((groupById(r.gid)?.name||'Removed group')+' · '+fmt(r.at)+' · '+r.count+' independent reports. Only one completion was applied. Review changes the status only.','caution'));
+      const s=section(r.status,note((groupById(r.gid)?.name||'Removed medication')+' · '+fmt(r.at)+' · '+r.count+' independent reports. Only one completion was applied. Review changes the status only.','caution'));
       for(const report of db.reports.filter(x=>x.address===r.address&&x.person===who.id)){
         const target=node('span');
         target.dataset.reviewFor=sharedReportToken(report);s.prepend(target);
@@ -530,7 +530,7 @@
     const s=section('Reports for this person');
     for(const a of state.responses.filter(a=>db.grants.some(g=>g.person===who.id&&g.gid===a.gid&&g.respond)).slice(-50).reverse()){
       if(db.reports.some(r=>r.applied===a.id))continue;
-      s.append(note((groupById(a.gid)?.name||'Group')+' · '+fmt(a.at)+' · local '+a.kind+' · '+fmt(a.changedAt),'logrow'));
+      s.append(note((groupById(a.gid)?.name||'Medication')+' · '+fmt(a.at)+' · local '+a.kind+' · '+fmt(a.changedAt),'logrow'));
     }
     for(const r of (db.history||[]).filter(r=>r.person===who.id))s.append(note('Restored · '+r.action+' · '+fmt(r.at)+' · '+r.result,'logrow'));
     for(const r of db.reports.filter(r=>r.person===who.id).slice().reverse()){

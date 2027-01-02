@@ -367,7 +367,7 @@ function openModal(id) {
      to the home group, so it is offered only when THAT would not cross either. */
   if (!crossesType(e, homeGroup().gid)) {
     const none = document.createElement('option');
-    none.value = '__site'; none.textContent = 'No group (' + homeGroup().name + ')';
+    none.value = '__site'; none.textContent = 'No medication (' + homeGroup().name + ')';
     gsel.appendChild(none);
   }
   state.groups.filter(g => !crossesType(e, g.gid)).forEach(g => {
@@ -573,7 +573,7 @@ function fillStylePicker(e) {
   const viaGroup = (g && g.styleId && styleById(g.styleId)) || defaultStyle(g?.type);
   const inherit = document.createElement('option');
   inherit.value = '';
-  inherit.textContent = 'As its group says \u2014 ' + (viaGroup ? viaGroup.name : 'the default');
+  inherit.textContent = 'As its medication says \u2014 ' + (viaGroup ? viaGroup.name : 'the default');
   sel.appendChild(inherit);
   for (const st of state.styles) {
     /* the marker's own fit is its group's type; what it already wears is always offered */
@@ -663,7 +663,7 @@ function addRecordFromModal() {
   if (!e) return false;
   const g = groupOf(e);
   if (($('f-group').value==='__site' ? homeGroup().gid : $('f-group').value)!==g?.gid) {
-    toast('Save your group change before adding a record.');
+    toast('Save your medication change before adding a record.');
     return false;
   }
   return recordWithQuantity(g,e,quantity=>{
@@ -756,12 +756,12 @@ $('f-size-reset').addEventListener('click', () => {
    other - the group's page had to be found again by hand. */
 $('f-group-page').addEventListener('click', () => {
   const e = byId(modalId);
-  if (!e) { toast('This marker has no group'); return; }
+  if (!e) { toast('This marker has no medication'); return; }
   /* the same IDEA-61 fix as its twin above, and for the same reason: two doors off one page
      must not disagree about whether walking through them keeps your work */
   if (!dismissModal()) return;
   const g = groupOf(e);
-  if (!g) { toast('This marker has no group'); return; }
+  if (!g) { toast('This marker has no medication'); return; }
   openGroupDetail(g.gid);
   showView('settings');
   showSetPage('Groups');

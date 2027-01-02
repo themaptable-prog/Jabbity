@@ -124,7 +124,7 @@ function cleanGroups(arr, entries = []) {
   for (const m of entries) if (!m.archived) activeCounts.set(m.gid, (activeCounts.get(m.gid) || 0) + 1);
   if (!Array.isArray(arr)) return [];
   const seen = new Set();
-  if (arr.length > MAX_GROUPS) noteTrim(arr.length - MAX_GROUPS + ' group(s)');  // B4: never silent
+  if (arr.length > MAX_GROUPS) noteTrim(arr.length - MAX_GROUPS + ' medication(s)');  // B4: never silent
   return arr.slice(0, MAX_GROUPS).map(g => {
     if (!g || typeof g.name !== 'string') return null;
     const gid = (typeof g.gid === 'string' && g.gid && !seen.has(g.gid)) ? g.gid : 'g-' + Math.random().toString(36).slice(2, 9);
@@ -282,7 +282,7 @@ function cleanEvents(raw, entries, groups) {
     if (perGroup[k] > MAX_TALLY) { over++; continue; }
     out.push(ev);
   }
-  if (over) noteTrim(over + ' record(s) over a group limit');   // B4: never silent
+  if (over) noteTrim(over + ' record(s) over a medication limit');   // B4: never silent
   return out;
 }
 
@@ -521,10 +521,10 @@ function validateStoredReminders(groups, occurrences, responses = [], events = [
   for (const g of groups) {
     if (['earlyRule','lateRule'].some(k=>g[k]!==undefined && !Jab.def('group').fields[k].values.includes(g[k])) ||
         !validInt(g.earlyMinutes,0,525600)) throw Error('Invalid timing preferences');
-    if (g.notes!=null && typeof g.notes!=='string') throw new Error('Invalid group notes');
+    if (g.notes!=null && typeof g.notes!=='string') throw new Error('Invalid medication notes');
     if (!validSnooze(g.snooze) || !validInt(g.courseProgress, 0, Jab.limits.COUNTDOWN_MAX) ||
         !validId(g.rotation?.skipId) || (g.reviewSkips != null && typeof g.reviewSkips !== 'boolean')) {
-      throw new Error('Invalid group progress or reminder rules');
+      throw new Error('Invalid medication progress or reminder rules');
     }
     if (g.schedule != null) validateSchedule(g.schedule);
     if (g.followUps === undefined) continue;
@@ -629,10 +629,10 @@ function decodeRecords(src) {
   validateStoredQuantities(src);
   validateStoredReminders(src.groups, src.occurrences, src.responses, src.events, src.settings);
   for (const g of src.groups) {
-    if (g.type != null && !Jab.vocab.TYPES.includes(g.type)) throw new Error('Unknown group type');
+    if (g.type != null && !Jab.vocab.TYPES.includes(g.type)) throw new Error('Unknown medication type');
   }
   if (!src.groups.length && (src.entries.length || src.events.length || src.occurrences.length)) {
-    throw new Error('Missing groups');
+    throw new Error('Missing medications');
   }
   const entries = sanitizeEntries(src.entries);
   const groups = cleanGroups(src.groups, entries);

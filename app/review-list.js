@@ -4,7 +4,7 @@ function reminderProblems(g) {
   const owner=reminderOwner(g);
   if (!owner || !isActivityReminder(g)) return '';
   const sc=g.schedule;
-  if (sc.needsTypeReview) return 'Paused after moving groups. Check the new action before resuming.';
+  if (sc.needsTypeReview) return 'Paused after moving medications. Check the new action before resuming.';
   if (owner.type==='tally') {
     const target=sc.targetMid && byId(sc.targetMid);
     if (!target || target.archived || target.gid!==g.gid) return 'Choose a current tally marker';
@@ -193,7 +193,7 @@ function renderReviewItems(list,data,filter,edit) {
   for (const g of data.problems) {
     const card=reminderEl('article','agenda-item review-item');
     card.append(reminderEl('h3','',g.name),reminderEl('p','agenda-note',reminderProblems(g)),
-      reminderButton('Check schedule',()=>edit(g)),reminderButton('Open group',()=>window.visitReminderSource({gid:g.gid})));
+      reminderButton('Check schedule',()=>edit(g)),reminderButton('Open medication',()=>window.visitReminderSource({gid:g.gid})));
     list.append(card);
   }
 }

@@ -179,7 +179,7 @@ function correctSkippedTurn(response, iso, options={}) {
   if (!state.responses.includes(response) || response.kind !== 'ignored' || response.eid ||
       !response.lap || !response.pos || g?.type !== 'circuit' || !m || m.gid !== g.gid ||
       groupEventRoom(g.gid) <= 0) {
-    toast('The skipped turn is unavailable. Review the marker and group.'); return false;
+    toast('The skipped turn is unavailable. Review the marker and medication.'); return false;
   }
   const now = new Date().toISOString();
   const ev = { eid:mintId(), gid:g.gid, mid:m.id, amount:1, pos:response.pos, at, created:now };
@@ -276,12 +276,12 @@ function offerMapPlacement(g,pt) {
       (v.quantity || g.quantity?' · '+quantityText(v.quantity):'')+
       (records.length>1 && due.has(v.eid)?' · Due '+fmtShort(due.get(v.eid)):'')
   }));
-  if (!countdownDone(g)) choices.push({gid:null,label:'Record a new activity here'});
+  if (g.trackSite!==false && !countdownDone(g)) choices.push({gid:null,label:'Record a new activity here'});
   const originalSide=side;
   openChooser('What belongs at this spot in '+g.name+'?',choices,eid=>{
     if (groupById(g.gid)!==g || state.settings.activeGid!==g.gid || side!==originalSide) return;
     if (eid) placePendingAt(eid,pt);
-    else if (!countdownDone(g)) addEntry(pt.x,pt.y,{gid:g.gid,manualTap:true});
+    else if (g.trackSite!==false && !countdownDone(g)) addEntry(pt.x,pt.y,{gid:g.gid,manualTap:true});
   });
   return true;
 }

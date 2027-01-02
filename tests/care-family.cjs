@@ -50,6 +50,10 @@ async function run(engine){
  assert.equal(await p.evaluate(()=>Profiles.read(Vault.db.people[0],()=>state.events.length)),0);
  await p.evaluate(n=>hooks.localNotificationActionPerformed({actionId:'complete',notification:n}),target);
  assert.equal(await p.evaluate(()=>state.events.length),1);
+ await p.locator('.care-nav').getByText('Today',{exact:true}).tap();
+ assert.match(await p.locator('.quick-recent').innerText(),/Phone/);
+ await p.locator('.quick-recent').getByText('Edit record').tap();
+ assert.match(await p.locator('#record-sheet').innerText(),/Alex/);
  assert.deepEqual(errors,[]);console.log('PASS',engine.name(),'family visibility, same-time profile alarms, reply routing and duplicate protection');
  }finally{await browser.close();}
 }

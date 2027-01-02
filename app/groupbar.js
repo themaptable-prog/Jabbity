@@ -78,8 +78,8 @@ function renderGroupRow(host) {
   const tint = groupTint(g);
   trigger.dataset.gid = g.gid;
   trigger.className = 'group-trigger gb-btn active-g ' + (visible ? 'shown' : 'hidden-g');
-  trigger.title = g.name + ' · Tap to choose groups. Hold for details.';
-  trigger.setAttribute('aria-label', 'Active group · ' + g.name + (visible ? '' : ' · Hidden') + '. Choose groups');
+  trigger.title = g.name + ' · Tap to choose medications. Hold for details.';
+  trigger.setAttribute('aria-label', 'Active medication · ' + g.name + (visible ? '' : ' · Hidden') + '. Choose medications');
   trigger.style.setProperty('--gcol', tint || 'var(--accent)');
   trigger.style.color = visible && tint ? textOn(tint) : '';
   const name = document.createElement('span');
@@ -120,7 +120,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
   const title = node('h2', '', 'Medications');
   title.id = 'body-groups-title';
   const done = groupControl('Done', 'btn primary bg-done', closeChooser);
-  header.append(title, infoBtn('groups','groups'), done);
+  header.append(title, infoBtn('groups','medications'), done);
   const status = node('p', 'hint');
   status.id = 'body-groups-status';
   status.setAttribute('role','status');
@@ -128,7 +128,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
   const all = groupControl('All on','btn',()=>setShown(()=>true));
   const none = groupControl('All off','btn',()=>setShown(()=>false));
   const solo = groupControl('Active only','btn',()=>setShown(gid=>gid === state.settings.activeGid));
-  const add = groupControl('+ Group','btn bg-add',()=>{
+  const add = groupControl('+ Medication','btn bg-add',()=>{
     closeChooser();
     addGroupFromBar();
   });
@@ -147,15 +147,15 @@ function openBodyGroupPicker(anchor = $('body-group')) {
       closeChooser();
       showGroupDetails(g.gid);
     });
-    details.setAttribute('aria-label', g.name + ' · Group details');
-    details.title='Group details';
+    details.setAttribute('aria-label', g.name + ' · Medication details');
+    details.title='Medication details';
     details.append(node('span','bg-info','i'));
 
     const dot = node('span', 'bg-dot');
     dot.style.backgroundColor = groupTint(g);
     const label = node('span','bg-name',g.name);
     const kind = g.type[0].toUpperCase() + g.type.slice(1);
-    label.append(node('span','bg-kind',kind + (g.defaultActive ? ' · Startup' : '')));
+    label.append(node('span','bg-kind',kind + (g.trackSite===false?' · Sites off':'') + (g.defaultActive ? ' · Startup' : '')));
 
     const show = statusButton('',groupShown(g.gid),{
       ariaLabel:'Show ' + g.name + ' on the map and Ladder', className:'bg-show', compact:true
@@ -173,7 +173,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
     });
     use.append(dot,label);
     use.setAttribute('aria-pressed', String(active));
-    use.setAttribute('aria-label', 'Use ' + g.name + ' as the active group');
+    use.setAttribute('aria-label', 'Use ' + g.name + ' as the active medication');
     if (active) current = row;
     row.append(use, show, details);
     rows.push({gid:g.gid, show});
@@ -184,7 +184,7 @@ function openBodyGroupPicker(anchor = $('body-group')) {
     const shown = shownGids();
     const visible = groupShown(state.settings.activeGid);
     status.textContent = shown.length + ' of ' + rows.length + ' shown on Body and Ladder. ' +
-      (visible ? 'Tap a name to select it.' : 'The active group is off. Show it or choose another to add markers.');
+      (visible ? 'Tap a name to select it.' : 'The active medication is off. Show it or choose another to add markers.');
     all.disabled = shown.length === rows.length;
     none.disabled = !shown.length;
     solo.disabled = shown.length === 1 && visible;
@@ -340,7 +340,7 @@ function deleteGroupNow(gid) {
 function groupNotesReady(...groups) {
   groupDetailParts.flushNotes();
   if (!groups.some(g => groupDetailParts.hasDraft(g))) return true;
-  toast('Save your group notes before continuing.');
+  toast('Save your medication notes before continuing.');
   return false;
 }
 
@@ -350,7 +350,7 @@ async function deleteOrResetGroup(gid) {
   if (!canDeleteGroup(gid)) {
     /* this used to RESET the flagged group instead - a button labelled Delete that silently
        wiped a group's settings and kept it. One rule, one outcome: the last group stays. */
-    toast('Keep at least one group');
+    toast('Keep at least one medication');
     return false;
   }
   /* THE CONFIRM NAMES THE SIZE OF IT. Moving the markers into another group was the only
@@ -361,7 +361,7 @@ async function deleteOrResetGroup(gid) {
   const c = deleteGroupCounts(gid);
   const before = histSnap;
   const bits = [];
-  if (g.notes) bits.push('group notes');
+  if (g.notes) bits.push('medication notes');
   if (c.markers) bits.push(c.markers + (c.markers === 1 ? ' marker' : ' markers'));
   /* the records are named even when there are NO markers: a group can hold the kept records
      of markers deleted out of it, and calling that group empty while destroying them was the
@@ -373,17 +373,17 @@ async function deleteOrResetGroup(gid) {
   const responses = state.responses.filter(r => r.gid === gid).length;
   if (responses) bits.push(responses + (responses === 1 ? ' response' : ' responses'));
   const what = bits.join(', ');
-  if (!await confirmBox('Delete the group \u201c' + g.name + '\u201d? '
+  if (!await confirmBox('Delete the medication \u201c' + g.name + '\u201d? '
       + (what ? 'This also removes its ' + what + '. ' : 'It holds nothing. ')
       + 'Its style and rules are not touched.', g.schedule || count || responses || g.notes ? 'Continue' : 'Delete'))
     return false;
   if ((g.schedule || count || responses || g.notes) && await confirmBox('Delete “' + g.name + '” and cancel all its reminders? '
-      + 'This removes its ' + what + '.', 'Delete group') !== 'yes') return false;
+      + 'This removes its ' + what + '.', 'Delete medication') !== 'yes') return false;
   if (histSnap !== before || g !== groupById(gid) || !deleteGroupNow(gid)) return false;
   /* deleting from inside the "+ group" popup used to leave that popup open, editing a group
      that no longer existed */
   groupsChanged();             // D1: one contract - reconcile, save, repaint everything
-  toastU('Group deleted' + (what ? ' \u2014 ' + what + ' with it' : ''));
+  toastU('Medication deleted' + (what ? ' \u2014 ' + what + ' with it' : ''));
   return true;
 }
 
@@ -412,7 +412,7 @@ async function mergeGroupInto(srcGid, dstGid) {
   /* merging a group away deletes it, so the same rule applies: the last one stays. This
      read src.site - a privileged group that no longer exists - so with Site gone the
      guard silently stopped guarding anything. */
-  if (!canDeleteGroup(srcGid)) { toast('Keep at least one group'); return false; }
+  if (!canDeleteGroup(srcGid)) { toast('Keep at least one medication'); return false; }
   if (!groupNotesReady(src, dst)) return false;
   const movers = state.entries.filter(e => e.gid === srcGid);
   if (!checkGroupCapacity(dstGid, movers)) return false;
@@ -420,7 +420,7 @@ async function mergeGroupInto(srcGid, dstGid) {
   /* the destination has a per-group record cap; refuse out loud (the import Merge precedent)
      rather than seat it past MAX_TALLY for the next load to trim silently */
   if (eventsOfGroup(dstGid).length + evN > MAX_TALLY) {
-    toast('\u201c' + dst.name + '\u201d cannot take that many records \u2014 ' + MAX_TALLY + ' per group is the most');
+    toast('\u201c' + dst.name + '\u201d cannot take that many records \u2014 ' + MAX_TALLY + ' per medication is the most');
     return false;
   }
   const before = histSnap;
@@ -432,12 +432,12 @@ async function mergeGroupInto(srcGid, dstGid) {
   const notes = src.notes && dst.notes && src.notes !== dst.notes
     ? dst.notes + '\n\n' + src.name + '\n' + src.notes : dst.notes || src.notes;
   const changes = [
-    src.notes ? 'Group notes will be kept in the destination.' : '',
+    src.notes ? 'Medication notes will be kept in the destination.' : '',
     count ? count + (count === 1 ? ' follow-up moves.' : ' follow-ups move.') : '',
     converted ? 'Its main schedule becomes a separate review reminder. It will not log activities.' : '',
     dst.type === 'countdown' ? 'The destination course keeps its current count.' : '',
     converted?.schedule.pausedAt ? 'That follow-up stays paused.' : '',
-    converted?.schedule.anchor === 'rolling' ? 'It will no longer follow group records.' : '',
+    converted?.schedule.anchor === 'rolling' ? 'It will no longer follow medication records.' : '',
     dst.schedule?.anchor === 'rolling' ? 'The destination’s rolling schedule includes the moved records.' : ''
   ].filter(Boolean).join(' ');
   const msg = 'Merge \u201c' + src.name + '\u201d into \u201c' + dst.name + '\u201d? Its ' +
@@ -499,7 +499,7 @@ function offerMergeGroup(gid) {
      from it rather than from every group. */
   const same = state.groups.filter(g => g.gid !== gid && g.type === src.type);
   if (!same.length) {
-    toast('There is no other ' + src.type + ' group to merge “' + src.name + '” into');
+    toast('There is no other ' + src.type + ' medication to merge “' + src.name + '” into');
     return;
   }
   const rows = same.map(g => ({ gid: g.gid, label: g.name + groupKindLabel(g) }));
@@ -518,7 +518,7 @@ function addGroupFromBar() {
      never seen. Nothing is created until a type is picked; Cancel and the backdrop make
      nothing, so the group-is-real-from-this-moment rule starts at the pick, where it did. */
   const units=statusButton('With units (except Tally)',false,{id:'chooser-quantity'});
-  openChooser('New group…', [
+  openChooser('New medication…', [
     { gid: 'series', label: 'Series — spots that take rung order' },
     { gid: 'circuit', label: 'Circuit — a ring of sites with a next one due' },
     { gid: 'countdown', label: 'Countdown — counts a course down to done' },

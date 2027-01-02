@@ -200,7 +200,7 @@ function groupEventRoom(gid) { return Math.max(0, MAX_TALLY - eventsOfGroup(gid)
 // reload discard records or sites, even though the move looked successful.
 function checkGroupCapacity(gid, markers) {
   const g = groupById(gid);
-  if (!g) { toast('That group is no longer available'); return false; }
+  if (!g) { toast('That medication is no longer available'); return false; }
   const moving = markers.filter(e => e.gid !== gid);
   if (!moving.length) return true;
   const ids = new Set(moving.map(e => e.id));
@@ -217,7 +217,7 @@ function checkGroupCapacity(gid, markers) {
     return false;
   }
   if (g.type === 'tally' && (moving.some(e => e.quantity) || incoming.some(v => v.quantity))) {
-    toast('Use a Series, Circuit or Countdown group for these amounts.');
+    toast('Use a Series, Circuit or Countdown medication for these amounts.');
     return false;
   }
   return checkSiteCapacity(g, moving.filter(e => !e.archived).length);
@@ -232,7 +232,7 @@ function checkSiteCapacity(g, extra) {
     }
   } else if (g.type === 'countdown' && Number.isFinite(g.start)
       && state.entries.filter(e => !e.archived && e.gid === g.gid).length + extra > g.start) {
-    toast('This countdown is full. Increase the count in Groups first.');
+    toast('This countdown is full. Increase the count in Medications first.');
     return false;
   }
   return true;
@@ -298,8 +298,8 @@ function canRecordInGroup(g) {
     return false;
   }
   if (g && groupEventRoom(g.gid) <= 0) {
-    toast('“' + (g.name || 'This group') + '” has reached its limit of ' +
-      MAX_TALLY.toLocaleString() + ' records. Start a new group to keep going.');
+    toast('“' + (g.name || 'This medication') + '” has reached its limit of ' +
+      MAX_TALLY.toLocaleString() + ' records. Start a new medication to keep going.');
     return false;
   }
   return true;
@@ -320,7 +320,7 @@ function recordWithQuantity(g, marker, done, forceAsk = false) {
     used = true;
     if (groupById(g.gid) !== g || (marker && (byId(marker.id) !== marker || groupOf(marker) !== g)) ||
         histSnap !== snapshot || context() !== original) {
-      toast('The site or group changed. Review it and try again.');
+      toast('The site or medication changed. Review it and try again.');
       return;
     }
     done({quantity:quantity ?? null});
@@ -376,7 +376,7 @@ function addEvent(marker, opts) {
   }
   const left = groupEventRoom(gid);
   if (gid && left && left <= 250) {
-    toast('“' + (g.name || 'This group') + '” has ' + left.toLocaleString() +
+    toast('“' + (g.name || 'This medication') + '” has ' + left.toLocaleString() +
       ' records left before it is full.');
   }
   return ev;

@@ -54,7 +54,7 @@ function attachOrphans(run) {
   if (offerPendingPlacement(evs)) return;
   const rows = actives().filter(m => orphanTarget(evs, m)).map(m => ({
     id: m.id,
-    label: markerName(m) + ' \u00b7 ' + ((groupOf(m) || {}).name || 'no group')
+    label: markerName(m) + ' \u00b7 ' + ((groupOf(m) || {}).name || 'no medication')
   }));
   const count = evs.length + (evs.length === 1 ? ' record' : ' records');
   const choices = rows.map(r => ({ gid: r.id, label: r.label }));
@@ -111,7 +111,7 @@ function attachOrphansTo(evs, mid) {
     return false;
   }
   if (evs.filter(v => v.gid !== m.gid).length > groupEventRoom(m.gid)) {
-    toast('There is no room for these records in that group.');
+    toast('There is no room for these records in that medication.');
     return false;
   }
   const links = linkedFollowUps(new Set(), evs);
@@ -225,7 +225,7 @@ function openGroupPicker(e, title, onPick) {
     label: g.name + groupKindLabel(g) + (from && g.gid === from.gid ? '  \u2190 where it is now' : '')
   }));
   if (!rows.length || (rows.length === 1 && from && rows[0].gid === from.gid)) {
-    toast('There is no other group that ' +
+    toast('There is no other medication that ' +
       (from && from.type === 'tally' ? 'counts amounts' : 'records placements') +
       ' to put this marker in');
     return;
@@ -316,7 +316,7 @@ function openMenu(id, cx, cy) {
       save(); renderAll(); closeMenu();
       toast(e.pin !== null ? 'Number ' + e.pin + ' locked to this marker' : 'Number unlocked');
     }));
-  menuSection('Copy or change group');
+  menuSection('Copy or change medication');
   menu.appendChild(menuButton('Create from copy', () => {
     const c = copyEntryInto(e, e.gid, {});
     if (!c) return;
@@ -334,7 +334,7 @@ function openMenu(id, cx, cy) {
       toastU('Copied into ' + (groupById(gid) || {}).name);
     });
   }));
-  menu.appendChild(menuButton('Change group\u2026', () => {
+  menu.appendChild(menuButton('Change medication\u2026', () => {
     closeMenu();
     openGroupPicker(e, 'Move this marker to', gid => {
       if (moveEntryToGroup(id, gid)) {
@@ -363,10 +363,10 @@ function openMenu(id, cx, cy) {
 // This summary is also available to older group-menu callers.
 function groupStatusText(g) {
   const bits = [];
-  bits.push(state.settings.activeGid === g.gid ? 'active group' : 'not active');
+  bits.push(state.settings.activeGid === g.gid ? 'active medication' : 'not active');
   bits.push(groupShown(g.gid) ? 'shown on the body' : 'hidden on the body');
   if (g.rotation) bits.push(state.settings.activeSetGid === g.gid ? 'rotation followed' : 'rotation not followed');
-  if (g.defaultActive) bits.push('start-up group');
+  if (g.defaultActive) bits.push('start-up medication');
   return bits.join(' · ');
 }
 
@@ -388,7 +388,7 @@ function openGroupMenu(gid, anchorEl) {
   menu.appendChild(status);
   menuSection('Reminders');
   menu.appendChild(recordReminderButton({ gid }));
-  menuSection('Group');
+  menuSection('Medication');
 
   menu.appendChild(menuButton('Its settings\u2026', () => {
     /* no closeMenu() here: showView does it for every non-body view, and a mutant proved a

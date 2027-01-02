@@ -46,7 +46,7 @@ async function run(engine) {
     await p.locator('.bg-bulk').getByText('All off').tap();
     assert.deepEqual(await stateOf(),[false,false,'Site',0,false,2]);
     await tap('.bg-done');
-    assert.match(await p.locator('#click-intent-text').innerText(),/Group off/);
+    assert.match(await p.locator('#click-intent-text').innerText(),/Medication off/);
     const map = await p.locator('#stage').boundingBox();
     await p.touchscreen.tap(map.x+map.width/2,map.y+map.height/2);
     assert.equal(await p.locator('#body-groups').isVisible(),true);

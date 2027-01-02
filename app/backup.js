@@ -869,7 +869,7 @@ function mergedStore(incoming) {
       }
       if (!local.quantity && v.quantity) {
         if (local.gid!==v.gid || groups.get(local.gid)?.type==='tally') {
-          throw new ReminderMergeConflict('A quantity belongs to a different group.');
+          throw new ReminderMergeConflict('A quantity belongs to a different medication.');
         }
         local.quantity={...v.quantity};
       }
@@ -889,7 +889,7 @@ function mergedStore(incoming) {
     const marker = byMarker.get(v.mid);
     if (marker) v.gid = marker.gid;
     const n = (counts.get(v.gid) || 0) + 1;
-    if (n > MAX_TALLY) throw new Error('Group full');
+    if (n > MAX_TALLY) throw new Error('Medication full');
     counts.set(v.gid, n);
   }
   const ids = new Set(next.occurrences.map(o => o.oid));
@@ -919,7 +919,7 @@ async function importPayloadText(text) {
     }
     incoming = decodeStore(payload);
     checkUpgradeRecords(payload,incoming);
-    if (!incoming.groups.length) throw new Error('Missing groups');
+    if (!incoming.groups.length) throw new Error('Missing medications');
   } catch (err) {
     toast('Incomplete or invalid backup. Your records is unchanged.');
     return;
@@ -936,12 +936,12 @@ async function importPayloadText(text) {
   const inFile = backupReminderStats(incoming.groups);
   const choice = await confirmBox(
     'Backup from ' + (Number.isFinite(Date.parse(payload.exportedAt)) ? fmtFull(payload.exportedAt) : 'an unknown time') +
-    '\n' + [backupCount(incoming.groups.length, 'group'), backupCount(incoming.entries.length, 'marker'),
+    '\n' + [backupCount(incoming.groups.length, 'medication'), backupCount(incoming.entries.length, 'marker'),
       backupCount(incoming.events.length, 'record'), backupCount(inFile.total, 'reminder'),
       backupCount(incoming.responses.length, 'response')].join(' · ') +
     '\n\nMerge adds ' + backupCount(countNew(state.entries, incoming.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(state.events, incoming.events, 'eid'), 'record') +
-      ' and missing reminders, responses, quantities or locations. Different group notes are appended. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
+      ' and missing reminders, responses, quantities or locations. Different medication notes are appended. Local defaults stay in place. Conflicting answers or quantities stop the merge.\n\n' +
     'Replace overwrites the record history, reminders and display settings, removing ' +
       backupCount(countNew(incoming.entries, state.entries, 'id'), 'marker') + ', ' +
       backupCount(countNew(incoming.events, state.events, 'eid'), 'record') + ' and ' +
@@ -961,7 +961,7 @@ async function importPayloadText(text) {
   } else {
     try { ({ next, renamed } = mergedStore(incoming)); }
     catch (err) {
-      toast((err instanceof ReminderMergeConflict ? err.message : 'Merge would exceed a storage or group limit.') +
+      toast((err instanceof ReminderMergeConflict ? err.message : 'Merge would exceed a storage or medication limit.') +
         ' Your records is unchanged.');
       return;
     }
@@ -1010,7 +1010,7 @@ async function importPayloadText(text) {
   if (replies) counts.push(backupCount(replies, 'response'));
   const summary = (replace ? 'Restored ' : 'Added ') + counts.join(', ') +
     (renamed ? '. Renamed ' + renamed + ' to avoid duplicates' : '') +
-    (stray ? '. ' + backupCount(stray, 'marker') + ' without a group' : '');
+    (stray ? '. ' + backupCount(stray, 'marker') + ' without a medication' : '');
   if (replace || snapNow() !== before) toastU(summary);
   else toast('Already had every item in that backup.');
 }
@@ -1022,7 +1022,7 @@ async function eraseAll() {
   const ok = await confirmBox(
     refused ? 'Erase the stored log this version could not read? Save the original file first if you need to keep it. This cannot be undone.'
     : 'Erase ' + state.entries.length + ' markers, ' + state.events.length +
-      ' records, all groups, schedules, responses, settings and the pre-update copy? This cannot be undone. Back up first if you need a copy.',
+      ' records, all medications, schedules, responses, settings and the pre-update copy? This cannot be undone. Back up first if you need a copy.',
     'Erase everything');
   if (!ok) return;
 

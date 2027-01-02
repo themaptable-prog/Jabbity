@@ -200,7 +200,7 @@ function prepareUpdateData() {
   if (!appLocked) {
     groupDetailParts.flushNotes();
     if (state.groups.some(groupDetailParts.hasDraft)) {
-      throw new Error('Group notes are unsaved. Retry saving them before updating.');
+      throw new Error('Medication notes are unsaved. Retry saving them before updating.');
     }
   }
   if (appLocked || storeRefused() || storageWarned || !storeCurrent()) {

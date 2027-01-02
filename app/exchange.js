@@ -124,7 +124,7 @@ const Exchange=(()=>{
   }
   function grant(config){
     if(!groupById(config.gid)||!config.alias||!config.fields.length||config.start&&config.end&&config.start>=config.end||
-        config.respond&&(config.event||!config.fields.includes('time')||!config.fields.includes('amount')))throw Error('Check group, dates and fields. Action access requires time and amount for the group.');
+        config.respond&&(config.event||!config.fields.includes('time')||!config.fields.includes('amount')))throw Error('Check medication, dates and fields. Action access requires time and amount for the medication.');
     commit(d=>{
       const g={...config,id:id(),person:who.id,rev:0};d.grants.push(g);publish(g);
     });

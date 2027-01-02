@@ -1,12 +1,14 @@
-# Jabbity v2027.01.02.2
+# Jabbity v2027.01.02.3
+
+See [Quick setup and reminder review](QUICK-REVIEW.md) for one-tap recording, awake hours, corrections, markers and the three-device test plan.
 
 Read [the current release checklist](RELEASE.md) first for account verification, family views, reminder behaviour, widgets and installation. Older navigation instructions apply to Classic layout.
 
 **Today, medications and family views.** Use the new bottom navigation and the Body shortcut at the top. More → Settings opens the full settings. Use More → Classic layout to follow older Body-first instructions. The Android publisher checks the repository, starts the release and verifies its download.
 
-**Reminders** opens with the current due list, then unanswered missed times if nothing is due, then Upcoming. Recent shows responses in the past 24 hours. A filled pin keeps the selected group or upcoming date on this device for the current profile. Returning to All groups or Today clears the corresponding pin. A notification can temporarily open another group.
+**Reminders** opens with the current due list, then unanswered missed times if nothing is due, then Upcoming. Recent shows responses in the past 24 hours. A filled pin keeps the selected medication or upcoming date on this device for the current profile. Returning to All medications or Today clears the corresponding pin. A notification can temporarily open another medication.
 
-**Place markers** lists completions that still need a site across all groups for the active person. The location icon on Body opens the same list. Adding the site preserves the recorded time. In the Body group picker, tap the name to select and show a group. The tick marks the selected group. Use the visibility control independently or the information icon for group details.
+**Place markers** lists completions that still need a site across all medications for the active person. The location icon on Body opens the same list. Adding the site preserves the recorded time. In the Body medication picker, tap the name to select and show a medication. The tick marks the selected medication. Use the visibility control independently or the information icon for medication details.
 
 **Cloudflare setup and updates from exported source** — Extract the entire source folder. On Windows, open Jabbity-Cloudflare.cmd or run `./Jabbity-Cloudflare.ps1` in PowerShell. Choose option 8 to test the launcher without credentials. Choose option 2 and staging for the first deployment. [Read the prompts and recovery guide](CLOUDFLARE.md). The launcher is separate from the signed Android release workflow.
 

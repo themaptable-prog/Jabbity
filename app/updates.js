@@ -10,7 +10,7 @@
   const controls=[...panel.querySelectorAll('button')];
   let phase='idle', candidate=null, busy=false, exported=false, checked=null, generation=0, backupIssue='';
   window.updateDialogOpen=()=>busy;
-  const summary=copy=>copy.groups+' groups · '+copy.markers+' markers · '+copy.records+' records · '+
+  const summary=copy=>copy.groups+' medications · '+copy.markers+' markers · '+copy.records+' records · '+
     copy.pending+' awaiting placement · '+copy.reminders+' schedules · '+copy.responses+' responses';
   const snapshot=()=>JSON.stringify([state.groups,state.entries,state.events,state.occurrences,state.responses,state.styles,state.rules]);
   function paint() {

@@ -103,7 +103,7 @@ function quantityStats(d, facts) {
   for (const v of d.events) {
     const g = d.groups.get(v.gid);
     if (!groups.has(v.gid)) groups.set(v.gid, {
-      gid:v.gid, name:g?.name || 'No group', records:0, missing:0,
+      gid:v.gid, name:g?.name || 'No medication', records:0, missing:0,
       policy:quantityPolicy(g), currentUnit:g?.type === 'tally' ? tallyUnit(g) : g?.quantity?.unit,
       units:new Map()
     });
@@ -226,8 +226,8 @@ function reportFortnight(events) {
 
 // One layout for spreadsheet and HTML exports. Keep numeric actual amounts
 // blank for missing values. Current defaults have their own labelled columns.
-const reportHead = ['Type','Rung','Label','Side','Group','When','Amount','Unit','Note',
-  'Archived','Hidden','Amount status','Current group default','Current group unit',
+const reportHead = ['Type','Rung','Label','Side','Medication','When','Amount','Unit','Note',
+  'Archived','Hidden','Amount status','Current medication default','Current medication unit',
   'Marker override','Override unit','Missing amounts'];
 
 function* exportRows(d, withEvents = true) {
@@ -413,7 +413,7 @@ function renderReports() {
     perGroup.set(v.gid, (perGroup.get(v.gid) || 0) + 1);
   }
   $('rc-groups').innerHTML = chartMarkup(
-    [...perGroup.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: d.groups.get(k)?.name || 'no group', value: n })), {top:true});
+    [...perGroup.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: d.groups.get(k)?.name || 'no medication', value: n })), {top:true});
   $('rc-sides').innerHTML = chartMarkup(
     [{ label: 'front', value: facts.sides.front }, { label: 'back', value: facts.sides.back }]);
 
@@ -541,7 +541,7 @@ function reportHtml() {
     '</div>' +
     '<h2>Activity</h2>' + chartMarkup(reportSeries(d.events, reportUnit)
       .map(b => ({ label: label(b.key), value: b.count }))) +
-    (facts.quantities.length ? '<h2>Quantities by group</h2>' + quantityStatsMarkup(facts.quantities) : '') +
+    (facts.quantities.length ? '<h2>Quantities by medication</h2>' + quantityStatsMarkup(facts.quantities) : '') +
     '<h2>Amounts, last 14 days</h2>' + unitChartsMarkup(reportFortnight(d.events)) +
     table + '</body></html>';
 }
@@ -554,7 +554,7 @@ function runReportCsv() {
   const split = $('rep-csv-split') ? $('rep-csv-split').value : 'none';
   const stamp = localDay(new Date());
   const keyOf = (gid, at, m) => {
-    if (split === 'group') { const g = d.groups.get(gid); return g ? g.name : 'no group'; }
+    if (split === 'group') { const g = d.groups.get(gid); return g ? g.name : 'no medication'; }
     if (split === 'side') return m ? m.side : 'no marker';
     if (split === 'month') return String(at).slice(0, 7);
     return 'all';

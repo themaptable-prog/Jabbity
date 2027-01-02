@@ -48,7 +48,7 @@ async function run(engine){
  await nav('History');await p.locator('#confirm-yes').tap();await tap('Sample');
  await sheet.getByText('Delete record').tap();await sheet.getByText('Reopen reminder').tap();assert.equal((await report()).records,1);
  await sheet.getByText('Confirm delete').tap();assert.equal((await report()).records,0);assert.equal((await report()).due.length,13);
- await nav('Today');await care.locator('.due .primary').tap();
+ await nav('Today');await care.locator('.due').getByText('Time or amount',{exact:true}).tap();
  await sheet.getByText('Another time').tap();await sheet.locator('input[type=datetime-local]').fill(actual);
  await save();assert.equal(await p.evaluate(()=>toLocalInput(state.events[0].at).slice(0,16)),actual);
  await p.locator('#toast').getByText('View record').tap();

@@ -197,7 +197,7 @@
       submit:(q,close)=>{
         if (groupById(g.gid)!==g || g.quantity!==current || (marker &&
             (byId(marker.id)!==marker || marker.gid!==g.gid || marker.quantity!==markerQuantity)))
-          return 'The group or marker changed. Cancel and open it again.';
+          return 'The medication or marker changed. Cancel and open it again.';
         close();
         callback(q);
       }
@@ -251,7 +251,7 @@
       unit:config?.unit || old?.unit || '',editingUnit:!config,
       accept:'Save default',omit:old?'Clear marker default':'',
       help:config?'Only new records at this marker use this default. Earlier records keep their amounts.':
-        'Enable matching units in the group to use this marker default on new records.',
+        'Enable matching units in the medication to use this marker default on new records.',
       submit:q=>{
         if (groupOf(m)!==g || g.quantity!==config || byId(m.id)!==m) return 'This marker changed. Open it again.';
         return replaceQuantity(m,old,q,q?'Marker default saved':'Marker default cleared');
@@ -264,9 +264,9 @@
     host.id='marker-quantity';
     const current=quantityOf(g,m);
     const inactive=m.quantity && (!g.quantity || m.quantity.unit!==g.quantity.unit);
-    const summary=inactive?'Saved marker default · '+quantityText(m.quantity)+' · Inactive for this group':
-      current ? (m.quantity?'Marker default · ':'Group default · ')+quantityText(current) :
-      g.quantity ? 'Ask for '+g.quantity.unit+' each time' : 'No units set for this group';
+    const summary=inactive?'Saved marker default · '+quantityText(m.quantity)+' · Inactive for this medication':
+      current ? (m.quantity?'Marker default · ':'Medication default · ')+quantityText(current) :
+      g.quantity ? 'Ask for '+g.quantity.unit+' each time' : 'No units set for this medication';
     host.append(node('p','hint',summary),
       button(m.quantity?'Edit marker default':'Set marker default',()=>editMarkerQuantity(m,g),'small marker-quantity-edit'));
     if (inactive) host.append(node('p','hint',current?'New records use '+quantityText(current)+'.':'No matching default is active.'));
@@ -275,17 +275,17 @@
 
   function groupEditor(g,type,onCreate) {
     const old=g?.quantity;
-    const title=g?g.name:'New '+type+' group';
+    const title=g?g.name:'New '+type+' medication';
     return editor({
       title:'Record units',context:title,initial:old,unit:old?.unit,editingUnit:true,
-      groupMode:old?.mode || 'ask',accept:g?'Save units':'Create group',
+      groupMode:old?.mode || 'ask',accept:g?'Save units':'Create medication',
       omit:old?'Turn off units':'',
       help:'Ask each time lets you accept or change the usual amount. Use default records it straight away. Changes apply to future records. Earlier amounts and marker defaults keep their original units.',
       submit:(q,close)=>{
         if (q) q.missing=old?.missing || 'exclude';
         if (!g) { close(); onCreate(q); return; }
-        if (groupById(g.gid)!==g) return 'This group changed. Open it again.';
-        return replaceQuantity(g,old,q,q?'Group units saved':'Units off · Earlier amounts kept');
+        if (groupById(g.gid)!==g) return 'This medication changed. Open it again.';
+        return replaceQuantity(g,old,q,q?'Medication units saved':'Units off · Earlier amounts kept');
       }
     });
   }

@@ -102,7 +102,7 @@ const assert = require('node:assert/strict');
     await page.selectOption('#rl-caption-at', 'above');
     await page.selectOption('#rl-stamp', 'time');
     await page.selectOption('#rl-stamp-at', 'below');
-    assert.equal(await page.locator('#rl-preview .mini-anno.above').first().innerText(), 'Group');
+    assert.equal(await page.locator('#rl-preview .mini-anno.above').first().innerText(), 'Medication');
     assert.ok(await page.locator('#rl-preview .mini-anno.below').count() > 0);
     await page.selectOption('#rl-form', 'picture');
     assert.ok(await page.locator('#rl-colour-wrap').isHidden());

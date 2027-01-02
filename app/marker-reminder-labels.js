@@ -77,7 +77,7 @@ function markerReminderLines(e,anno,ix,now=new Date().toISOString()) {
     else if(context.group.type!=='circuit'||context.next)
       choice={scope:'marker',slot:{when:new Date(Date.parse(now)+95*60000).toISOString()}};
   } else choice=markerReminderChoice(e,anno,markerReminderCandidates(e,ix,now));
-  const prefix=choice?.scope==='group'||(!choice&&['group','groupAny'].includes(anno.nextScope))?'Group · ':'';
+  const prefix=choice?.scope==='group'||(!choice&&['group','groupAny'].includes(anno.nextScope))?'Medication · ':'';
   if (!choice) return [prefix+'Next —'];
   const when=choice.slot.when;
   const relative=reminderRelative(when,now);
@@ -98,8 +98,8 @@ function renderMarkerTiming(id,now=new Date().toISOString()) {
   const own=markerReminderChoice(marker,{nextScope:'marker'},index);
   const group=markerReminderChoice(marker,{nextScope:'group'},index);
   rows.push(['This marker',own]);
-  if (group && (!own || group.source.schedule!==own.source.schedule || group.slot.at!==own.slot.at)) rows.push(['Group activity',group]);
-  else if (!group && ['series','countdown'].includes(groupOf(marker)?.type)) rows.push(['Group activity',null]);
+  if (group && (!own || group.source.schedule!==own.source.schedule || group.slot.at!==own.slot.at)) rows.push(['Medication activity',group]);
+  else if (!group && ['series','countdown'].includes(groupOf(marker)?.type)) rows.push(['Medication activity',null]);
   // Refresh labels without replacing focused buttons or other modal fields.
   const key=JSON.stringify([marker.id,rows.map(([label,r])=>[label,r?.source.rid||null,r?.source.schedule.sid,r?.slot.at,r?.slot.when])]);
   if (host.dataset.key!==key) {

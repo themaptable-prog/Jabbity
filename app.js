@@ -1435,8 +1435,8 @@ $('bulk-group').addEventListener('change', () => {
   }
   $('bulk-group').value = '';
   save(); renderAll();
-  const said = v === '__clear' ? n + ' removed from their group'
-    : n + ' put in ' + (groupById(v) ? groupById(v).name : 'the group');
+  const said = v === '__clear' ? n + ' removed from their medication'
+    : n + ' put in ' + (groupById(v) ? groupById(v).name : 'the medication');
   toastU(said + (left ? ' — ' + left + (left === 1 ? ' was' : ' were')
     + ' left, because a tally and a placement are not the same kind of record' : ''));
 });

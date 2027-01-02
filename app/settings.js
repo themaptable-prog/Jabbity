@@ -32,7 +32,7 @@ function renderGroupSelects() {
   const cur = bulk.value;
   bulk.textContent = '';
   const o0 = document.createElement('option');
-  o0.value = ''; o0.textContent = 'Group\u2026';
+  o0.value = ''; o0.textContent = 'Medication\u2026';
   bulk.appendChild(o0);
   state.groups.forEach(g => {
     const o = document.createElement('option');
@@ -40,7 +40,7 @@ function renderGroupSelects() {
     bulk.appendChild(o);
   });
   const off = document.createElement('option');
-  off.value = '__clear'; off.textContent = 'Remove from group';
+  off.value = '__clear'; off.textContent = 'Remove from medication';
   bulk.appendChild(off);
   bulk.value = [...bulk.children].some(o => o.value === cur) ? cur : '';
 }
@@ -421,7 +421,7 @@ function renderAnimList() {
    Settings are outside undo by design, so the confirm carries the weight. This closes the
    unbounded "make everything numbers again" task at two presses. */
 async function resetMarkerDefaults() {
-  if (!await confirmBox('Reset the app-wide marker defaults? The under-marker lines return to a fresh install. Styles and their rules are not touched — they are edited on their own page — numbering belongs to each group now, and nothing in the record history is touched.', 'Reset the defaults')) return false;
+  if (!await confirmBox('Reset the app-wide marker defaults? The under-marker lines return to a fresh install. Styles and their rules are not touched — they are edited on their own page — numbering belongs to each medication now, and nothing in the record history is touched.', 'Reset the defaults')) return false;
   const d = defaultSettings();
   for (const k of ['showLabel', 'showDate', 'showTime']) {
     state.settings[k] = d[k];

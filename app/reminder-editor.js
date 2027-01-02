@@ -53,8 +53,8 @@ function reminderEditor(source, filter, close) {
   form.innerHTML=`
     <div class="agenda-head"><h3 tabindex="-1"></h3><button type="button" class="btn" id="reminder-cancel">Cancel</button></div>
     <section class="agenda-section">
-      <h4>Group and action</h4>
-      <label>Group<select id="reminder-group"></select></label>
+      <h4>Medication and action</h4>
+      <label>Medication<select id="reminder-group"></select></label>
       <label>Link to<select id="reminder-target"><option value="group">Whole medication</option>
         <option value="marker">Marker</option><option value="record">Record</option></select></label>
       <label id="reminder-link-label"><span></span><select id="reminder-link"></select></label>
@@ -106,7 +106,7 @@ function reminderEditor(source, filter, close) {
     grace=find('grace'), clock=find('clock'), marker=find('marker'), amount=find('amount'), amountMode=find('amount-mode');
   const single=old && singleReminder(old);
   const owner=()=>groupById(group.value);
-  form.querySelector('h3').textContent=old ? single?'Edit reminder':'This and future reminders' : primary?'New group schedule':'New reminder';
+  form.querySelector('h3').textContent=old ? single?'Edit reminder':'This and future reminders' : primary?'New medication schedule':'New reminder';
   find('save').textContent=old ? 'Save changes' : primary?'Save schedule':'Save reminder';
   find('cancel').onclick=()=>close();
   for (const g of state.groups) group.add(new Option(g.name,g.gid));
@@ -161,7 +161,7 @@ function reminderEditor(source, filter, close) {
   amountMode.value=old?.amountMode || 'marker';
   amount.value=old?.amount || 1;
   find('place').onclick=async()=>{
-    if (await confirmBox('Leave this draft and open the group to place a tally marker?','Open group')) window.visitReminderSource({gid:group.value});
+    if (await confirmBox('Leave this draft and open the medication to place a tally marker?','Open medication')) window.visitReminderSource({gid:group.value});
   };
   const proposed=new Date(Math.floor(Date.now()/60000)*60000+3600000).toISOString();
   time.value=toLocalInput(old?.startAt || proposed).slice(0,16);
@@ -242,7 +242,7 @@ function reminderEditor(source, filter, close) {
       const rule=reminderQuantityLabel(g,g.type==='circuit'?nextInSet(g):null);
       find('effect').textContent+=' '+rule+'. You can change the amount for one reply.';
     }
-    if (old?.needsTypeReview) find('effect').textContent+=' The group type changed. Save this choice before resuming the reminder.';
+    if (old?.needsTypeReview) find('effect').textContent+=' The medication type changed. Save this choice before resuming the reminder.';
     if (once) anchor.value='grid';
     anchor.disabled=once;
     const rolling=primary && anchor.value==='rolling';
@@ -263,9 +263,13 @@ function reminderEditor(source, filter, close) {
       const view={...(primary?g:source || {type:'reminder',gid:g.gid,rid:'draft'}),schedule:{...sc,pausedAt:null}};
       for (const iso of upcomingSlots(view,new Date().toISOString(),3)) preview.append(reminderEl('li','',reminderDate(iso)));
     }
-    impact.textContent=!preview.childElementCount?'No future times to show. Check the dates, interval and group progress.':
+    impact.textContent=!preview.childElementCount?'No future times to show. Check the dates, interval and medication progress.':
       old && changed() ? primary?'Existing answers and snoozes match by original time. Other old times will drop off the schedule.':
       'A new start replaces outstanding times and snoozes. Earlier responses stay in History.':'Each reminder can be adjusted separately.';
+    if(sc){
+      const info=AwakeHours.preview(primary?g:source||{type:'reminder',gid:g.gid,rid:'draft'},sc);
+      if(info)impact.textContent+=' '+info;
+    }
     if (old?.shifts?.length) impact.textContent+=changed()?' Changing the rhythm clears previous timing adjustments.':' Includes adjustments from recorded activities.';
     if (old?.pausedAt) impact.textContent+=' Preview shown for resuming. This schedule stays paused.';
     if (sc && !once && sc.repeats.some(rep=>calendarRhythm(sc,rep))) {
@@ -290,7 +294,7 @@ function reminderEditor(source, filter, close) {
   form.onsubmit=async e=>{
     e.preventDefault();
     const g=owner();
-    if (!g) return invalid('Group unavailable. Reopen the editor.');
+    if (!g) return invalid('Medication unavailable. Reopen the editor.');
     const sc=draft();
     if (!sc || sc.endsOn && sc.anchor==='grid' && Date.parse(sc.endsOn)<Date.parse(sc.startAt)) return invalid('Check the start time and end date.',time);
     if ((!old || changed()) && !primary && Date.parse(sc.startAt)<=Date.now()) return invalid('Choose a future start for this reminder.',time);
@@ -298,7 +302,7 @@ function reminderEditor(source, filter, close) {
     const mark=target.value==='marker' ? markers().find(m=>m.id===link.value) : null;
     if (target.value==='record' && !event || target.value==='marker' && !mark) return invalid('Choose a current record or marker.',link);
     if (!marker.disabled && !markers().some(m=>m.id===sc.targetMid && !m.archived)) return invalid('Choose a current tally marker.',marker);
-    if (!source && g.followUps?.length>=Jab.limits.MAX_FOLLOW_UPS) return invalid('This group has reached its reminder limit.');
+    if (!source && g.followUps?.length>=Jab.limits.MAX_FOLLOW_UPS) return invalid('This medication has reached its reminder limit.');
     if (!old || (!primary && changed())) sc.sid='s-'+mintId();
     if (old) {
       const times=[...find('preview').children].map(li=>li.textContent).join(' · ');

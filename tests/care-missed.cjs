@@ -20,7 +20,7 @@ async function run(engine){
     });
     assert.equal(await missed.textContent(),'Taken on time');
     assert.equal(await care.locator('.due .taken-on-time').count(),0);
-    await care.locator('.due').getByText('Record dose',{exact:true}).tap();await p.locator('.record-save').tap();
+    await care.locator('.due').getByText('Time or amount',{exact:true}).tap();await p.locator('.record-save').tap();
     const later=await p.evaluate(()=>({eid:state.events[0].eid,time:state.events[0].at,next:collectReminderTimes(state.groups.at(-1),new Date().toISOString(),1,0).upcoming[0].at}));
     await missed.tap();
     const text=await p.locator('#record-sheet').textContent();

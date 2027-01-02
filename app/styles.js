@@ -42,7 +42,7 @@ function styleSampleRow(st, n, inRow) {
   const count = st.type === 'single' ? 3 : (n || Math.max(5, ...turns));
   const type = sampleType(st);
   // Keep sample IDs, ages, circuit roles and events separate from user records.
-  const group = { type, name: 'Group', styleId: st.sid, start: count, ordering: 'decreasing' };
+  const group = { type, name: 'Medication', styleId: st.sid, start: count, ordering: 'decreasing' };
   for (let i = 1; i <= count; i++) {
     row.appendChild(previewMarkerEl(group, i, count, { compact: inRow, floor: false }));
   }
@@ -96,7 +96,7 @@ function wearers(sid) {
 function wearerText(sid) {
   const w = wearers(sid);
   const bits = [];
-  if (w.groups) bits.push(w.groups + ' group' + (w.groups === 1 ? '' : 's'));
+  if (w.groups) bits.push(w.groups + ' medication' + (w.groups === 1 ? '' : 's'));
   if (w.markers) bits.push(w.markers + ' marker' + (w.markers === 1 ? '' : 's'));
   return bits.length ? 'worn by ' + bits.join(' and ') : 'unused';
 }
@@ -158,7 +158,7 @@ function renderStyles() {
     sub.className = 'grp-item-sub';
     sub.textContent = x.type + ' · ' + x.rules.length + ' rule' + (x.rules.length === 1 ? '' : 's')
       + ' · ' + wearerText(x.sid)
-      + (x.inCycle ? ' · offered to new groups' : '');
+      + (x.inCycle ? ' · offered to new medications' : '');
     mid.append(name, sub);
     const chev = document.createElement('span');
     chev.className = 'grp-item-chev'; chev.textContent = '›';
@@ -316,8 +316,8 @@ const FORM_OPTS = [['shape', 'A shape'], ['symbol', 'A symbol'], ['picture', 'A 
                    ['hidden', 'Hidden']];
 
 const CAPTION_OPTS = [['none', 'Nothing'], ['marker', 'The marker’s label'],
-                      ['group', 'The group’s name'],
-                      ['markerElseGroup', 'The marker’s label, else the group’s name']];
+                      ['group', 'The medication’s name'],
+                      ['markerElseGroup', 'The marker’s label, else the medication’s name']];
 
 const STAMP_OPTS = [['none', 'Nothing'], ['date', 'The date'], ['time', 'The time'],
                     ['both', 'The date and time']];
@@ -391,7 +391,7 @@ function duplicateStyle(source) {
   openStyleSid = copy.sid;
   openRuleRid = null;
   save(); renderAll(); scrollStyleEditor();
-  toastU('Copied the style and its rules. Assign it in Groups.');
+  toastU('Copied the style and its rules. Assign it in Medications.');
 }
 
 function renderRuleSharing(r) {
@@ -439,7 +439,7 @@ function renderRuleDetail(r) {
   fillSel($('rl-caption-at'), positions, r.anno.captionAt);
   fillSel($('rl-stamp-at'), positions, r.anno.stampAt);
   fillSel($('rl-next'), [['none','Not shown'],['relative','Time remaining / overdue'],['dateTime','Scheduled date and time'],['date','Scheduled date only'],['time','Scheduled time only'],['both','Time remaining + date/time']], r.anno.next || 'none');
-  fillSel($('rl-next-scope'), [['auto','Automatic by group type'],['marker','This marker only'],['group','Next activity for the group'],['groupAny','Any reminder for the group']], r.anno.nextScope || 'auto');
+  fillSel($('rl-next-scope'), [['auto','Automatic by medication type'],['marker','This marker only'],['group','Next activity for the medication'],['groupAny','Any reminder for the medication']], r.anno.nextScope || 'auto');
   fillSel($('rl-next-basis'), [['actionable','Next actionable (due first)'],['future','Upcoming only']], r.anno.nextBasis || 'actionable');
   fillSel($('rl-next-at'), positions, r.anno.nextAt || 'below');
   fillSel($('rl-number'), NUM_OPTS, r.anno.number);
@@ -661,7 +661,7 @@ function syncRuleForm(r) {
   const noNext = !r.anno.next || r.anno.next === 'none';
   for (const id of ['rl-next-scope','rl-next-basis','rl-next-at']) $(id).closest('label').hidden = noNext;
   $('rl-next-help').hidden = noNext;
-  $('rl-next-help').textContent='Automatic uses a linked marker/record reminder when available; Series and Countdown otherwise show the group’s next activity. Circuit and Tally show only known sites. Upcoming only excludes due or overdue times; unresolved turns do not predict later sites. Recorded timestamps are separate. A dash means no known time.';
+  $('rl-next-help').textContent='Automatic uses a linked marker/record reminder when available; Series and Countdown otherwise show the medication’s next activity. Circuit and Tally show only known sites. Upcoming only excludes due or overdue times; unresolved turns do not predict later sites. Recorded timestamps are separate. A dash means no known time.';
   const single = stylesUsing(r.rid).some(x => x.type === 'single');
   for (const option of $('rl-selector').options) {
     option.disabled = single && POSITIONAL.includes(option.value);
@@ -834,7 +834,7 @@ function deleteStyle(sid) {
      nothing could give a marker a style of its own that undercount was invisible; the moment the
      picker exists, "nothing wore it" becomes a lie about markers it has just stripped. */
   const bits = [];
-  if (wore) bits.push(wore + ' group' + (wore === 1 ? '' : 's'));
+  if (wore) bits.push(wore + ' medication' + (wore === 1 ? '' : 's'));
   if (w.markers) bits.push(w.markers + ' marker' + (w.markers === 1 ? '' : 's'));
   const one = bits.length === 1 && (wore === 1 || w.markers === 1);
   toastU('Style deleted — ' + (bits.length
@@ -1016,7 +1016,7 @@ const cleanSel = raw => Jab.clean('selector', raw);
 $('sty-erase').addEventListener('click', async () => {
   const st = styleById(openStyleSid);
   if (!st) return;
-  const prompt = 'Delete “' + st.name + '”? ' + (wearers(st.sid).total ? 'Its groups and markers will inherit their default styles.' : 'No groups or markers use it.');
+  const prompt = 'Delete “' + st.name + '”? ' + (wearers(st.sid).total ? 'Its medications and markers will inherit their default styles.' : 'No medications or markers use it.');
   if (await confirmBox(prompt, 'Delete style') && st === styleById(openStyleSid)) deleteStyle(st.sid);
 });
 

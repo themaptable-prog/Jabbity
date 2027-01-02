@@ -174,17 +174,17 @@ final class WidgetStore {
     }
     static void groupControls(Context c,RemoteViews v,int id,JSONObject data,boolean body,Palette p,String selected) {
         JSONObject g=group(data,selected);
-        String name=g==null?"All groups":g.optString("name","Group");
+        String name=g==null?"All medications":g.optString("name","Medication");
         if(body){
             JSONObject maps=data.optJSONObject("maps");
             JSONObject layer=g==null?(maps==null?null:maps.optJSONObject("all")):g;
             if(layer!=null&&layer.optInt("clipped")>0)name+=" · 200+";
         }
         boolean any=!groupIds(data).isEmpty();
-        btn(c,v,id,R.id.widget_group_prev,"‹","Previous group","group-prev",body,p,any);
-        btn(c,v,id,R.id.widget_group_next,"›","Next group","group-next",body,p,any);
-        btn(c,v,id,R.id.widget_group_name,name,"Showing "+name+". Tap to show all groups","group-all",body,p,!selected.isEmpty());
-        // The label is also informative when All groups is already selected.
+        btn(c,v,id,R.id.widget_group_prev,"‹","Previous medication","group-prev",body,p,any);
+        btn(c,v,id,R.id.widget_group_next,"›","Next medication","group-next",body,p,any);
+        btn(c,v,id,R.id.widget_group_name,name,"Showing "+name+". Tap to show all medications","group-all",body,p,!selected.isEmpty());
+        // The label is also informative when All medications is already selected.
         v.setTextColor(R.id.widget_group_name,p.fg);
         String t=theme(camera(c),id);
         btn(c,v,id,R.id.widget_theme,t.equals("dark")?"Dark":t.equals("light")?"Light":"Auto",

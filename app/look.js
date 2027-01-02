@@ -86,7 +86,7 @@ function hiddenWhy(e, ix, lookIn) {
   const app = state.settings.reveal;
   const g = lookGroup(e);
   const said = app !== 'auto' ? ['the app', app]
-    : (g && g.visible !== 'auto') ? ['its group', g.visible]
+    : (g && g.visible !== 'auto') ? ['its medication', g.visible]
     : (e.visible !== 'auto') ? ['this marker', e.visible]
     : null;
   if (said && said[1] === 'hidden') return said[0];
@@ -675,7 +675,7 @@ function explainLook(e) {
   const viaGroup = !own && !!(g0 && g0.styleId && styleById(g0.styleId));
   return {
     style: { name: st ? st.name : 'the default',
-             source: own ? 'this marker' : viaGroup ? 'its group' : 'the default' },
+             source: own ? 'this marker' : viaGroup ? 'its medication' : 'the default' },
     rule: { name: r.rule ? r.rule.name : 'the default', floor: r.rule === FLOOR_RULE },
     colour: { value: r.colour, source: r.rule === FLOOR_RULE ? 'the default' : r.rule.name },
     shape: { value: r.shape, source: r.rule === FLOOR_RULE ? 'the default' : r.rule.name },
@@ -683,7 +683,7 @@ function explainLook(e) {
             source: (e.size !== null && e.size !== undefined) ? 'this marker'
                   : (r.rule === FLOOR_RULE ? 'the default' : r.rule.name) },
     label: e.label ? { value: e.label, source: 'this marker' }
-         : (groupOf(e) && groupOf(e).label ? { value: groupOf(e).label, source: 'its group' }
+         : (groupOf(e) && groupOf(e).label ? { value: groupOf(e).label, source: 'its medication' }
                                            : { value: '', source: '' })
   };
 }

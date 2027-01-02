@@ -104,7 +104,7 @@ const replayInterval = () => Math.max(60, Math.round(REPLAY_STEP_MS / (replay.ra
 function updateReplayGroupName() {
   const btn = $('replay-groups');
   const names = replay.gids.map(gid => (groupById(gid) || {}).name).filter(Boolean);
-  btn.textContent = !names.length ? 'All groups' : (names.length === 1 ? names[0] : names.length + ' groups');
+  btn.textContent = !names.length ? 'All medications' : (names.length === 1 ? names[0] : names.length + ' medications');
 }
 
 /* The buttons keep focus while a filter change rebuilds the timeline. */
@@ -114,7 +114,7 @@ function renderReplayGroups() {
   pop.textContent = '';
   const help = document.createElement('p');
   help.className = 'hint';
-  help.textContent = 'Leave all off to replay every group.';
+  help.textContent = 'Leave all off to replay every medication.';
   pop.appendChild(help);
   const addG = (gid, name) => {
     const cb = statusButton(name, replay.gids.includes(gid));

@@ -221,7 +221,7 @@ const assert = require('node:assert/strict');
       return [...g.followUps.map(f=>!!f.schedule.pausedAt), reviewItems({gid}).problems.map(p=>p.rid)];
     },dst), [true,false,['moved-activity']]);
     await page.locator('#agenda').getByRole('button',{name:'Check schedule'}).click();
-    assert.match(await page.locator('#reminder-effect').innerText(),/group type changed/);
+    assert.match(await page.locator('#reminder-effect').innerText(),/medication type changed/);
     await page.locator('#reminder-save').click();
     await page.locator('#confirm-yes').click();
     assert.deepEqual(await page.evaluate(gid => {

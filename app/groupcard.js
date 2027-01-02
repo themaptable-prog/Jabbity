@@ -86,7 +86,7 @@ function groupScheduleStatus(g, nowIso) {
   if (g.schedule?.pausedAt) return 'Schedule paused';
   const issue = reminderProblems(g);
   if (issue) return issue;
-  if (scheduleStopped(g)) return 'Group complete';
+  if (scheduleStopped(g)) return 'Medication complete';
   const now=nowIso||new Date().toISOString();
   const slot=agendaSummary(g,now);
   return slot ? reminderRelative(slot.when,now)+' · '+reminderDisplayTime(slot.when,now) : 'No upcoming times';
@@ -167,7 +167,7 @@ function drawGroupSchedule(card, g) {
   const delays = rule.steps.length > 3 ? rule.steps.length + ' delays' : describeSnooze(rule);
   const review = g.reviewSkips ?? state.settings.reviewSkips[g.type];
   card.appendChild(make('span', 'grp-status sch-defaults', [
-    'Snooze · ' + delays + (g.snooze ? ' (group)' : ' (app default)'),
+    'Snooze · ' + delays + (g.snooze ? ' (medication)' : ' (app default)'),
     review ? 'Skips appear in For review' : 'Skips stay in History only',
     sc?.snooze ? 'The main schedule has its own snooze rule' : ''
   ].filter(Boolean).join('. ') + '.'));
@@ -194,13 +194,13 @@ function groupCard(g) {
     card.append(identity, groupDetailParts.notes(g), ...groupDetailParts.lists(g, entries), schedules, defaults, appearance);
     const hint = document.createElement('span');
     hint.className = 'grp-status';
-    hint.textContent = 'Changes save immediately for this group.';
+    hint.textContent = 'Changes save immediately for this medication.';
     identity.appendChild(hint);
 
     const r1 = document.createElement('div');
     r1.className = 'grp-row';
     const name = document.createElement('input');
-    name.setAttribute('aria-label', 'Group name');
+    name.setAttribute('aria-label', 'Medication name');
     name.type = 'text'; name.value = g.name; name.maxLength = 40;
     name.addEventListener('change', () => {
       if (renameGroup(g, name.value)) { save(); renderAll(); }
@@ -500,7 +500,7 @@ function groupCard(g) {
        have left it set forever with no way to change or clear it.
        ONE HOLDER, not a flag each group carries on its own: setDefaultGroup writes every group
        in a single pass, so choosing one necessarily releases the last. */
-    const suBox = statusButton('Use this group at startup', g.defaultActive, { className: 'grp-startup' });
+    const suBox = statusButton('Use this medication at startup', g.defaultActive, { className: 'grp-startup' });
     suBox.addEventListener('change', () => {
       setDefaultGroup(suBox.checked ? g.gid : null);
       groupsChanged();
@@ -544,7 +544,7 @@ function groupCard(g) {
     const advanced = document.createElement('details');
     advanced.className = 'field-extra';
     const summary = document.createElement('summary');
-    summary.textContent = 'Advanced · Group ID';
+    summary.textContent = 'Advanced · Medication ID';
     advanced.append(summary, idRow);
     card.appendChild(advanced);
 
@@ -591,7 +591,7 @@ function groupCard(g) {
     styleLink.textContent = 'Its style\u2026';
     styleLink.addEventListener('click', () => {
       const now = styleById(g.styleId) || defaultStyle(g.type);
-      if (!now) { toast('This group has no style'); return; }
+      if (!now) { toast('This medication has no style'); return; }
       openStyleDetail(now.sid);
       showView('settings');
       showSetPage('Styles');
@@ -703,7 +703,7 @@ function groupCard(g) {
       mrg.textContent = 'Merge into…';
       mrg.addEventListener('click', () => offerMergeGroup(g.gid));
       const del = document.createElement('button');
-      del.type = 'button'; del.className = 'btn small danger'; del.textContent = 'Delete group';
+      del.type = 'button'; del.className = 'btn small danger'; del.textContent = 'Delete medication';
       del.addEventListener('click', () => deleteOrResetGroup(g.gid));
       actions.append(mrg, del);
       manage.appendChild(actions);

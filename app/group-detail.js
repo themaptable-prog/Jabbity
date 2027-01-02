@@ -31,11 +31,11 @@ const groupDetailParts = (() => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushNotes(); });
 
   function notes(g) {
-    const section = groupSection('Group notes');
+    const section = groupSection('Medication notes');
     const input = node('textarea', 'group-notes');
     input.rows = 3;
-    input.setAttribute('aria-label', 'Group notes');
-    input.placeholder = 'Add information about this group';
+    input.setAttribute('aria-label', 'Medication notes');
+    input.placeholder = 'Add information about this medication';
     input.autocomplete = 'off';
     input.value = drafts.get(g) ?? g.notes ?? '';
     input.readOnly = storeRefused();
@@ -62,7 +62,7 @@ const groupDetailParts = (() => {
         else g.notes = old;
         state.settings.changesSince = changes;
         showStatus(true);
-        toast('Group notes not saved. Return to the group to retry.');
+        toast('Medication notes not saved. Return to the medication to retry.');
         return;
       }
       drafts.delete(g);
@@ -189,7 +189,7 @@ const groupDetailParts = (() => {
       const slot = window.agendaSummary(source, now, active);
       const issue = reminderProblems(source);
       const detail = issue || (slot ? reminderRelative(slot.when,now)+' · '+reminderDisplayTime(slot.when,now)
-        : source.schedule.pausedAt ? 'Paused' : scheduleStopped(source) ? 'Group complete'
+        : source.schedule.pausedAt ? 'Paused' : scheduleStopped(source) ? 'Medication complete'
         : orderedReminder(source) && firstOpenTurn(source) ? 'Waiting for an earlier turn' : 'No upcoming times');
       return {source, slot, detail, time:slot ? Date.parse(slot.when) : Infinity};
     }).sort((a,b) => a.time - b.time);

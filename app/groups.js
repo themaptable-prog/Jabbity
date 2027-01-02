@@ -42,7 +42,7 @@ function newGroup(type, name, schedule) {
      loader keeps the FIRST 60, so the one silently lost was always the newest - the one just
      made and used all session - and its markers were rehomed into Site. */
   if (state.groups.length >= MAX_GROUPS) {
-    toast('That is the most groups you can keep (' + MAX_GROUPS + ')');
+    toast('That is the most medications you can keep (' + MAX_GROUPS + ')');
     return null;
   }
   /* one name, one group - creation obeys the same case-insensitive rule renaming does.
@@ -53,7 +53,7 @@ function newGroup(type, name, schedule) {
      absence. Written down because "this looks dead" is how a guard gets deleted and a door gets
      opened. */
   if (name && groupNameTaken(name, null)) {
-    toast('There is already a group called \u201c' + String(name).trim() + '\u201d');
+    toast('There is already a medication called \u201c' + String(name).trim() + '\u201d');
     return null;
   }
   /* the style system: a new group POINTS at a style rather than carrying a copy of one, so
@@ -95,8 +95,8 @@ const homeGroup = () => ensureAnyGroup();
 
 function nextGroupName() {
   let n = 1;
-  while (groupNameTaken('group' + n, null)) n++;   // case-insensitive, like every name check
-  return 'group' + n;
+  while (groupNameTaken('Medication ' + n, null)) n++;   // case-insensitive, like every name check
+  return 'Medication ' + n;
 }
 
 /* ONE ANSWER TO "IS THIS NAME TAKEN", and every door asks it of the list it is about. Stage 0
@@ -183,7 +183,7 @@ function renameGroup(g, raw) {
   const name = fitName(raw);
   if (!name || name === g.name) return false;
   if (groupNameTaken(name, g.gid)) {
-    toast('There is already a group called \u201c' + name + '\u201d');
+    toast('There is already a medication called \u201c' + name + '\u201d');
     return false;
   }
   g.name = name;
@@ -257,6 +257,6 @@ function attachStray(id, gid) {
 
 function offerAttachStray(id) {
   const rows = state.groups.map(g => ({ gid: g.gid, label: g.name + groupKindLabel(g) }));
-  if (!rows.length) { toast('There is no group to attach it to'); return; }
+  if (!rows.length) { toast('There is no medication to attach it to'); return; }
   openChooser('Attach this marker to\u2026', rows, gid => attachStray(id, gid));
 }

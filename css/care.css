@@ -66,3 +66,11 @@ body.care-mode #app-header,body.care-mode #active-profile,.app-locked .care-head
 .record-stamp{font-weight:700}
 .record-sheet button:disabled{opacity:.42}
 .care-card,.agenda-slot{touch-action:pan-y pinch-zoom}.swipe-actions{background:var(--bg);border-radius:14px;padding:9px;border:1px solid var(--accent)}
+#view-care .awake-warning:not(:empty){color:var(--fg);background:var(--bg);border-inline-start:4px solid var(--warn);padding:10px;margin:4px 0}
+#view-care .awake-warning:empty{display:none}
+#view-care .quick-recent{border-inline-start:4px solid var(--accent)}
+#view-care .quick-now{font-weight:750}
+#reminders .agenda-slot>.quick-now{width:100%;margin:4px auto 8px;white-space:normal;overflow-wrap:anywhere}
+#reminders .agenda-slot:has(.agenda-controls)>.quick-now{display:none}
+#toast.has-action{flex-wrap:wrap;justify-content:center;overflow-wrap:anywhere;box-sizing:border-box;gap:8px;border-radius:18px}
+#toast .toast-btn{min-height:42px}

@@ -41,7 +41,7 @@ function moveLinkedFollowUps(links, destination, mid) {
   if (moved.size) for (const r of state.responses) {
     if (moved.has(r.rid)) r.gid = destination.gid;
   }
-  if (paused) queueMicrotask(() => toast('Moved activity reminders paused. Check the new group action in For review.'));
+  if (paused) queueMicrotask(() => toast('Moved activity reminders paused. Check the new medication action in For review.'));
 }
 
 // Main schedules answer against a group's occurrence history. Follow-ups
@@ -99,7 +99,7 @@ function reminderDeleteNotice(count, records, mids) {
   const parts = [];
   if (count) {
     parts.push(count === 1 ? '1 linked reminder will continue.' : count + ' linked reminders will continue.');
-    parts.push('Reminders for deleted items stay with their group.');
+    parts.push('Reminders for deleted items stay with their medication.');
   }
   if (schedules.some(s => mids.has(s.targetMid)) ||
       groups.some(g => g.followUps?.some(f => mids.has(f.schedule.targetMid)))) {
@@ -108,7 +108,7 @@ function reminderDeleteNotice(count, records, mids) {
   if (schedules.length) {
     parts.push(schedules.some(s => s.anchor === 'rolling')
       ? 'Rolling reminders recalculate from the remaining records.'
-      : 'Group schedules and past answers stay in place.');
+      : 'Medication schedules and past answers stay in place.');
   }
   return parts.join(' ');
 }
@@ -182,7 +182,7 @@ function routeRecordReminder({ gid, mid, eid }) {
   } else if (mid || editing) {
     gid = byId(mid || editing)?.gid;
   }
-  if (!groupById(gid)) return toast('Choose a group before setting a reminder');
+  if (!groupById(gid)) return toast('Choose a medication before setting a reminder');
   const target = { gid, mid: mid || null, eid: eid || null };
   if (recordReminderCount(target)) window.openReminders(target);
   else window.newReminder(target);
@@ -194,9 +194,10 @@ function recordReminderButton(ref, compact = false) {
   const target = { gid, mid, eid };
   const count = recordReminderCount(target);
   const type = eid ? 'record' : mid ? 'marker' : 'group';
+  const description=type==='group'?'medication':type;
   const label = count
-    ? type[0].toUpperCase() + type.slice(1) + ' reminders (' + count + ')'
-    : 'Set ' + type + ' reminder';
+    ? description[0].toUpperCase() + description.slice(1) + ' reminders (' + count + ')'
+    : 'Set ' + description + ' reminder';
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'record-reminder btn small' + (compact ? ' compact' : '');

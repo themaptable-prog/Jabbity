@@ -36,7 +36,7 @@ async function check(engine) {
     await page.selectOption('#snooze-preset','gradual');
     await apply();
     assert.deepEqual(await page.evaluate(()=>state.settings.snooze.steps),[10,30,60]);
-    await choose('Group defaults');
+    await choose('Medication defaults');
     await page.selectOption('#snooze-preset','custom');
     await tap('[aria-label="Remove delay 3"]');await tap('[aria-label="Remove delay 2"]');
     await page.fill('.snooze-row input','5');

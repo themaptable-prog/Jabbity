@@ -1,4 +1,6 @@
-# Jabbity v2027.01.02.2
+# Jabbity v2027.01.02.3
+
+See [Quick setup and reminder review](QUICK-REVIEW.md) for one-tap recording, awake hours, corrections, markers and the three-device test plan.
 
 This package contains the web app, Android and iPhone project generators, WidgetKit extension, Cloudflare Worker, D1 migrations, deployment manager and tests. No intermediate version is required.
 
@@ -24,7 +26,7 @@ Update both sides for reply acknowledgements. Shares include up to six open and 
 
 See [the notification review](NOTIFICATION-REVIEW.md) and [the Android publishing steps](SETUP.md). This is source for the existing workflow. Compare with current main before merging. Preserve any newer work, especially service changes. The notification update only needs app files and native templates. No Cloudflare deployment, database migration, pilot key or email setup is required.
 
-Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.2 is newer than your latest published release first.
+Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.3 is newer than your latest published release first.
 
 ## Using the new layout
 
@@ -56,4 +58,4 @@ Run `bash tools/check-iphone.sh` on a Mac with Xcode. Open ios/App/App.xcodeproj
 
 ## Release evidence and remaining gates
 
-The 47 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.
+The 48 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.

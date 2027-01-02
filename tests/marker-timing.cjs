@@ -60,8 +60,8 @@ async function run(engine) {
       tally.schedule.pausedAt=at(-2);eq(when(tm),null,'paused marker no current reminder');
       eq(reminderElapsedText(2*864e5+3*3600000+7*60000),'2d 3h 7m','no rounding long duration');
       const date=labels(m,{next:'date',nextScope:'group',nextBasis:'future'}),time=labels(m,{next:'time',nextScope:'group',nextBasis:'future'});
-      eq(date,['Group · Due '+reminderDisplayDate(at(119),now)],'date only');eq(time,['Group · Due '+fmtTime(at(119))],'time only');
-      eq(labels(m,{next:'relative',nextScope:'group',nextBasis:'future'},at(9)),['Group · Next in 1h 50m'],'relative time updates');
+      eq(date,['Medication · Due '+reminderDisplayDate(at(119),now)],'date only');eq(time,['Medication · Due '+fmtTime(at(119))],'time only');
+      eq(labels(m,{next:'relative',nextScope:'group',nextBasis:'future'},at(9)),['Medication · Next in 1h 50m'],'relative time updates');
       // Recorded-date suppression must not suppress calculated reminder fields.
       series.suppress.stamp=true;series.styleId='s-numbered';
       const rule=ruleById('r-newest');rule.anno.next='both';rule.anno.nextScope='group';rule.anno.nextBasis='future';rule.anno.nextAt='below';rule.anno.stamp='both';
@@ -80,7 +80,7 @@ async function run(engine) {
     assert.ok((await drawn.allTextContents()).some(t=>t.includes(fixture.expected)),'actual body SVG has calculated time');
     await page.evaluate(id=>openModal(id),fixture.id);
     assert.match(await page.locator('#f-marker-timing').innerText(),/Calculated reminder times/);
-    assert.match(await page.locator('#f-marker-timing').innerText(),/Group activity/);
+    assert.match(await page.locator('#f-marker-timing').innerText(),/Medication activity/);
     assert.ok((await page.locator('#f-marker-timing').innerText()).includes(fixture.expected));
     await page.locator('#f-marker-timing button').click();
     await page.locator('.agenda-controls').waitFor();

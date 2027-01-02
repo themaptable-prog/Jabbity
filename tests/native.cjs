@@ -297,7 +297,7 @@ async function run(platform) {
     const followUpAlert=[...queue.values()].find(n=>n.extra.when===extraAt);
     assert.match(followUpAlert.body,/Private follow up/);
     assert.equal(followUpAlert.actionTypeId,'jabbity.reply.v2.review');
-    assert.match(followUpAlert.body,/Review group/);
+    assert.match(followUpAlert.body,/Review medication/);
     await emit('localNotificationActionPerformed',{actionId:'tap',notification:{extra:{when:extraAt}}});
     await wait('linked notification',()=>panel.locator('.agenda-item').count().then(n=>n===1));
     await panel.locator('.manage-reminder').click();

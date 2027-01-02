@@ -415,7 +415,7 @@ function countdownReuseTarget(g) {
    is addEntry's own housekeeping, kept in step with it deliberately. */
 function reuseCountdownMarker(g, x, y, opts) {
   const e = countdownReuseTarget(g);
-  if (!e) { toast('This course is complete. Extend it in Groups before adding another step.'); return null; }
+  if (!e) { toast('This course is complete. Extend it in Medications before adding another step.'); return null; }
   if (!opts?.noEvent && opts?.quantity === undefined && needsQuantityPrompt(g, e)) {
     recordWithQuantity(g, e, result => reuseCountdownMarker(g, x, y, {...opts,...result}));
     return null;
@@ -754,8 +754,8 @@ function crossesType(e, gid) {
 function moveEntryToGroup(id, gid) {
   const src = byId(id);
   if (!src) return false;
-  if (gid && !groupById(gid)) { toast('That group is gone \u2014 nothing was changed'); return false; }
-  if (src.gid === gid) { toast('It is already in that group'); return false; }
+  if (gid && !groupById(gid)) { toast('That medication is gone \u2014 nothing was changed'); return false; }
+  if (src.gid === gid) { toast('It is already in that medication'); return false; }
   if (crossesType(src, gid)) {
     const to = groupById(gid);
     /* the REASON, not the rule: a tally counts amounts and everything else records placements */

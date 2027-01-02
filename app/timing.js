@@ -177,7 +177,7 @@ const recordTiming=(()=>{
       if (kind==='countdown') detail.textContent+=complete?' Uses one step.':' No step is used.';
       if (!manual && ['series','countdown'].includes(kind)) detail.textContent+=' Place the marker later in For review.';
       result.replaceChildren(el('strong','','Upcoming times'));
-      if (!plan?.preview.length) result.append(el('span','',plan?.end?'Group complete':'No future times'));
+      if (!plan?.preview.length) result.append(el('span','',plan?.end?'Medication complete':'No future times'));
       for (const p of plan?.preview||[]) {
         const line=el('div','timing-row');
         line.append(el('span','',reminderDisplayTime(p.when,now)),el('span','','in '+reminderElapsedText(Date.parse(p.when)-Date.parse(now))));

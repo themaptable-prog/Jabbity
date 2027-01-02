@@ -72,7 +72,7 @@
   const recordOf=g=>g.eid && state.events.find(v=>v.eid===g.eid);
   const matches=g=>(!filter.sourceId || (g.rid||'primary')===filter.sourceId) && (!filter.gid || g.gid===filter.gid) && (!filter.mid || g.mid===filter.mid || g.schedule?.targetMid===filter.mid)
     && (!filter.eid || g.eid===filter.eid);
-  const sourceLabel=g=>g.eid?'record':g.mid?'marker':'group';
+  const sourceLabel=g=>g.eid?'record':g.mid?'marker':'medication';
   const asTitle=g=>g.name || groupById(g.gid)?.name || 'Reminder';
   const kindName={moved:'Moved',snoozed:'Snoozed',ignored:'Skipped',actioned:'Completed',deleted:'Deleted'};
   function context(g) {
@@ -127,7 +127,7 @@
   function seriesButtons(g) {
     const box=el('div','agenda-actions');
     const single=singleReminder(g.schedule);
-    box.append(button(!g.rid?'Edit group schedule':single?'Edit reminder':'Edit series',()=>edit(g),'edit-schedule'));
+    box.append(button(!g.rid?'Edit medication schedule':single?'Edit reminder':'Edit series',()=>edit(g),'edit-schedule'));
     if (g.schedule.needsTypeReview) box.append(note(reminderProblems(g)));
     else if (!single || g.schedule.pausedAt) {
       const sc=g.schedule;
@@ -333,7 +333,7 @@
   function seriesCard(g,now) {
     const card=el('article','agenda-item agenda-series');
     const next=nextDue(g,now), due=reminderInstances(g,now,1).due.length;
-    const status=g.schedule.pausedAt?'Paused':scheduleStopped(g)?'Group complete':next?'Next · '+reminderDate(next):due?'Awaiting action':'Finished';
+    const status=g.schedule.pausedAt?'Paused':scheduleStopped(g)?'Medication complete':next?'Next · '+reminderDate(next):due?'Awaiting action':'Finished';
     card.append(el('h3',null,asTitle(g)),note(context(g)),el('p','agenda-rhythm',reminderInterval(g.schedule)),note(status),
       note(isActivityReminder(g)?'Logs activity · '+reminderOwner(g).type:'Review only · no new activity'),
       note('Snooze · '+describeSnooze(snoozeRuleFor(g))));
@@ -415,6 +415,8 @@
       },'slot-marker place-shortcut'));
     }
     head.append(manage,names);card.append(head);
+    const quick=delta<=0&&!isMissed(row,now)&&quickReminderAction(row,card,refresh,true);
+    if(quick)card.append(quick);
     return card;
   }
   function historyCard(row) {
@@ -590,15 +592,15 @@
       const back=button('Back to agenda',()=>changeMode('auto'));
       root.replaceChildren(tabs,back,queue);
       queue.append(el('h3','','Place markers · '+waiting.length),
-        note('All groups · Add a site to an existing record.'));
+        note('All medications · Add a site to an existing record.'));
       if(waiting.length)renderReviewItems(queue,{events:waiting,skips:[],decisions:[],problems:[],count:waiting.length},{},edit);
       else queue.append(note('All markers placed.'));
       return;
     }
     const filters=el('div','agenda-filters');
     const group=el('select');
-    group.setAttribute('aria-label','Filter reminders by group');
-    group.add(new Option('All groups',''));
+    group.setAttribute('aria-label','Filter reminders by medication');
+    group.add(new Option('All medications',''));
     for (const g of state.groups) group.add(new Option(g.name,g.gid));
     group.value=filter.gid || '';
     group.onchange=()=>{
@@ -607,7 +609,7 @@
       filter={gid:group.value};reset();from=since;refresh();
     };
     const field=el('div','agenda-filter-pair');
-    field.append(group,pinControl('gid',filter.gid,'group filter'));
+    field.append(group,pinControl('gid',filter.gid,'medication filter'));
     filters.append(field);
     if (mode==='upcoming') {
       const date=el('input');
@@ -629,7 +631,7 @@
     if (!filter.when && (filter.sourceId || filter.responseId)) filters.append(button('Clear selection',()=>changeMode(mode)));
     if (waiting.length && (agenda||mode==='review')) {
       const cta=button('',()=>changeMode('placement'),'placement-call');
-      cta.append(el('strong','','Place markers · '+waiting.length),el('span','','Completed · All groups'));
+      cta.append(el('strong','','Place markers · '+waiting.length),el('span','','Completed · All medications'));
       filters.before(cta);
     }
     if (mode==='review') {
@@ -651,7 +653,7 @@
     }
     if (filter.mid || filter.eid) {
       const scope=el('div','agenda-scope');
-      scope.append(note('Filtered to this '+sourceLabel(filter)),button('Show whole group',()=>{filter={gid:filter.gid};reset();refresh();}));
+      scope.append(note('Filtered to this '+sourceLabel(filter)),button('Show whole medication',()=>{filter={gid:filter.gid};reset();refresh();}));
       filters.after(scope);
     }
     let rows;
@@ -696,8 +698,8 @@
       const gid=filter.gid || state.settings.activeGid || state.groups[0].gid;
       if (!filter.eid && !filter.mid) {
         const entry=el('div','agenda-scope');
-        entry.append(button(filter.gid?(groupById(gid).schedule?'Edit group schedule':'Add group schedule'):'Choose a group',()=>filter.gid?editGroup(gid):openGroups()),
-          button('App defaults',()=>window.reminderPreferences()),button('Group defaults',()=>window.reminderPreferences(gid)));
+        entry.append(button(filter.gid?(groupById(gid).schedule?'Edit medication schedule':'Add medication schedule'):'Choose a medication',()=>filter.gid?editGroup(gid):openGroups()),
+          button('App defaults',()=>window.reminderPreferences()),button('Medication defaults',()=>window.reminderPreferences(gid)));
         if (!filter.gid) entry.lastChild.hidden=true;
         list.append(entry);
       }
@@ -706,7 +708,7 @@
       const empty=el('div','agenda-empty');
       empty.append(el('h3',null,({upcoming:'No upcoming reminders',due:'Nothing due now',missed:'Nothing missed',recent:'No recent responses',schedules:'No schedules yet',history:'No answers yet'})[mode]));
       empty.append(note(({upcoming:due.length?'Check Due and Missed for unanswered times.':'Use + Reminder to set a date and time.',
-        due:missed.length?'Check Missed for unanswered reminders.':'Upcoming shows the next times.',missed:'No unanswered times outside the grace period.',recent:'Open History for earlier answers.',schedules:'Add a reminder for a group, marker or record.',history:'Your responses appear here by time of action.'})[mode]));
+        due:missed.length?'Check Missed for unanswered reminders.':'Upcoming shows the next times.',missed:'No unanswered times outside the grace period.',recent:'Open History for earlier answers.',schedules:'Add a reminder for a medication, marker or record.',history:'Your responses appear here by time of action.'})[mode]));
       list.append(empty);
     }
     let day='';

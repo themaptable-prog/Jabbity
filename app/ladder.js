@@ -108,8 +108,8 @@ function ladderCells(row, rungs) {
        the associated marker and if an amount the amount". Expanded, it heads the rows beneath and
        carries nothing else, because they carry it. */
     return (row.rule || ladderRule).group
-      ? [ (g ? g.name : 'Group'), showM(it.m), day(r), clk(r), amt(r) ]
-      : [ (g ? g.name : 'Group'), '', '', '', '' ];
+      ? [ (g ? g.name : 'Medication'), showM(it.m), day(r), clk(r), amt(r) ]
+      : [ (g ? g.name : 'Medication'), '', '', '', '' ];
   }
   /* A MARKER ROW CARRIES AN EVENT, always. Expanded it is the marker's FIRST run - Hu: "the 1st
      event per marker is on the same line as the marker" - and the second and later runs take rows
@@ -216,7 +216,7 @@ function renderRows(list, rows, opts) {
         c.textContent = '';
         const chip = document.createElement('span');
         chip.className = 'gb-btn shown lad-gchip';
-        chip.textContent = it.g.name || 'Group';
+        chip.textContent = it.g.name || 'Medication';
         const ct = tintOf(it.g);
         if (ct) {
           chip.style.setProperty('--gcol', ct);
@@ -267,7 +267,7 @@ function renderRows(list, rows, opts) {
     if (it && it.m && isStray(it.m)) {
       const why = document.createElement('span');
       why.className = 'lad-cell lad-why';
-      why.textContent = 'no group';
+      why.textContent = 'no medication';
       li.appendChild(why);
       const attach = document.createElement('button');
       attach.type = 'button'; attach.className = 'btn small lad-attach';
@@ -360,7 +360,7 @@ function renderRows(list, rows, opts) {
     // button would bury the selection and date controls in its accessible name.
     const action = pending ? 'Place marker' : attachment ? 'Attach record'
       : o.onOpen ? (it.m && it.m.id !== NO_MARKER_ID ? 'Open marker' : '')
-      : row.kind === 'group' ? 'Toggle group'
+      : row.kind === 'group' ? 'Toggle medication'
       : row.kind === 'marker' ? 'Find marker' : it.run ? 'Edit record' : '';
     const focusCell = action && [...li.querySelectorAll('.lad-cell')].find(c =>
       !c.classList.contains('lad-blank') && !c.classList.contains('lad-when') && !c.classList.contains('lad-quantity'));
@@ -444,7 +444,7 @@ function buildLadHead(rule, apply, rows) {
      and date are two-stop; amount is three. */
   const AXES = { group: 2, marker: 2, sum: 2, date: 2, headers: 2 };
   const cycle = axis => apply({ [axis]: (rule[axis] + 1) % AXES[axis] });
-  for (const [label, key, axis] of [['Group', 'group', 'group'], ['Marker', 'marker', 'marker'],
+  for (const [label, key, axis] of [['Medication', 'group', 'group'], ['Marker', 'marker', 'marker'],
                                     ['Date', 'event', 'date'], ['Time', 'time', null], ['Amount', null, 'sum']]) {
     const c = document.createElement('span');
     c.className = 'lad-cell';

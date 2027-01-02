@@ -36,7 +36,7 @@ async function run(engine) {
       const before=JSON.stringify([state.entries,state.events,state.groups,state.responses]);save();renderAll();
       return result;
     });
-    assert.match(fixture.series[0],/Group · Next in 2h/);
+    assert.match(fixture.series[0],/Medication · Next in 2h/);
     assert.match(fixture.site[0],/Next in 2h/);
     assert.match(fixture.site[1],/Due /);
     assert.deepEqual(fixture.other,['Next —']);

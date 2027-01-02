@@ -135,7 +135,7 @@
           <span id="replay-when" class="replay-when"></span>
           <button id="replay-close" class="btn small" aria-label="Close replay">&#215;</button>
         </div>
-        <div id="replay-gpop" class="replay-gpop" role="group" aria-label="Replay groups" hidden></div>
+        <div id="replay-gpop" class="replay-gpop" role="group" aria-label="Replay medications" hidden></div>
       </div>
       <div id="move-banner" class="move-banner" hidden>
         <span id="move-banner-text">Tap the new spot for this marker</span>
@@ -284,7 +284,7 @@
         <button id="hist-undo" class="btn small" title="Undo (Ctrl+Z)" aria-label="Undo">&#x21B6;</button>
         <button id="hist-redo" class="btn small" title="Redo (Ctrl+Y)" aria-label="Redo">&#x21B7;</button>
         <label class="ctl-label" id="bulk-group-label" for="bulk-group">Move to</label>
-        <select id="bulk-group" class="btn small"><option value="">Group&#8230;</option></select>
+        <select id="bulk-group" class="btn small"><option value="">Medication&#8230;</option></select>
         <button id="bulk-archive" class="btn small" disabled>Archive</button>
         <button id="bulk-unarchive" class="btn small" disabled>Unarchive</button>
         <button id="bulk-delete" class="btn small danger" disabled>Delete</button>
@@ -324,7 +324,7 @@
     </div>
 
     <section class="rep-card" id="rep-quantities" hidden>
-      <h3 class="rep-h">Quantities by group</h3>
+      <h3 class="rep-h">Quantities by medication</h3>
       <div id="rc-quantities"></div>
     </section>
 
@@ -346,7 +346,7 @@
     </div>
 
     <div class="rep-card">
-      <h3 class="rep-h">By group and side</h3>
+      <h3 class="rep-h">By medication and side</h3>
       <div class="chart-host" id="rc-groups"></div>
       <div class="chart-host" id="rc-sides"></div>
     </div>
@@ -376,7 +376,7 @@
         <button type="button" data-status aria-pressed="true" id="rep-csv-events">Include event rows</button>
         <select id="rep-csv-split" class="btn small" aria-label="Split the CSV">
           <option value="none" selected>One file</option>
-          <option value="group">One per group</option>
+          <option value="group">One per medication</option>
           <option value="side">One per side</option>
           <option value="month">One per month</option>
         </select>
@@ -426,7 +426,7 @@
     <button id="reminder-settings-link" class="btn">Reminders &amp; phone alerts</button>
     <button class="btn" id="reminder-defaults-link">Snooze and skip defaults</button>
     <h2 class="panel-title" id="ph-styles">Styles</h2>
-    <p class="hint">Choose a style to edit. Changes apply to every group and marker using it.</p>
+    <p class="hint">Choose a style to edit. Changes apply to every medication and marker using it.</p>
     <div class="new-group-row" id="sty-new-row">
       <button type="button" id="sty-new-set" class="btn small">+ Set style</button>
       <button type="button" id="sty-new-single" class="btn small">+ Single style</button>
@@ -454,16 +454,16 @@
               <option value="single">Single rule</option>
             </select></label>
         </div>
-        <button type="button" data-status aria-pressed="false" id="sty-incycle">Offer this style to new groups</button>
+        <button type="button" data-status aria-pressed="false" id="sty-incycle">Offer this style to new medications</button>
         <!-- Hu 2026-08-26: which group types this style FITS. All off means open to all -
              the pickers offer it everywhere. Turn types on to narrow the choice. -->
-        <div class="grp-row sty-fits-row" id="sty-fits" role="group" aria-label="Which group types this style fits">
+        <div class="grp-row sty-fits-row" id="sty-fits" role="group" aria-label="Which medication types this style fits">
           <span class="grp-status">Fits</span>
           <button type="button" data-status aria-pressed="false" data-fit="series">Series</button>
           <button type="button" data-status aria-pressed="false" data-fit="circuit">Circuits</button>
           <button type="button" data-status aria-pressed="false" data-fit="countdown">Countdowns</button>
           <button type="button" data-status aria-pressed="false" data-fit="tally">Tallies</button>
-          <span class="grp-status" id="sty-fits-note">Leave all off for any group</span>
+          <span class="grp-status" id="sty-fits-note">Leave all off for any medication</span>
         </div>
       </section>
       <section class="field-section" aria-labelledby="sty-rules-title">
@@ -560,14 +560,14 @@
     </div>
 
     <h2 class="panel-title" id="ph-reveal">Showing on the body</h2>
-    <p class="hint">The top of three levels &mdash; this, then each group, then each marker.
+    <p class="hint">The top of three levels &mdash; this, then each medication, then each marker.
       The first one that does not say <em>as below</em> decides, and nothing beneath it is
       consulted. Hiding is a body-map idea: the ladder, History, Reports and every export go on
       reporting every record whatever this says.</p>
     <div class="style-options">
       <label class="field"><span>Markers on the body map</span>
         <select id="reveal-mode">
-          <option value="auto">As each group and marker says</option>
+          <option value="auto">As each medication and marker says</option>
           <option value="force">Show every marker &mdash; ignore what is hidden below</option>
           <option value="hidden">Hide every marker</option>
         </select>
@@ -583,7 +583,7 @@
 
     <h2 class="panel-title" id="ph-reset-defaults">Start afresh</h2>
     <p class="hint">One press returns the under-marker lines to a fresh install. Numbering
-      belongs to each group now &mdash; its type and its ordering decide it &mdash; and styles
+      belongs to each medication now &mdash; its type and its ordering decide it &mdash; and styles
       and their rules are edited on their own page. Nothing in the record history is touched.</p>
     <p><button id="set-reset-defaults" class="btn small danger" type="button">Reset the marker defaults&hellip;</button></p>
 
@@ -676,7 +676,7 @@
     <input type="file" id="import-file" accept=".json,application/json" hidden>
     <p class="about-text muted">
       Your records stays on this device. Back up to a JSON file before changing apps, phones or browsers.
-      Keep it private. It contains your groups, history, notes and settings in readable form.
+      Keep it private. It contains your medications, history, notes and settings in readable form.
       The passcode, notification permission and automatic file access stay on this device.
     </p>
 
@@ -733,12 +733,12 @@
       </div>
     </section>
     <p class="about-text">
-      Jabbity keeps groups, markers, records and reminders on this device.
+      Jabbity keeps medications, markers, records and reminders on this device.
       Hold a marker on the map to open its menu. In <strong>Details</strong> you can edit the marker,
       check earlier records and set reminders.
     </p>
     <p class="about-text">
-      In <strong>Reminders</strong>, tap a time for its actions or a group name for its details.
+      In <strong>Reminders</strong>, tap a time for its actions or a medication name for its details.
       Use <strong>Schedules → Future exceptions</strong> to change selected dates without changing the pattern.
       For review shows locations still needed and skipped items to revisit.
       Use History in Reminders to check earlier responses.
@@ -822,8 +822,8 @@
         <section class="field-section" aria-labelledby="marker-identity">
           <h3 id="marker-identity">Identity and notes</h3>
           <div class="field-row">
-            <label class="field"><span>Group</span><select id="f-group"><option value="">None</option></select></label>
-            <button type="button" id="f-group-page" class="btn small">Open group</button>
+            <label class="field"><span>Medication</span><select id="f-group"><option value="">None</option></select></label>
+            <button type="button" id="f-group-page" class="btn small">Open medication</button>
           </div>
 
           <label class="field"><span>Label</span>
@@ -884,8 +884,8 @@
           </div>
           <label class="field"><span>On the body map</span>
             <select id="f-visible">
-              <option value="auto">As its group says</option>
-              <option value="force">Show it &mdash; even if its group is hidden</option>
+              <option value="auto">As its medication says</option>
+              <option value="force">Show it &mdash; even if its medication is hidden</option>
               <option value="hidden">Hide it</option>
             </select>
           </label>
@@ -1115,6 +1115,7 @@
 <script defer src="app.js"></script>
 <script defer src="app/navigation.js"></script>
 <script defer src="app/reminder-preferences.js"></script>
+<script defer src="app/awake.js"></script>
 <script defer src="app/reminder-editor.js"></script>
 <script defer src="app/future.js"></script>
 <script defer src="app/timing.js"></script>
@@ -1122,6 +1123,7 @@
 <script defer src="app/notification-model.js"></script>
 <script defer src="app/widgets.js"></script>
 <script defer src="app/profiles.js"></script>
+<script defer src="app/quick-actions.js"></script>
 <script defer src="app/reminders.js"></script>
 <script defer src="app/updates.js"></script>
 <script defer src="app/exchange.js"></script>

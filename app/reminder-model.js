@@ -261,5 +261,5 @@ async function deleteReminderSeries(g) {
   }
   return g.rid
     ? commitReminder(group, 'followUps', group.followUps.filter(f=>f.rid!==g.rid), single?'Reminder deleted':'Series deleted')
-    : commitReminder(group, 'schedule', null, 'Group schedule removed');
+    : commitReminder(group, 'schedule', null, 'Medication schedule removed');
 }

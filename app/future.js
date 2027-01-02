@@ -131,7 +131,7 @@
     const record=g.eid && state.events.find(v=>v.eid===g.eid);
     const marker=g.mid && byId(g.mid);
     const context=g.eid ? (record?'Record · '+reminderDate(record.at):'Removed record') :
-      g.mid ? (marker?'Marker · '+markerName(marker):'Removed marker') : g.rid?'Group reminder':'Group schedule';
+      g.mid ? (marker?'Marker · '+markerName(marker):'Removed marker') : g.rid?'Medication reminder':'Medication schedule';
     form.querySelector('.future-source p').textContent=context+' · '+reminderInterval(sc)+' · '+zone;
     field('close').onclick=()=>done();
     field('hint').textContent=[

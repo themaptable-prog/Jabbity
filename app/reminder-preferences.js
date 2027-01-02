@@ -42,7 +42,7 @@ function reminderField(name,control) {
   label.append(name,control);
   return label;
 }
-function snoozeFields(current,inherited,parent='group') {
+function snoozeFields(current,inherited,parent='medication') {
   const box=reminderEl('section','agenda-section snooze-fields');
   const presets={simple:[10],gradual:[10,30,60],extended:[30,60,120]};
   const pairs=[['simple','Simple · 10 min'],['gradual','Gradual · 10, 30, 60 min'],
@@ -125,11 +125,11 @@ function preferenceEditor(gid,close) {
   saveBtn.type='submit';
   footer.append(saveBtn);
   const inherited=g ? reminderSources().filter(s=>s.gid===gid && !s.schedule.snooze).length : state.groups.filter(x=>!x.snooze).length;
-  form.append(head,reminderEl('p','agenda-note',g?inherited+' schedules use this group’s snooze rule.':inherited+' groups use the app snooze rule. Group overrides stay in place.'),snooze.box,section,footer);
+  form.append(head,reminderEl('p','agenda-note',g?inherited+' schedules use this medication’s snooze rule.':inherited+' medications use the app snooze rule. Medication overrides stay in place.'),snooze.box,section,footer);
   form.onsubmit=async e=>{
     e.preventDefault();
     const settings=g ? (pick.value==='inherit'?null:pick.value==='yes') : Object.fromEntries(Object.entries(switches).map(([k,b])=>[k,b.checked]));
-    if (!await confirmBox('Apply these defaults to '+(g?g.name:'groups without overrides')+'? Existing alert times and review items stay unchanged.','Save defaults')) return;
+    if (!await confirmBox('Apply these defaults to '+(g?g.name:'medications without overrides')+'? Existing alert times and review items stay unchanged.','Save defaults')) return;
     if (target!==(g?groupById(gid):state.settings)) return toast('Reopen these settings to apply changes.');
     const before=target.reviewSkips;
     target.reviewSkips=settings;

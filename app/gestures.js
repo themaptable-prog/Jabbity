@@ -238,7 +238,7 @@ function clickIntent(id) {
     text:'Tap the map to add a location to the completed record' };
   const te = id ? byId(id) : null;
   const actG = (state.settings.activeGid && groupById(state.settings.activeGid)) || null;
-  const nameOf = g => (g && g.name) || 'this group';
+  const nameOf = g => (g && g.name) || 'this medication';
 
   /* the golden set's ONE exception, and it is tested before the marker's own group: while the
      ACTIVE group is laying out a circuit, ANY marker offers to end that layout. */
@@ -282,7 +282,7 @@ function clickIntent(id) {
   if (measure.mode !== 'off') return { kind: 'busy', text: 'The measure tool is using the map' };
   if (replay.on) return { kind: 'busy', text: 'Replay is using the map' };
   if (!actG || !groupShown(actG.gid)) {
-    return { kind:'choose-group', text:actG ? 'Group off · Tap to choose a group' : 'Tap to choose a group' };
+    return { kind:'choose-group', text:actG ? 'Medication off · Tap to choose a medication' : 'Tap to choose a medication' };
   }
   if (actG.type === 'tally') {
     return { kind: 'tally-marker', g: actG,
@@ -299,6 +299,11 @@ function clickIntent(id) {
        invitations, on the same line of the same screen. This one says what it means. */
     return { kind: 'circuit-extend', g: actG,
       text: nameOf(actG) + ' is laid out — tap to add more markers to it' };
+  }
+  if (actG.trackSite===false) {
+    if(state.events.some(v=>v.gid===actG.gid && v.pendingLocation))
+      return {kind:'series-place',g:actG,text:'Sites off · Tap to place a previously recorded site'};
+    return {kind:'choose-group',text:'Sites off · Tap to choose another medication'};
   }
   if (actG && state.events.some(v => v.gid === actG.gid && v.pendingLocation)) {
     return { kind: 'series-place', g: actG, text: countdownDone(actG)
@@ -320,7 +325,7 @@ function clickIntent(id) {
 function circuitDoneText(g) {
   const n = g.loopsDone || 0;
   return (g.name || 'This circuit') + ' is complete \u2014 ' + n + ' loop' + (n === 1 ? '' : 's')
-    + ' run. Raise its loops on the group page, or start a new group, to carry on';
+    + ' run. Raise its loops on the medication page, or start a new medication, to carry on';
 }
 
 /* the display itself. Always on screen - it is not a hint or a toast. */
@@ -399,12 +404,13 @@ function clickOnSpace(evt) {
   }
   /* the same answer the feedback line is showing, so the two cannot drift apart */
   const si = clickIntent(null);
+  if (si.kind === 'choose-group') { openBodyGroupPicker(); return; }
   if (si.kind === 'circuit-done') { toast(circuitDoneText(si.g)); return; }
   if (si.kind === 'circuit-place') { placeIntoCircuit(si.g, evt); return; }
   if (si.kind === 'circuit-extend') { offerExtendCircuit(si.g); return; }
   const pt = toScene(evt);
   if (pt) {
-    if (!offerMapPlacement(activeG, pt)) addEntry(pt.x, pt.y,{manualTap:true});
+    if (!offerMapPlacement(activeG, pt) && activeG.trackSite!==false) addEntry(pt.x, pt.y,{manualTap:true});
   }
   // FEAT-23 widened the canvas well past the figure box; a clean tap out there must not
   // die silently or the map looks broken

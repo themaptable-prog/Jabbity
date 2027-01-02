@@ -36,7 +36,7 @@ function phoneAlertDescription(g,row) {
   const problem=reminderProblems(g);
   let action, label='', amount='Not applicable';
   if (!activity) {
-    action=g.eid?'Review record':g.mid?'Review marker':'Review group';
+    action=g.eid?'Review record':g.mid?'Review marker':'Review medication';
     if (record) {
       label=(marker && !marker.archived ? markerName(marker) : record.deadCopy?.name || 'Record')+' · '+fmtFull(record.at);
       const q=recordedQuantity(record,owner);

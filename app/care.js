@@ -93,7 +93,6 @@
    const sc=g.schedule,card=tile(host,m.name,text,()=>openSlot(r),type);
    if(type==='future')return;
    const delay=nextSnooze(g,r.at),options={when:r.when,mid:target.mid,step:target.step,pos:target.pos,lap:target.lap,quantityRule:reminderQuantityRule(m,marker)};
-   const complex=activity&&(reminderProblems(g)||changedReminderTarget(g,r.at)||m.type==='tally'||needsQuantityPrompt(m,marker));
    async function reply(kind){
      if(kind==='actioned'&&activity){
        if(reminderProblems(g)||changedReminderTarget(g,r.at))return openSlot(r);
@@ -108,7 +107,10 @@
      if(answerReminder(g,r.at,kind,to,options))paint();
    }
    const choice=type==='missed'&&missedMedication(r);
-   const actions=rows(btn(activity?RecordSheet.label(m):'Reviewed',()=>reply('actioned'),'primary'));
+   const actions=rows(),quick=type==='due'&&quickReminderAction(r,card,paint);
+   if(quick){
+     actions.append(quick,btn('Time or amount',()=>reply('actioned')));
+   }else actions.append(btn(activity?RecordSheet.label(m):'Reviewed',()=>reply('actioned'),'primary'));
    if(choice&&!reminderProblems(g)&&!changedReminderTarget(g,r.at))actions.append(btn(choice.label,()=>RecordSheet.create(r,m,'scheduled'),'taken-on-time'));
    if(type==='missed')actions.append(btn('Review',()=>openSlot(r)));
    if(delay)actions.append(btn('Snooze '+reminderDuration(delay),()=>reply('snoozed')));
@@ -161,11 +163,26 @@
    if(!meds().length&&!state.events.length){
      const welcome=section('Get started');
      tile(welcome,'Add a medication','Set a schedule or record it as needed.',()=>editMedication(),'welcome');
+     shortcuts(root);
      tile(welcome,'Mark a site','Track an injection, ointment or skin change.',()=>showView('body'));
      if(!who?.child)tile(welcome,'Join a family or restore a copy','Open an invitation or existing records.',()=>window.carePeople());
      return;
    }
    const urgent=section('Priorities');
+   const replies=RecentReplies.read();
+   if(replies.length){
+     const bar=section('Recent replies · 24 hours');
+     for(const {r,via,activity} of replies.slice(0,3)){
+       const event=activity&&r.eid&&state.events.find(v=>v.eid===r.eid);
+       const title=groupById(r.gid)?.name||r.title;
+       const action=r.kind==='snoozed'?'Snoozed until '+at(r.to):r.kind==='ignored'?'Skipped':event?'Recorded '+at(event.at):'Reviewed';
+       const item=tile(bar,title,via+' · '+action+' · Reminder '+at(r.when),()=>RecentReplies.review(r),'quick-recent');
+       const controls=rows(btn(event&&r.kind==='actioned'?'Edit record':'Review',()=>RecentReplies.review(r)));
+       if(canUndoCompletion(r))controls.append(btn('Undo',()=>RecentReplies.directUndo(r)));
+       item.append(controls);
+     }
+     if(replies.length>3)bar.append(btn('Reminder history',()=>openReminders({mode:'history'})));
+   }
    if(!due.length&&!missed.length&&!review.count)urgent.append(detail('No outstanding reminders.'));
    if(due.length)urgent.append(el('h4','Due now'));
    for(const r of due.slice(0,limit))slot(urgent,r,'due');
@@ -248,7 +265,7 @@
        const s=section(g.name);s.append(btn('‹ All medications',()=>go('Medications')));
        if(g.notes)s.append(detail(g.notes));
        tile(s,'Record now','Scheduled or additional record',()=>record(g));
-       tile(s,'Medication details','Name, strength, amount and notes',()=>editMedication(g));
+       tile(s,'Medication details','Body sites '+(g.trackSite===false?'off':'on')+' · Name, amount and notes',()=>editMedication(g));
        tile(s,'Schedules and reminders',g.schedule?'Review times and future changes':'Add a schedule',()=>g.schedule?openReminders({gid:g.gid,mode:'schedules'}):editGroupSchedule(g.gid));
        if(g.trackSite!==false)tile(s,'Body map','View sites or place a marker',()=>{setActiveGroup(g.gid);showView('body');});
        tile(s,'Records and advanced settings','Sites, rotation, style and reminder rules',()=>showGroupDetails(g.gid));
@@ -256,6 +273,7 @@
      }
    }
    const list=section('');const logs=recent();
+   shortcuts(root);
    for(const g of meds()){
      const last=logs.find(v=>v.gid===g.gid),schedule=reminderSources([g]).map(s=>agendaSummary(s)).filter(Boolean).sort((a,b)=>a.when.localeCompare(b.when))[0];
      const desc=[g.strength,g.quantity?quantityText(g.quantity):'',last?'Last recorded '+at(last.at):'',schedule?at(schedule.when)+' · '+reminderRelative(schedule.when):g.schedule?'Check schedule':'As needed',stock(g)?.text].filter(Boolean);
@@ -264,6 +282,89 @@
    }
    if(!meds().length)list.append(detail('Add a medication, skin observation or other activity.'));
  }
+ function awakeSettings(){
+   editing=true;main.scrollTop=0;root.replaceChildren();
+   const form=el('form',null,'care-form'),times=AwakeHours.read();
+   root.append(form);
+   const box=section('Awake hours · '+person(),form);
+   const start=field(box,'Wake up',times.start,'time'),end=field(box,'Bedtime',times.end,'time');
+   start.required=end.required=true;
+   box.append(detail('Applies to new awake-hours reminders for this profile on this device. The first reminder is at wake-up. Bedtime is excluded. Overnight windows are supported. Existing reminders stay unchanged.'));
+   const msg=detail('');msg.setAttribute('role','alert');
+   const saveButton=btn('Save hours',null,'primary');saveButton.type='submit';
+   form.append(msg,rows(saveButton,btn('Cancel',()=>go('More'))));
+   form.oninput=()=>form.dataset.dirty='1';
+   form.onsubmit=e=>{
+     e.preventDefault();
+     if(start.value===end.value){msg.textContent='Choose different wake-up and bedtime hours.';return;}
+     if(!AwakeHours.set({start:start.value,end:end.value})){msg.textContent='Could not save these hours. Check storage.';return;}
+     delete form.dataset.dirty;go('More');toast('Awake hours saved');
+   };
+ }
+ function makeSimple(label,kind,times){
+   label=label.trim();
+   if(!label||groupNameTaken(label,null))return 'Choose a unique name.';
+   const now=new Date();
+   const starts=times.map(t=>AwakeHours.next(t,now));
+   if(!starts.length||starts.includes(null)||new Set(starts).size!==starts.length)return 'Choose distinct, valid local times.';
+   if(!storeCurrent()||appLocked||storeRefused()||storageWarned)return 'Check storage before saving.';
+   const schedules=starts.map(startAt=>{
+     const sc=Jab.clean('schedule',{sid:'s-'+mintId(),startAt,dayClock:'local',purpose:'activity',
+       allowance:5,repeats:[{unit:'days',every:1}]});
+     if(sc)rememberCalendarZone(sc);
+     return sc;
+   });
+   if(schedules.some(s=>!s))return 'Check these times.';
+   const others=schedules.slice(1).map((schedule,i)=>Jab.clean('followUp',{rid:'fu-'+mintId(),title:'Daily reminder '+(i+2),schedule}));
+   if(others.some(x=>!x))return 'Unable to save all times.';
+   const m=newGroup('series',label,schedules[0]);
+   if(!m)return 'Could not create this medication. Check the name and available space.';
+   Object.assign(m,{use:kind,trackSite:false,followUps:others});
+   if(!save({transactional:true})){state.groups.pop();invalidateSlots();return 'Could not save. Check available storage.';}
+   const form=pendingEdits();if(form)delete form.dataset.dirty;
+   renderAll();go('Today');
+   toast(label+' · '+times.length+' reminder '+(times.length===1?'time':'times')+' saved',{label:'Review',fn:()=>openReminders({gid:m.gid,mode:'schedules'})});
+   return '';
+ }
+ function shortcuts(parent){
+   const list=section('Quick setup',parent);
+   tile(list,'Daily medication','Name and time',()=>guide('daily'));
+   tile(list,'Twice a day','Two daily reminder times',()=>guide('twice'));
+   tile(list,'During awake hours','Choose an interval from wake-up to bedtime',()=>guide('awake'));
+   const water=AwakeHours.list(2),hours=AwakeHours.read();
+   const existing=meds().find(m=>m.name.toLowerCase()==='water');
+   if(existing)tile(list,'Water reminders','Review existing reminders',()=>openReminders({gid:existing.gid,mode:'schedules'}));
+   else tile(list,'+ Add water reminders','Every 2 hours · '+hours.start+'–'+hours.end+' · '+water.length+' times daily',()=>{
+     const issue=makeSimple('Water','task',AwakeHours.list(2));
+     if(issue)toast(issue);
+   });
+   list.append(detail('Each time is a separate daily schedule. Change individual times under Medications → Schedules and reminders.'));
+ }
+ function guide(mode){
+   editing=true;root.replaceChildren();main.scrollTop=0;
+   const form=el('form',null,'care-form');root.append(form);
+   form.append(btn('‹ Medications',()=>go('Medications')));
+   const timed=mode==='awake',hours=AwakeHours.read();
+   const s=section(({daily:'Daily medication',twice:'Twice a day',awake:'During awake hours'})[mode],form);
+   const name=field(s,'Medication name');name.required=true;name.maxLength=Jab.limits.NAME_MAX;
+   const first=timed?null:field(s,'First time',hours.start,'time');
+   const second=mode==='twice'?field(s,'Second time','','time'):null;
+   const interval=timed?field(s,'Hours between reminders','','number'):null;
+   if(interval){interval.min=1;interval.max=23;interval.required=true;s.append(detail('From '+hours.start+' until before '+hours.end+'. Change the defaults in More → Awake hours. The interval starts again at wake-up.'));}
+   for(const c of [first,second])if(c)c.required=true;
+   const preview=section('Daily times',form),sample=detail(''),warn=el('p','','awake-warning');
+   preview.append(sample,warn,detail('Starts at each time’s next occurrence. No marker or amount required. You can add those in Medication details.'));
+   const times=()=>timed?AwakeHours.list(interval.valueAsNumber,hours):[first.value,...(second?[second.value]:[])];
+   const saveButton=btn('Add medication',null,'primary');saveButton.type='submit';
+   const error=detail('');error.setAttribute('role','alert');form.append(error,saveButton);
+   function render(){
+     const slots=times();sample.textContent=slots.filter(Boolean).join(' · ')||'Enter an interval to preview times.';
+     warn.textContent=AwakeHours.warning(slots);
+     error.textContent='';
+   }
+   form.oninput=()=>{form.dataset.dirty='1';render();};render();
+   form.onsubmit=e=>{e.preventDefault();error.textContent=makeSimple(name.value,'dose',times());};
+ }
  function addMenu(){
    editing=true;root.replaceChildren();main.scrollTop=0;
    root.append(btn('‹ Today',()=>go('Today')));
@@ -271,6 +372,7 @@
    tile(list,'Medication','With or without a schedule',()=>editMedication());
    tile(list,'Reminder','One time or recurring',()=>newReminder());
    tile(list,'Skin observation or application','Track a rash, treatment or site',()=>editMedication(null,'observe'));
+   shortcuts(root);
    const choose=section('Record now');
    for(const m of meds())tile(choose,m.name,'Record for '+person(),()=>record(m));
  }
@@ -316,8 +418,19 @@
    const hours=field(times,'Hours between reminders',8,'number');hours.min=1;hours.max=Jab.limits.REPEAT_MAX;
    repeat.onchange=()=>{first.parentNode.hidden=['none','custom'].includes(repeat.value);hours.parentNode.hidden=repeat.value!=='hours';};repeat.onchange();
    if(g){times.replaceChildren(detail('Edit times separately under Schedules and reminders.'));}
+   if(!g){
+     const warning=el('p','','awake-warning');times.append(warning);
+     function warnTime(){
+       const startAt=fromLocalInput(first.value);
+       const active=!['none','custom'].includes(repeat.value);
+       const sc=startAt&&active&&Jab.clean('schedule',{startAt,repeats:[{unit:repeat.value==='once'?'days':repeat.value,every:repeat.value==='hours'?Number(hours.value)||1:1}],endsAfter:repeat.value==='once'?1:null});
+       warning.textContent=sc?AwakeHours.preview({type:'series',gid:'draft',followUps:[]},sc):'';
+     }
+     times.addEventListener('input',warnTime);times.addEventListener('change',warnTime);
+   }
    const tracking=section('Tracking',form);
    const site=statusButton('Record body sites',g?g.trackSite!==false:use==='observe');tracking.append(site);
+   tracking.append(detail(['circuit','tally'].includes(g?.type)?'Site rotation and tallies require markers.':'Turn off to record without a marker. Previous sites and pending placements stay in History.'));
    const rotation=statusButton('Rotate between sites',g?.type==='circuit');tracking.append(rotation);
    const count=field(tracking,'Course length (optional)',g?.start,'number');count.min=1;count.max=Jab.limits.COUNTDOWN_MAX;
    if(g){rotation.hidden=true;count.parentNode.hidden=true;count.disabled=true;site.disabled=['circuit','tally'].includes(g.type);measure.hidden=g.type==='tally';}
@@ -381,7 +494,7 @@
      }
      delete form.dataset.dirty;renderAll();go('Medications');
      if(!g&&repeat.value==='custom')editGroupSchedule(m.gid);
-     else if(!g&&(kind==='circuit'||m.use==='observe')){setActiveGroup(m.gid);showView('body');}
+     else if(!g&&(kind==='circuit'||(m.use==='observe'&&m.trackSite))){setActiveGroup(m.gid);showView('body');}
    };
  }
  function more(){
@@ -390,6 +503,11 @@
    if(!who?.child)tile(list,'Backups and recovery','Save a file, restore or keep an online copy',()=>window.carePeople('backup'));
    const prefs=section('This device');
    tile(prefs,'Phone alerts','Permissions and tests for '+person(),()=>openReminders({alerts:true}));
+   const hours=AwakeHours.read();
+   tile(prefs,'Awake hours',hours.start+'–'+hours.end+' · New schedules and warnings',awakeSettings);
+   const quick=statusButton('One-tap recording',preference('quick')!=='off');
+   quick.onchange=()=>V.storage.setItem('quick',quick.checked?'on':'off');
+   prefs.append(quick,detail('For simple reminders due now, save immediately and use Undo or Edit record on Today.'));
    const swipe=statusButton('Swipe actions',preference('swipes')!=='off');swipe.onchange=()=>V.storage.setItem('swipes',swipe.checked?'on':'off');
    const response=field(prefs,'Notification completion',preference('replyMode')||'now','select',[['now','Quick reply · record now'],['scheduled','Use scheduled time'],['ask','Review before saving']]);
    response.onchange=()=>{V.storage.setItem('replyMode',response.value);window.dispatchEvent(new Event('jabbity:reply-mode'));};
