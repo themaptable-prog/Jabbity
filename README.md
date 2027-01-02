@@ -1,4 +1,6 @@
-# Jabbity v2027.01.02.3
+# Jabbity v2027.01.03.1
+
+Use [Setup and device checks](QUICK-REVIEW.md) for automatic family setup, editable names, sharing and amounts without units. This update goes directly from v2027.01.02.3. The signed Android release still needs to run on GitHub.
 
 See [Quick setup and reminder review](QUICK-REVIEW.md) for one-tap recording, awake hours, corrections, markers and the three-device test plan.
 
@@ -73,11 +75,11 @@ The active group appears below the Body toolbar. **Tap its name** for the group 
 
 ## Record a site and an amount
 
-**Series, Circuit and Countdown** can all record a site with an optional amount. Select **With units (except Tally)** when creating a group, or open **Settings → Groups** and choose **Set up units and amount** later. Tally keeps its own counting controls.
+Open **Medications → medication name → Medication details**. Series, Circuit and Countdown accept a number with or without a unit. Tally keeps its own counting controls.
 
-- **Ask each time** lets you accept a usual amount, change it for one entry or record without an amount. **Use default** saves the usual amount immediately. A marker default takes priority when its unit matches the group.
-- To correct one entry, open **History** and select its amount. You can add an amount even with group units off. Changing defaults or switching units leaves earlier records intact.
-- **Reports → Quantities by group** shows totals, averages and missing counts. A measured zero always counts. By default, missing amounts stay out of averages. In the group's **Report settings**, choose **Count missing as zero** to include them in the current unit only. Each record still counts toward activity. Reports keep different units separate.
+- **Ask each time** lets you confirm an amount, change it once or record without an amount. A matching site default takes precedence over the usual amount.
+- In **History**, select the event to edit it. Changes to the medication’s unit apply to future records. A number without a unit stays that way even if you add a unit later.
+- **Reports** keeps amounts without units separate from named units. A recorded zero counts. Missing values stay out of averages by default. **Count missing as zero** applies to the current unit only.
 
 ### Show the last amount on a marker
 

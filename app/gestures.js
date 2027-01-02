@@ -308,15 +308,15 @@ function clickIntent(id) {
   if (actG && state.events.some(v => v.gid === actG.gid && v.pendingLocation)) {
     return { kind: 'series-place', g: actG, text: countdownDone(actG)
       ? 'Tap to place a completed step'
-      : 'Tap to place a completed record or log a new activity' };
+      : 'Tap to place a completed record or record a new activity' };
   }
   if (actG?.quantity) {
-    if (countdownDone(actG)) return { kind:'series-place', g:actG, text:'Tap to reuse the oldest site and log a record' };
+    if (countdownDone(actG)) return { kind:'series-place', g:actG, text:'Tap to reuse the oldest site and record an event' };
     return { kind:'series-place', g:actG, text:needsQuantityPrompt(actG, null)
       ? 'Tap to place a site and enter an amount'
       : 'Tap to place a site and record ' + quantityText(quantityOf(actG, null)) };
   }
-  return { kind: 'series-place', g: actG, text: 'Tap to log a site' };
+  return { kind: 'series-place', g: actG, text: 'Tap to record a site' };
 }
 
 /* WHAT A FINISHED RING SAYS, in one place because it is said in three: the intent line before

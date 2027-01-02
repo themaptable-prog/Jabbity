@@ -39,11 +39,26 @@ const Exchange=(()=>{
     const address=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes('mail:'+db.read))));
     return 'J1.'+[me,b64(box.publicKey),address].join('.');
   }
-  function add(label,code){
+  function parseDevice(label,code){
     const [v,sign,pub,address,...rest]=code.trim().split('.');
     if(!label||v!=='J1'||rest.length||sign===me||peer(sign))throw Error('Use a new device code and a local label.');
     for(const s of [sign,pub,address])un(s,32);
-    commit(d=>d.peers.push({label,sign,pub,address,verified:false}));
+    return {label,sign,pub,address,verified:false};
+  }
+  function add(label,code){
+    const next=parseDevice(label,code);
+    commit(d=>d.peers.push(next));
+  }
+  function confirmDevice(label,code,familyName){
+    if(who.child||!db.online)throw Error('Open a connected adult profile to add a device.');
+    const sign=code.split('.')[1],known=peer(sign);
+    if(known&&code!==['J1',known.sign,known.pub,known.address].join('.'))throw Error('Check this device again.');
+    const next=known||parseDevice(label,code);
+    commit(d=>{
+      if(!known)d.peers.push(next);
+      next.verified=true;
+      if(familyName)d.families.push({id:random(18),name:familyName,organiser:sign,roles:{[who.id]:'Member'}});
+    });
   }
   function encode(p,key,body){
     const statement=bytes(JSON.stringify({version:1,key,from:me,to:p.sign,at:now(),body}));
@@ -304,6 +319,6 @@ const Exchange=(()=>{
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
   setInterval(()=>{if(!window.JabbityNative?.job&&db.online&&!document.hidden)sync();},60000);
   schedule();
-  return {call,card,add,grant,project,report,revoke,sync,refresh,peer,me,reconcile,
+  return {call,card,add,confirmDevice,grant,project,report,revoke,sync,refresh,peer,me,reconcile,
     request:p=>commit(()=>queue(p,{kind:'request'})),info:()=>({running,lastSync,lastError})};
 })();

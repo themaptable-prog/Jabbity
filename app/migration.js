@@ -30,7 +30,7 @@ function checkUpgradeRecords(src, next) {
   }
   function sameQuantity(a, b) {
     const q = a.quantity;
-    if (q?.value != null && (q.value !== b.quantity?.value || q.unit.trim() !== b.quantity.unit)) fail();
+    if (q?.value != null && (q.value !== b.quantity?.value || (q.unit?.trim()??null) !== b.quantity.unit)) fail();
     if (q?.value == null && b.quantity?.value != null) fail();
   }
   function sameSchedule(a,b) {
@@ -83,7 +83,7 @@ function checkUpgradeRecords(src, next) {
     if (g.suppress?.quantity!=null && g.suppress.quantity!==n.suppress?.quantity) fail();
     if (g.courseProgress!=null && g.courseProgress!==n.courseProgress) fail();
     sameQuantity(g,n);
-    if (g.quantity?.unit && g.quantity.unit.trim()!==n.quantity?.unit) fail();
+    if (g.quantity && (g.quantity.unit?.trim()??null)!==n.quantity?.unit) fail();
     if (g.rotation) {
       const order=g.rotation.order;
       if (!Array.isArray(order) || order.length!==n.rotation?.order.length || new Set(order).size!==order.length ||

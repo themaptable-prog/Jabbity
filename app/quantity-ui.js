@@ -66,7 +66,7 @@
     unitInput.type='text'; unitInput.id='quantity-unit';
     unitInput.maxLength=Jab.limits.UNIT_MAX;
     unitInput.value=unit || '';
-    unitInput.placeholder='e.g. mL, units';
+    unitInput.placeholder='Optional, e.g. mL';
     unitInput.autocapitalize='off'; unitInput.autocomplete='off';
     if (editingUnit) panel.append(field('Unit',unitInput));
 
@@ -75,7 +75,7 @@
     amount.autocomplete='off'; amount.maxLength=20;
     amount.value=initial?.value != null ? String(initial.value) : '';
     amount.placeholder=groupMode?'Optional':'Enter amount';
-    panel.append(field(groupMode?'Usual amount':editingUnit?'Amount':'Amount in '+unit,amount));
+    panel.append(field(groupMode?'Usual amount':editingUnit||!unit?'Amount':'Amount in '+unit,amount));
 
     const mode=groupMode && choices([['ask','Ask each time'],['default','Use default']],groupMode);
     if (mode) {
@@ -119,8 +119,8 @@
     };
     panel.onsubmit=evt=>{
       evt.preventDefault();
-      const name=unitInput.value.trim();
-      if (!name || name.length>Jab.limits.UNIT_MAX || /[\u0000-\u001f\u007f]/.test(name)) return invalid('Enter a unit of up to '+Jab.limits.UNIT_MAX+' characters.',unitInput);
+      const name=unitInput.value.trim()||null;
+      if (name?.length>Jab.limits.UNIT_MAX || /[\u0000-\u001f\u007f]/.test(name)) return invalid('Enter a unit of up to '+Jab.limits.UNIT_MAX+' characters.',unitInput);
       const input=amount.value.trim(), result={unit:name};
       if (input || !mode || mode.value==='default') {
         const n=quantityValue(input);
@@ -177,7 +177,7 @@
     });
     document.body.appendChild(overlay);
     active={overlay,close};
-    const first=editingUnit && !unit ? unitInput : amount;
+    const first=amount;
     first.focus({preventScroll:true});
     first.select();
     return true;
@@ -232,7 +232,7 @@
     return editor({
       title:current?'Edit record amount':'Add record amount',
       context:[g.name,marker && markerName(marker),fmtShort(ev.at)].filter(Boolean).join(' · '),
-      initial:current,unit:current?.unit || g.quantity?.unit || '',editingUnit:true,
+      initial:current,unit:current ? current.unit : g.quantity?.unit,editingUnit:true,
       accept:'Save amount',omit:old?(original?'Restore original · '+quantityText(original):'Clear recorded amount'):'',
       help:'Only this record changes. A blank amount is different from a recorded zero. Changing a unit does not convert the value.',
       submit:q=>{
@@ -248,7 +248,7 @@
     editor({
       title:'Marker default',context:g.name+' · '+markerName(m),
       initial:config ? current : old,
-      unit:config?.unit || old?.unit || '',editingUnit:!config,
+      unit:config ? config.unit : old?.unit,editingUnit:!config,
       accept:'Save default',omit:old?'Clear marker default':'',
       help:config?'Only new records at this marker use this default. Earlier records keep their amounts.':
         'Enable matching units in the medication to use this marker default on new records.',
@@ -266,7 +266,7 @@
     const inactive=m.quantity && (!g.quantity || m.quantity.unit!==g.quantity.unit);
     const summary=inactive?'Saved marker default · '+quantityText(m.quantity)+' · Inactive for this medication':
       current ? (m.quantity?'Marker default · ':'Medication default · ')+quantityText(current) :
-      g.quantity ? 'Ask for '+g.quantity.unit+' each time' : 'No units set for this medication';
+      g.quantity ? 'Ask for '+(g.quantity.unit||'amount')+' each time' : 'No units set for this medication';
     host.append(node('p','hint',summary),
       button(m.quantity?'Edit marker default':'Set marker default',()=>editMarkerQuantity(m,g),'small marker-quantity-edit'));
     if (inactive) host.append(node('p','hint',current?'New records use '+quantityText(current)+'.':'No matching default is active.'));
@@ -294,7 +294,7 @@
   window.drawGroupQuantities=(g,defaults)=>{
     if (g.type==='tally') return;
     const q=g.quantity;
-    const summary=q?[q.value==null?'Unit · '+q.unit:'Usual amount · '+quantityText(q),
+    const summary=q?[q.value==null?(q.unit?'Unit · '+q.unit:'Amount without a unit'):'Usual amount · '+quantityText(q),
       q.mode==='default'?'Use default':'Ask each time'].join(' · '):'Optional units are off. You can still add an amount to a single record.';
     defaults.querySelector('h3').after(node('p','grp-status quantity-summary',summary),
       button(q?'Edit units and amount':'Set up units and amount',()=>groupEditor(g),'small group-quantity-edit'));
@@ -310,7 +310,7 @@
       const error=replaceQuantity(g,q,{...q,missing:setting},'Report settings saved');
       if (error) toast(error);
     };
-    reports.append(field('Missing amounts in '+q.unit,select),node('p','hint',
+    reports.append(field('Missing amounts'+(q.unit?' in '+q.unit:''),select),node('p','hint',
       'Recorded zeros always count. '+(q.missing==='zero'?'Missing amounts count as zero in averages.':'Averages include only recorded amounts.')+
       ' Reports keep different units separate. This setting leaves the records unchanged.'));
     defaults.after(reports);

@@ -51,6 +51,7 @@ async function run(engine){
  await p.evaluate(n=>hooks.localNotificationActionPerformed({actionId:'complete',notification:n}),target);
  assert.equal(await p.evaluate(()=>state.events.length),1);
  await p.locator('.care-nav').getByText('Today',{exact:true}).tap();
+ await p.locator('.jump-replies').tap();
  assert.match(await p.locator('.quick-recent').innerText(),/Phone/);
  await p.locator('.quick-recent').getByText('Edit record').tap();
  assert.match(await p.locator('#record-sheet').innerText(),/Alex/);

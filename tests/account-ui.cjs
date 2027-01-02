@@ -16,9 +16,9 @@ async function run(engine){
     else await p.locator('#set-chips button').filter({hasText:'Data'}).tap();
     await p.locator('#people-data').tap();
     const root=p.locator('#people-panel'),tap=label=>root.getByRole('button',{name:label,exact:true}).tap();
-    assert.equal(await root.locator('button.primary').first().textContent(),'Create connected account');
-    await tap('Create connected account');
-    await tap('Use offline instead');
+    assert.equal(await root.locator('button.primary').first().textContent(),'Connect to Jabbity');
+    await tap('Connect to Jabbity');
+    await tap('Keep on this device');
     await root.getByLabel('Your display name').fill('Test Local Operator');
     await tap('Copy these local records · Off');
     await tap('Prepare private key');
@@ -49,7 +49,7 @@ async function run(engine){
     if(await p.locator('#set-category').isVisible())await p.locator('#set-category').selectOption('Data');
     else await p.locator('#set-chips button').filter({hasText:'Data'}).tap();
     await p.locator('#people-data').tap();
-    await tap('Create connected account');
+    await tap('Connect to Jabbity');
     await root.getByLabel('Your display name').fill('Sample Connected');
     await root.getByLabel('Pilot access key').fill('bad');
     await tap('Prepare private key');

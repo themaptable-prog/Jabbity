@@ -25,3 +25,17 @@ html[data-space=private] .plain-only{display:none!important}
 #people-panel .people-grid :is(h3,p){grid-column:1/-1}
 #people-panel .btn{overflow-wrap:anywhere}
 #people-panel .pair-code{image-rendering:pixelated}
+#people-panel .people-help{border-top:1px solid var(--line);padding-top:.2rem}
+#people-panel .people-help summary{display:flex;align-items:center;gap:.65rem;color:var(--accent);min-height:44px;line-height:1.3;cursor:pointer;list-style:none;font-weight:600}
+#people-panel .people-help summary::-webkit-details-marker{display:none}
+#people-panel .people-help summary::before{content:'?';display:grid;place-items:center;flex:none;width:1.35rem;height:1.35rem;border-radius:50%;border:1.5px solid currentColor;font-weight:bold}
+#people-panel .people-help[open] summary::before{content:'−'}
+#people-panel .people-help[open]{display:grid;gap:.55rem}
+#people-panel .check-code{display:block;text-align:center;white-space:normal;word-break:normal;overflow-wrap:normal;direction:ltr;font:600 1.15rem/1.65 monospace;letter-spacing:.06em;border:1px solid var(--line);padding:.7rem;background:var(--bg);border-radius:.7rem;user-select:text}
+#people-panel textarea.device-entry{min-height:3.6rem;resize:vertical}
+#people-panel #people-title:focus{outline:0}
+#people-panel :is(input,select,button,textarea,summary){scroll-margin-top:5.5rem}
+#people-panel button[data-status]{width:100%}
+#people-panel .setup-saved{border-inline-start:5px solid var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--bg2))}
+#people-panel .setup-hint{border-inline-start:3px solid var(--accent);padding-inline-start:.65rem}
+#people-panel [hidden]{display:none!important}

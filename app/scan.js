@@ -27,7 +27,7 @@ const PairCodes=(()=>{
    const v=document.createElement('video'),image=document.createElement('input');
    v.muted=true;v.playsInline=true;v.hidden=true;image.type='file';image.accept='image/*';image.hidden=true;
    const finish=text=>{
-     if(!text||!text.startsWith(kind+'.')||text.length>256){message('Choose a '+kind+' code from Jabbity.');return;}
+     if(!text||!text.startsWith(kind+'.')||text.length>256){message(kind==='J1'?'Ask them to open Show my code and scan it again.':'Use a Jabbity invitation code.');return;}
      field.value=text;field.dispatchEvent(new Event('input'));message('Code read. Check the details before continuing.');
    };
    image.onchange=async()=>{
@@ -38,7 +38,7 @@ const PairCodes=(()=>{
      }catch{message('Could not read this image. Paste the code instead.');}
      finally{image.value='';}
    };
-   const scan=btn('Scan QR',async()=>{
+   const scan=btn('Scan QR code',async()=>{
      if(current){stop();return;}
      try{
        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -47,7 +47,7 @@ const PairCodes=(()=>{
        const until=Date.now()+45000;
        const check=()=>{
          if(current!==stream||Date.now()>until||!v.isConnected||!v.closest('dialog')?.open){
-           if(current===stream)stop();v.hidden=true;v.srcObject=null;scan.textContent='Scan QR';return;
+           if(current===stream)stop();v.hidden=true;v.srcObject=null;scan.textContent='Scan QR code';return;
          }
          try{
            const value=decode(v);
@@ -59,7 +59,7 @@ const PairCodes=(()=>{
      }catch{stop();v.hidden=true;message('Camera unavailable. Choose a QR image or paste the code.');}
    });
    const row=document.createElement('div');row.className='pair-actions';
-   row.append(scan,btn('QR image',()=>image.click()));container.append(row,v,image);
+   row.append(scan,btn('Choose QR image',()=>image.click()));container.append(row,v,image);
  }
  return {paint,attach,stop,decode};
 })();

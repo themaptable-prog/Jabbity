@@ -17,7 +17,7 @@ function previewMarkerEl(group, rung = 1, count = 3, opts = { compact: true }) {
     [sampleContext]: {
       // Synthetic samples illustrate the three states without touching the log.
       amount: rung === 3 ? '—' : (rung === 2 && g.type !== 'tally' ? '0 ' : '2 ') +
-        (g.type === 'tally' ? tallyUnit(g) : g.quantity?.unit || 'mL'),
+        (g.type === 'tally' ? tallyUnit(g) : g.quantity ? g.quantity.unit||'' : 'mL'),
       group: g, next: circuit && rung === Math.min(count, 3), last: circuit && rung === 2,
       num: String(g.type === 'tally' ? g.tally?.amount || 1 : numberFor(rung, g))
     }

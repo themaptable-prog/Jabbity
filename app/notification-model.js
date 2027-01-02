@@ -58,7 +58,7 @@ function phoneAlertDescription(g,row) {
         target.amount==null ? 'Confirm amount in '+tallyUnit(owner) : String(target.amount)+' '+target.unit;
       else if (owner.quantity) {
         const q=quantityOf(owner,marker);
-        amount=needsQuantityPrompt(owner,marker) ? 'Confirm in '+owner.quantity.unit+(q?' · Suggested '+quantityText(q):'') : quantityText(q);
+        amount=needsQuantityPrompt(owner,marker) ? (owner.quantity.unit?'Confirm in '+owner.quantity.unit:'Confirm amount')+(q?' · Suggested '+quantityText(q):'') : quantityText(q);
       } else amount='No amount configured';
     }
   }

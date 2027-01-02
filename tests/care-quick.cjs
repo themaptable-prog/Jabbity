@@ -56,6 +56,15 @@ async function run(engine){
  assert.equal(await p.evaluate(()=>state.events.length),2);
  await p.locator('#toast').getByText('Undo').tap();
  assert.equal(await p.evaluate(()=>state.events.length),1);
+ await nav('Today');await tap('Taken now');await p.reload();
+ const later=care.locator('.quick-recent').filter({hasText:'Sample'});
+ await later.getByText('Undo…').tap();
+ await p.locator('#record-sheet').getByText('Cancel').tap();
+ assert.equal(await p.evaluate(()=>state.events.length),2);
+ await later.getByText('Undo…').tap();
+ await p.locator('#record-sheet').getByText('Undo and reopen reminder').tap();
+ assert.deepEqual(await p.evaluate(()=>[state.events.length,state.events[0].note,state.responses.length]),[1,'Corrected',1]);
+ assert.equal(await care.locator('.quick-now').count(),1);
  assert.deepEqual(errors,[]);console.log('PASS',engine.name(),'guided setup, overnight hours, one tap, undo, site change, amend and duplicate guard');
  }finally{await browser.close();}
 }

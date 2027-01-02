@@ -453,6 +453,8 @@
           else actions.append(sourceButton({gid:ev.gid,mid:ev.mid,eid:ev.eid}));
           showReminderQuantity(info,actions,ev);
           addCompletionUndo(actions,r);
+          if(!classicLayout&&!canUndoCompletion(r)&&RecordSheet.canReopenReply(r))
+            actions.append(button('Undo…',()=>RecordSheet.edit(ev.eid,r)));
         }
       }
       if (r.kind==='ignored') actions.append(reviewSkipButtons(r,r.review));

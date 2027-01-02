@@ -95,7 +95,7 @@ const quantityReportNumber = value => value == null ? '—' :
   value > 0 && value < .0001 ? '<0.0001' : String(Number(value.toFixed(4)));
 
 function quantityPolicy(g) {
-  return g?.type !== 'tally' && g?.quantity?.unit && g.quantity.missing === 'zero' ? 'zero' : 'exclude';
+  return g?.type !== 'tally' && g?.quantity && g.quantity.missing === 'zero' ? 'zero' : 'exclude';
 }
 
 function quantityStats(d, facts) {
@@ -104,7 +104,7 @@ function quantityStats(d, facts) {
     const g = d.groups.get(v.gid);
     if (!groups.has(v.gid)) groups.set(v.gid, {
       gid:v.gid, name:g?.name || 'No medication', records:0, missing:0,
-      policy:quantityPolicy(g), currentUnit:g?.type === 'tally' ? tallyUnit(g) : g?.quantity?.unit,
+      policy:quantityPolicy(g), currentUnit:g?.type === 'tally' ? tallyUnit(g) : g?.quantity ? g.quantity.unit??'' : null,
       units:new Map()
     });
     const group = groups.get(v.gid);
@@ -113,8 +113,8 @@ function quantityStats(d, facts) {
     if (!q) group.missing++;
     // Missing records have no historical unit. Associate them only with
     // the configured unit for the purpose of a zero-inclusive average.
-    const unit = q?.unit ?? group.currentUnit;
-    if (!unit) continue;
+    const unit = q ? q.unit??'' : group.currentUnit;
+    if (unit==null) continue;
     if (!group.units.has(unit)) group.units.set(unit, {unit, measured:0, ticks:0});
     const line = group.units.get(unit);
     if (q) {
@@ -144,7 +144,7 @@ function quantityStatsMarkup(groups) {
   return groups.map(g => {
     const count = g.records + (g.records === 1 ? ' record' : ' records');
     const missing = g.missing ? amounts(g.missing) + (g.policy === 'zero'
-      ? ' missing · counted as zero in ' + esc(g.currentUnit) : ' missing · excluded from averages') : '';
+      ? ' missing · counted as zero in ' + esc(g.currentUnit||'amounts without a unit') : ' missing · excluded from averages') : '';
     return '<section class="qty-report"><h4>' + esc(g.name) + '</h4><p>' + count +
       (missing ? ' · ' + missing : '') + '</p>' +
       g.units.map(row => {
@@ -212,7 +212,7 @@ function reportFortnight(events) {
     const g = groups.get(v.gid);
     const q = recordedQuantity(v, g);
     if (!q && quantityPolicy(g) !== 'zero') continue;
-    const unit = q?.unit ?? g.quantity.unit;
+    const unit = (q ? q.unit : g.quantity.unit)??'';
     byUnit[unit] ??= new Array(14).fill(null);
     byUnit[unit][i] = (byUnit[unit][i] ?? 0) + amountTicks(q?.value ?? 0);
     if (!q) {
@@ -254,7 +254,7 @@ function* exportRows(d, withEvents = true) {
     const label = m ? labelOf(m) : v.pendingLocation ? 'Location needed'
       : v.deadCopy?.name ? 'was ' + v.deadCopy.name : 'no marker';
     const q = recordedQuantity(v,g);
-    const policy = q ? '' : quantityPolicy(g) === 'zero' ? 'Count as zero in ' + g.quantity.unit : 'Exclude';
+    const policy = q ? '' : quantityPolicy(g) === 'zero' ? 'Count as zero' + (g.quantity.unit?' in '+g.quantity.unit:'') : 'Exclude';
     yield {kind:'event', cells:[
       'event','',label,m?.side || '',g?.name || '',v.at,q?.value ?? '',q?.unit || '','','',
       m ? whyIn(d,m) : '',q ? 'Recorded' : 'Not recorded','','','','',policy
@@ -364,7 +364,7 @@ function unitChartsMarkup(fortnight) {
      formatted its own, and now both callers do the same thing and read the same way. */
   const day = k => fmtDay(new Date(k + 'T12:00:00'));
   return '<p class="chart-note">A dot marks zero. A gap means no amount.</p>' +
-    units.map(u => '<h4 class="rep-unit-h">' + esc(u) + '</h4>' +
+    units.map(u => '<h4 class="rep-unit-h">' + esc(u||'Amounts without a unit') + '</h4>' +
     chartMarkup(fortnight.days.map((k, i) => ({ label: day(k), value: fortnight.byUnit[u][i], missing:fortnight.missing?.[u]?.[i] })), {amounts:true})
   ).join('');
 }

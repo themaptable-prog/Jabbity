@@ -1,4 +1,6 @@
-# Jabbity v2027.01.02.3
+# Jabbity v2027.01.03.1
+
+Use [Setup and device checks](QUICK-REVIEW.md) for automatic family setup, editable names, sharing and amounts without units. This update goes directly from v2027.01.02.3. The signed Android release still needs to run on GitHub.
 
 See [Quick setup and reminder review](QUICK-REVIEW.md) for one-tap recording, awake hours, corrections, markers and the three-device test plan.
 
@@ -26,7 +28,7 @@ Update both sides for reply acknowledgements. Shares include up to six open and 
 
 See [the notification review](NOTIFICATION-REVIEW.md) and [the Android publishing steps](SETUP.md). This is source for the existing workflow. Compare with current main before merging. Preserve any newer work, especially service changes. The notification update only needs app files and native templates. No Cloudflare deployment, database migration, pilot key or email setup is required.
 
-Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.02.3 is newer than your latest published release first.
+Commit your changes including sw.js, push and start **Jabbity Android release** on the default branch at [https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml](https://github.com/themaptable-prog/Jabbity/actions/workflows/mobile.yml). This runs checks, builds, signs and publishes the APK if successful. Confirm that v2027.01.03.1 is newer than your latest published release first.
 
 ## Using the new layout
 
@@ -46,7 +48,7 @@ The original log opens as Me without registration. It remains in device storage 
 
 Email verification issues a service credential. Email does not recover encryption keys, link installations automatically or replace the backup locator. Keep a separate file. The Worker stores no plaintext email directory. The provider receives the recipient address. Cloudflare handles transient requests, hashed routing data, encrypted messages, service credentials in hashed form and expiring rate-limit entries. Do not enable request-body or email event logging. Provider-side records may exist.
 
-Joining a family uses a public device code after verification. Exchange public codes both ways, compare fingerprints independently and grant only selected data. A managed child can be added within an online family by its organiser. They can use a separate installation with a limited share. The local family role list is not a shared administration directory. The owner device processes shared replies. Check pending deliveries and possible duplicate reports. Background work is best effort. Removing access cannot erase received copies.
+Exchange connection codes both ways and compare the full safety code for each device. Check the recipient and fields before sharing. A managed child can be added within an online family by its organiser. A separate recipient device with limited access does not automatically inherit child restrictions. The local family role list is not a shared administration directory. The owner device processes shared replies. Check pending deliveries and possible duplicate reports. Background work is best effort. Removing access cannot erase received copies.
 
 ## Service setup
 
@@ -58,4 +60,4 @@ Run `bash tools/check-iphone.sh` on a Mac with Xcode. Open ios/App/App.xcodeproj
 
 ## Release evidence and remaining gates
 
-The 48 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.
+The 50 automated suites include missed doses, confirmation conflicts, late entries across a stock count and shared replies. Existing UI tests exercise the retained Classic layout. The manager has 33 checks. Simulated notifications, synthetic relay traffic and project generation do not verify physical devices. Test a signed in-place Android upgrade with a separate backup, disconnected alarms, screen lock, restart, date and timezone changes, simultaneous notifications, missing amounts, multiple profiles, widget refresh, profile changes, device conflicts and restore. Check iPhone signing, extension loading, real notifications and App Group access. Complete independent security review and production approval before broader use.

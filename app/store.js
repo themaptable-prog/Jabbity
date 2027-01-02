@@ -585,7 +585,8 @@ function validateStoredQuantities(src) {
     if (typeof q !== 'object' || Array.isArray(q) || tally.has(item.gid)) throw new Error('Invalid quantity');
     if (!config && q.value == null && (q.unit == null || typeof q.unit === 'string')) return;
     const clean = Jab.clean(config ? 'quantityCfg' : 'quantity', q);
-    if (!clean || q.unit.length > Jab.limits.UNIT_MAX || /[\u0000-\u001f\u007f]/.test(q.unit)
+    if (!clean || (q.unit!==null && (typeof q.unit!=='string' || !q.unit.trim() ||
+        q.unit.length > Jab.limits.UNIT_MAX || /[\u0000-\u001f\u007f]/.test(q.unit)))
         || (q.value != null && clean.value !== q.value)
         || (config && ((q.mode != null && q.mode !== clean.mode) ||
           (q.missing != null && q.missing !== clean.missing)))) {

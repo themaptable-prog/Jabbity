@@ -35,7 +35,7 @@ function reviewItems(filter={},dueRows=[]) {
 
 function reminderQuantityLabel(group,marker) {
   if (!group?.quantity || group.type==='tally') return '';
-  return needsQuantityPrompt(group,marker) ? 'Enter amount in '+group.quantity.unit :
+  return needsQuantityPrompt(group,marker) ? 'Enter amount'+(group.quantity.unit?' in '+group.quantity.unit:'') :
     'Default · '+quantityText(quantityOf(group,marker));
 }
 
@@ -55,7 +55,7 @@ function reminderQuantityInput(box,group,marker) {
   if (!ask) input.value=String(preset.value);
   const markEditing=()=>{input.dataset.editing='true';};
   input.addEventListener('input',markEditing);
-  box.append(reminderField('Amount in '+unit+' for this record',input));
+  box.append(reminderField('Amount'+(unit?' in '+unit:'')+' for this record',input));
   const omit=statusButton('Record without amount',false,{className:'reply-omit'});
   const use=preset && ask && reminderButton('Use '+quantityText(preset),()=>{
     input.value=String(preset.value);

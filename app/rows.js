@@ -65,12 +65,12 @@ function ladderRun(evs, mode, rule, group) {
   let ticks = 0, mixed = false;
   for (const v of counted) {
     const q = recordedQuantity(v, g);
-    if ((q?.unit ?? null) !== unit) { mixed = true; break; }
+    if ((q ? q.unit??'' : null) !== unit) { mixed = true; break; }
     if (q) ticks += amountTicks(q.value);
   }
   return {
     eid: rep.eid, at: rep.at, last: all[all.length - 1].at,
-    amount: mixed || !unit ? null : ticks / Jab.limits.QUANTITY_SCALE, unit: mixed ? null : unit, mixed,
+    amount: mixed || unit==null ? null : ticks / Jab.limits.QUANTITY_SCALE, unit: mixed ? null : unit, mixed,
     pos: rep.pos, gid: rep.gid, mid: rep.mid,
     taps: counted, all: all, mode: mode
   };
@@ -369,7 +369,7 @@ function runAmount(g, r) {
   const parts = [];
   if (isCircuit(g) && r.pos) parts.push('pos ' + r.pos);
   if (r.mixed) parts.push('Mixed units');
-  else if (r.unit && Number.isFinite(r.amount)) parts.push(r.amount + ' ' + r.unit);
+  else if (r.unit!=null && Number.isFinite(r.amount)) parts.push(String(r.amount)+(r.unit?' '+r.unit:''));
   else if (g?.quantity) parts.push('Not recorded');
   if (n > 1) parts.push(n + ' records');
   return parts.join(' · ') || '—';

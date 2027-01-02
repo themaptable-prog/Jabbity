@@ -126,7 +126,22 @@ const RecordSheet=(()=>{
    }
    foot.append(b('Save record',()=>saveRecord(),'primary record-save'));update();
  }
- function edit(id){
+ // Delayed undo may only reopen the selected fixed occurrence. It never
+ // replays an old app snapshot or removes an unrelated record.
+ function canReopenReply(r){
+   if(!r?.eid||r.kind!=='actioned'||!state.responses.includes(r)||appLocked||
+      !RecentReplies.read().some(x=>x.r===r&&x.activity))return false;
+   const v=state.events.find(x=>x.eid===r.eid),g=groupById(r.gid);
+   if(!v||v.gid!==r.gid||g?.type!=='series'||v.mid!==NO_MARKER_ID||v.corrections||v.note||
+      ['both','shift'].includes(v.timing)||state.responses.some(x=>x!==r&&x.eid===v.eid)||
+      state.groups.some(m=>m.followUps.some(f=>f.eid===v.eid))||
+      Vault.db?.grants.some(x=>x.person===Vault.who.id&&x.gid===r.gid)||
+      Vault.db?.reports.some(x=>x.applied===r.id))return false;
+   const src=reminderSources([g]).find(s=>sameReminderSource(s,r));
+   return !!(src&&isActivityReminder(src)&&src.schedule.anchor!=='rolling'&&!scheduleStopped(src)&&
+     src.schedule.changes.some(x=>x.at===r.at&&x.kind==='actioned'));
+ }
+ function edit(id,undoReply=null){
    const v=state.events.find(x=>x.eid===id),g=v&&groupById(v.gid);
    if(!g)return toast('Record unavailable.');
    const {section,foot,warn,live}=panel('Edit record',g);
@@ -135,13 +150,13 @@ const RecordSheet=(()=>{
    const s=section('Record details'),when=dateInput(v.at),old=when.value;
    if(r)s.append(e('p','','Scheduled · '+format(r.at)+(r.when!==r.at?' · Alert '+format(r.when):'')));
    s.append(field('Actual date and time',when),e('small','','Saved '+format(v.created)+(v.recordedBy?' · '+v.recordedBy:'')));
-   const q=recordedQuantity(v,g),unit=q?.unit||g.quantity?.unit;
+   const q=recordedQuantity(v,g),unit=q?q.unit:(g.quantity?.unit??null);
    const amount=e('input');amount.inputMode='decimal';amount.value=q?.value??'';
-   if(unit)s.append(field('Amount in '+unit+(g.type==='tally'?'':' · blank if unknown'),amount));
+   s.append(field('Amount'+(unit?' in '+unit:'')+(g.type==='tally'?'':' · blank if unknown'),amount));
    const note=noteInput(s,v.note);
    function follow(run){
      const open=()=>{close();run();};
-     if(old!==when.value||note.value!==(v.note||'')||unit&&amount.value!==String(q?.value??''))
+     if(old!==when.value||note.value!==(v.note||'')||amount.value!==String(q?.value??''))
        return warn('You have unsaved changes. Save first or discard them to continue.',b('Discard changes',open,'danger'));
      open();
    }
@@ -157,18 +172,18 @@ const RecordSheet=(()=>{
      const at=old===when.value?v.at:parse(when.value);
      if(!at||Date.parse(at)>Date.now())return warn('Choose an actual time up to now.');
      const value=quantityValue(amount.value);
-     if(unit&&((amount.value.trim()&&value===null)||(g.type==='tally'&&(!Number.isInteger(value)||value<1||value>Jab.limits.TALLY_MAX))))return warn('Check the amount.');
+     if(((amount.value.trim()&&value===null)||(g.type==='tally'&&(!Number.isInteger(value)||value<1||value>Jab.limits.TALLY_MAX))))return warn('Check the amount.');
      const nextNote=note.value.trim();
      if(at===v.at&&value===(q?.value??null)&&nextNote===(v.note||''))return close();
      const conflict=at!==v.at&&state.events.some(x=>x!==v&&x.gid===g.gid&&Math.abs(Date.parse(x.at)-Date.parse(at))<900000);
      const rolling=at!==v.at&&reminderSources([g]).some(x=>x.schedule.anchor==='rolling')&&!v.holdClock;
      if(!confirmed&&(conflict||rolling))return warn((conflict?'Another record is near that time. ':'')+(rolling?'Changing the latest time can move the next rolling reminder. ':''),b('Confirm correction',()=>write(true)));
-     const after=value===null?'unknown':value+' '+unit;
-     const audit=[v.corrections,format(now())+' · '+person()+'\n'+format(v.at)+' ('+v.at+') → '+format(at)+' ('+at+')'+(unit?' · '+(q?quantityText(q):'unknown')+' → '+after:'')+(nextNote!==(v.note||'')?'\nNotes · '+(v.note||'—')+' → '+(nextNote||'—'):'')].filter(Boolean).join('\n\n');
+     const after=value===null?'unknown':quantityText({value,unit});
+     const audit=[v.corrections,format(now())+' · '+person()+'\n'+format(v.at)+' ('+v.at+') → '+format(at)+' ('+at+')'+((q||value!==null)?' · '+(q?quantityText(q):'unknown')+' → '+after:'')+(nextNote!==(v.note||'')?'\nNotes · '+(v.note||'—')+' → '+(nextNote||'—'):'')].filter(Boolean).join('\n\n');
      if(audit.length>64000)return warn('Correction history is full. Export your records before continuing.');
      const previous=JSON.parse(JSON.stringify(state));
      if(!setEventTime(v,at))return warn('Time could not be updated.');
-     if(unit){if(g.type==='tally')v.amount=value;else if(value===null)delete v.quantity;else v.quantity={value,unit};}
+     if(g.type==='tally')v.amount=value;else if(value===null)delete v.quantity;else v.quantity={value,unit};
      if(nextNote)v.note=nextNote;else delete v.note;
      v.corrections=audit;
      if(!save({transactional:true})){state=previous;invalidateSlots();return warn('Storage error. Close and retry.');}
@@ -195,8 +210,16 @@ const RecordSheet=(()=>{
      const reopen=src&&g.type==='series'&&src.schedule.anchor!=='rolling'&&!['both','shift'].includes(v.timing)&&src.schedule.changes.some(x=>x.at===r.at&&x.kind==='actioned')&&!Vault.db?.reports.some(x=>x.applied===r.id);
      warn('Delete just this record? Linked follow-ups will lose their record link. Course and rotation progress are retained.',b(r?'Keep answered':'Continue',()=>again(false)),...(reopen?[b('Reopen reminder',()=>again(true))]:[]));
    },'danger'));
+   if(undoReply&&undoReply===r&&canReopenReply(r)){
+     warn('Remove the record for '+g.name+' at '+format(v.at)+' and reopen its reminder for '+format(r.when)+'? This only changes the record in Jabbity.',
+       b('Undo and reopen reminder',()=>{
+         if(!canReopenReply(r)||!valid())return warn('The record changed. Check History first.');
+         if(old!==when.value||note.value!==(v.note||'')||amount.value!==String(q?.value??''))return warn('Close your edits before undoing a reply.');
+         erase(true);
+       },'danger'));
+   }
    foot.append(b('Save changes',()=>write(),'primary'));
  }
  window.closeRecordSheet=close;
- return {create,edit,close,label,open:()=>!!active};
+ return {create,edit,canReopenReply,close,label,open:()=>!!active};
 })();

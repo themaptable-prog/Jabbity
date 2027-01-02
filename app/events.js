@@ -331,8 +331,8 @@ function recordWithQuantity(g, marker, done, forceAsk = false) {
 // A missing option means use the current default. Explicit null means
 // the user chose to leave the amount unrecorded. Zero is an observation.
 function validRecordQuantity(q) {
-  return q == null || (quantityValue(q.value) !== null && typeof q.unit === 'string' &&
-    q.unit.trim().length > 0 && q.unit.length <= Jab.limits.UNIT_MAX && !/[\u0000-\u001f\u007f]/.test(q.unit));
+  return q == null || (quantityValue(q.value) !== null && (q.unit===null || typeof q.unit === 'string' &&
+    q.unit.trim().length > 0 && q.unit.length <= Jab.limits.UNIT_MAX && !/[\u0000-\u001f\u007f]/.test(q.unit)));
 }
 
 /* the ONE place an event is made. Refuses at the cap rather than dropping the oldest, and says
@@ -356,7 +356,7 @@ function addEvent(marker, opts) {
   };
   if (opts?.holdClock) ev.holdClock=true;
   if (opts?.unit || tally) ev.unit = opts?.unit || tallyUnit(g);
-  if (quantity) ev.quantity = {value:quantityValue(quantity.value),unit:quantity.unit.trim()};
+  if (quantity) ev.quantity = {value:quantityValue(quantity.value),unit:quantity.unit?.trim()??null};
   /* a circuit event carries where round the loop it was - the ring can be reordered later, so
      this is recorded now rather than derived at read time */
   if (isCircuit(g) && marker) {
